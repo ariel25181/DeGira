@@ -39,6 +39,19 @@ import { useApp } from '../context/AppContext.tsx';
 import { formatARS, formatCachet, formatDateBA } from '../utils/bookingLogic.ts';
 import { getPendingReviewsForRole } from '../utils/reviewEligibility.ts';
 import { getEffectiveEventStatus, getEventLastActionInfo } from '../utils/slotBidding.ts';
+import {
+  EVENT_DISPLAY_STATE_LABELS,
+  EVENT_DISPLAY_STATE_ORDER,
+  computeEventBorderaux,
+  getEventAgreedCachetTotal,
+  getPendingReviewMapForActor,
+  groupBarBidsByEventAndStatus,
+  groupEventsByDisplayState,
+  groupMusicianInteractionsByVenueEventAndStatus,
+  groupSpectatorReservationsByEventAndStatus,
+  type EventDisplayState,
+  type LegacyAppWithCallMeta,
+} from '../utils/eventHierarchy.ts';
 import { MusicGenre, NeighborhoodBA, PublicEventReservation, MusicianInputChannel, MusicianMusicLinks, EventProposal } from '../types/index.ts';
 import { UploadReceiptModal } from './modals/UploadReceiptModal.tsx';
 import { BarDoorCheckInModal } from './modals/BarDoorCheckInModal.tsx';
@@ -72,11 +85,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     currentPublicUser,
     currentMusician,
     currentVenue,
+    activeMusicianId,
+    activeVenueId,
     userDisplayName,
     setUserDisplayName,
     reservations,
     publicEventReservations,
     eventProposals,
+    openCalls,
     slotBids,
     liveShows,
     confirmReservationPayment,
@@ -94,6 +110,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Spectator tabs (strictly isolated: Reservas, Por Calificar, Mis Datos)
   const [spectatorTab, setSpectatorTab] = useState<'reservas' | 'pendientes_calificar' | 'preferencias'>('reservas');
+  const [spectatorResFilter, setSpectatorResFilter] = useState<
+    'todas' | 'confirmada' | 'pendientes' | 'a_calificar' | 'cerradas'
+  >('todas');
   const [visibleQrResId, setVisibleQrResId] = useState<string | null>(null);
   const [customNameInput, setCustomNameInput] = useState<string>(userDisplayName);
   const [customEmailInput, setCustomEmailInput] = useState<string>(currentPublicUser?.email || 'publico1@degira.com.ar');
@@ -111,7 +130,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [rejectReason, setRejectReason] = useState<string>('');
 
   // Musician / Venue tabs
-  const [activeTab, setActiveTab] = useState<'reviews' | 'backline' | 'comprobantes' | 'borderaux' | 'links_musica'>('reviews');
+  const [activeTab, setActiveTab] = useState<
+    | 'reviews'
+    | 'backline'
+    | 'eventos_estados'
+    | 'eventos_interacciones'
+    | 'comprobantes'
+    | 'borderaux'
+    | 'links_musica'
+  >('reviews');
+  const [barProfileEventFilter, setBarProfileEventFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [musicianProfileVenueFilter, setMusicianProfileVenueFilter] = useState<string>('todos');
+  const [musicianProfileStatusFilter, setMusicianProfileStatusFilter] = useState<
+    'todas' | 'a_calificar' | 'pendientes' | 'contraoferta' | 'acordadas' | 'cerradas_archivadas'
+  >('todas');
   const [paymentConfirmBanner, setPaymentConfirmBanner] = useState<string | null>(null);
 
   // Selected genres & hoods for spectator
@@ -142,16 +174,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Guard activeTab when switching between bar/musico or viewing another profile
   useEffect(() => {
     const viewingAsVenue = viewingTarget ? viewingTarget.type === 'venue' : role === 'bar';
-    if (viewingTarget && (activeTab === 'comprobantes' || activeTab === 'borderaux' || activeTab === 'links_musica')) {
+    if (
+      viewingTarget &&
+      (activeTab === 'comprobantes' ||
+        activeTab === 'borderaux' ||
+        activeTab === 'links_musica' ||
+        activeTab === 'eventos_estados' ||
+        activeTab === 'eventos_interacciones')
+    ) {
       setActiveTab('reviews');
       return;
     }
-    if (viewingAsVenue && activeTab === 'links_musica') {
+    if (
+      viewingAsVenue &&
+      (activeTab === 'links_musica' || activeTab === 'eventos_interacciones')
+    ) {
       setActiveTab('reviews');
-    } else if (!viewingAsVenue && (activeTab === 'comprobantes' || activeTab === 'borderaux')) {
+    } else if (
+      !viewingAsVenue &&
+      (activeTab === 'comprobantes' || activeTab === 'borderaux' || activeTab === 'eventos_estados')
+    ) {
       setActiveTab('reviews');
     }
   }, [role, viewingTarget, activeTab]);
+
+  useEffect(() => {
+    setBarProfileEventFilter('todos');
+    setMusicianProfileVenueFilter('todos');
+    setMusicianProfileStatusFilter('todas');
+  }, [role, activeVenueId, activeMusicianId]);
 
   // Current time state for 8-min countdown ticker
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
@@ -407,388 +458,598 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* TAB 1: EVENTOS RESERVADOS (PAGO DE 8 MINUTOS, COMPROBANTES Y QR) */}
-        {spectatorTab === 'reservas' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Ticket className="w-4 h-4 text-amber-400" />
-                <span>Historial de Reservas y Comprobantes de Shows</span>
-              </h3>
-              {onSelectTab && (
-                <button
-                  onClick={() => onSelectTab('cartelera')}
-                  className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
-                >
-                  <span>Explorar más shows</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+        {/* TAB 1: EVENTOS RESERVADOS (AGRUPADOS POR EVENTO -> ESTADO DE RESERVA + A CALIFICAR) */}
+        {spectatorTab === 'reservas' && (() => {
+          const spectatorPendingMap = getPendingReviewMapForActor({
+            role: 'espectador',
+            activePublicUserId,
+            eventProposals,
+            liveShows,
+            publicEventReservations,
+            reviews360,
+            spectatorReservations: reservations,
+            nowMs: currentTime,
+          });
+          const allReservationEventGroups = groupSpectatorReservationsByEventAndStatus({
+            publicEventReservations,
+            legacyReservations: reservations,
+            eventProposals,
+            pendingReviewByEventId: spectatorPendingMap.byEventId,
+            nowMs: currentTime,
+          });
 
-            {publicEventReservations.length === 0 ? (
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-3">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-3xl">
-                  🎫
-                </div>
-                <h4 className="text-base font-bold text-slate-100">
-                  Todavía no tenés eventos reservados
-                </h4>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  Entrá a la Cartelera de Buenos Aires para reservar tu lugar. Al reservar tenés 8 minutos para realizar el pago al código del bar y subir el comprobante.
-                </p>
+          const totalReservationsCount = publicEventReservations.length + reservations.length;
+          const confirmadaCount = allReservationEventGroups.reduce(
+            (s, g) =>
+              s +
+              g.statusGroups
+                .filter((sg) => sg.bucket === 'confirmada')
+                .reduce((ss, sg) => ss + sg.publicReservations.length + sg.legacyReservations.length, 0),
+            0
+          );
+          const pendientesCount = allReservationEventGroups.reduce(
+            (s, g) =>
+              s +
+              g.statusGroups
+                .filter((sg) => sg.bucket === 'pendiente_pago' || sg.bucket === 'comprobante_subido')
+                .reduce((ss, sg) => ss + sg.publicReservations.length + sg.legacyReservations.length, 0),
+            0
+          );
+          const aCalificarEventsCount = allReservationEventGroups.filter(
+            (g) => Boolean(g.pendingReviewItem)
+          ).length;
+          const cerradasCount = allReservationEventGroups.reduce(
+            (s, g) =>
+              s +
+              g.statusGroups
+                .filter(
+                  (sg) =>
+                    sg.bucket === 'rechazada' ||
+                    sg.bucket === 'expirada' ||
+                    sg.bucket === 'cancelada'
+                )
+                .reduce((ss, sg) => ss + sg.publicReservations.length + sg.legacyReservations.length, 0),
+            0
+          );
+
+          const filteredReservationEventGroups = allReservationEventGroups
+            .map((evGroup) => {
+              if (spectatorResFilter === 'todas') return evGroup;
+              if (spectatorResFilter === 'a_calificar') {
+                return evGroup.pendingReviewItem ? evGroup : null;
+              }
+              const matchingStatusGroups = evGroup.statusGroups.filter((sg) => {
+                if (spectatorResFilter === 'confirmada') return sg.bucket === 'confirmada';
+                if (spectatorResFilter === 'pendientes') {
+                  return sg.bucket === 'pendiente_pago' || sg.bucket === 'comprobante_subido';
+                }
+                return (
+                  sg.bucket === 'rechazada' ||
+                  sg.bucket === 'expirada' ||
+                  sg.bucket === 'cancelada'
+                );
+              });
+              if (matchingStatusGroups.length === 0) return null;
+              return {
+                ...evGroup,
+                statusGroups: matchingStatusGroups,
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null);
+
+          return (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <Ticket className="w-4 h-4 text-amber-400" />
+                  <span>Historial de Reservas por Evento y Estado</span>
+                </h3>
                 {onSelectTab && (
                   <button
                     onClick={() => onSelectTab('cartelera')}
-                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
+                    className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
                   >
-                    <Calendar className="w-4 h-4" />
-                    <span>Ver Cartelera de Eventos</span>
+                    <span>Explorar más shows</span>
+                    <ArrowRight className="w-3 h-3" />
                   </button>
                 )}
               </div>
-            ) : (
-              <div className="space-y-3">
-                {publicEventReservations.map((res) => {
-                  const msRemaining = Math.max(0, res.expiresAt - currentTime);
-                  const min = Math.floor(msRemaining / 60000);
-                  const sec = Math.floor((msRemaining % 60000) / 1000);
-                  const isExpired = res.status === 'expirada' || (res.status === 'pendiente_pago' && msRemaining === 0);
 
-                  return (
-                    <div
-                      key={res.id}
-                      className={`bg-slate-900 border rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg ${
-                        res.status === 'confirmada'
-                          ? 'border-emerald-500/40 bg-slate-900/90'
-                          : res.status === 'comprobante_subido'
-                          ? 'border-cyan-500/40 bg-slate-900/90'
-                          : isExpired
-                          ? 'border-slate-800 opacity-60'
-                          : 'border-amber-500/40'
-                      }`}
+              {totalReservationsCount === 0 ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-3">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-3xl">
+                    🎫
+                  </div>
+                  <h4 className="text-base font-bold text-slate-100">
+                    Todavía no tenés eventos reservados
+                  </h4>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    Entrá a la Cartelera de Buenos Aires para reservar tu lugar. Al reservar tenés 8 minutos para realizar el pago al código del bar y subir el comprobante.
+                  </p>
+                  {onSelectTab && (
+                    <button
+                      onClick={() => onSelectTab('cartelera')}
+                      className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
                     >
-                      {/* Header */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
-                              {res.eventTitle}
-                            </span>
-                          </div>
-                          <h4 className="text-base font-extrabold text-slate-100 mt-0.5">
-                            {res.venueName}
-                          </h4>
-                        </div>
+                      <Calendar className="w-4 h-4" />
+                      <span>Ver Cartelera de Eventos</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Reservation State Filter */}
+                  <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold">
+                    {(
+                      [
+                        { id: 'todas', label: `Todas (${totalReservationsCount})` },
+                        { id: 'confirmada', label: `Confirmadas (${confirmadaCount})` },
+                        { id: 'pendientes', label: `Pendientes / En Revisión (${pendientesCount})` },
+                        { id: 'a_calificar', label: `A calificar (${aCalificarEventsCount})` },
+                        { id: 'cerradas', label: `Vencidas / Canceladas (${cerradasCount})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        data-testid={`spectator-res-filter-${f.id}`}
+                        onClick={() => setSpectatorResFilter(f.id)}
+                        className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
+                          spectatorResFilter === f.id
+                            ? 'bg-amber-500 text-slate-950 font-black shadow-md'
+                            : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
 
-                        {/* Status Badges */}
-                        <div>
-                          {res.status === 'confirmada' && (
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
-                              <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
-                              <span>Pago Confirmado por el Bar</span>
-                            </div>
-                          )}
-
-                          {res.status === 'comprobante_subido' && (
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-bold">
-                              <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                              <span>Comprobante en Revisión por el Bar</span>
-                            </div>
-                          )}
-
-                          {res.status === 'pendiente_pago' && !isExpired && (
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-bold animate-pulse">
-                              <Clock className="w-3.5 h-3.5 text-amber-400" />
-                              <span>
-                                Quedan {min}:{sec < 10 ? `0${sec}` : sec} para pagar
+                  {filteredReservationEventGroups.length === 0 ? (
+                    <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                      No tenés reservas en este estado. Probá con otro filtro.
+                    </div>
+                  ) : (
+                    filteredReservationEventGroups.map((evGroup) => (
+                      <section
+                        key={evGroup.eventKey}
+                        data-testid={`spectator-res-event-group-${evGroup.eventKey}`}
+                        className="bg-slate-900/60 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-4 shadow-lg"
+                      >
+                        {/* Parent Event Header */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-base font-extrabold text-slate-100 font-display">
+                                {evGroup.eventTitle}
+                              </h4>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                                  evGroup.eventDisplayState === 'a_calificar'
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    : evGroup.eventDisplayState === 'publicada'
+                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                    : evGroup.eventDisplayState === 'cancelada'
+                                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                                }`}
+                              >
+                                {EVENT_DISPLAY_STATE_LABELS[evGroup.eventDisplayState]}
                               </span>
                             </div>
-                          )}
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              {evGroup.venueName} ({evGroup.venueNeighborhood}) • {formatDateBA(evGroup.eventDate)}
+                              {evGroup.eventStartTime
+                                ? ` • ${evGroup.eventStartTime}${evGroup.eventEndTime ? ` a ${evGroup.eventEndTime}` : ''}${
+                                    (evGroup.eventEndTime || evGroup.eventStartTime).toLowerCase().includes('hs') ? '' : ' hs'
+                                  }`
+                                : ''}
+                            </p>
+                          </div>
 
-                          {isExpired && (
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold">
-                              <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
-                              <span>Reserva Expirada (Cupo liberado)</span>
+                          {evGroup.pendingReviewItem && (
+                            <div className="flex items-center gap-2 self-start sm:self-auto">
+                              {evGroup.pendingReviewItem.availability.isAvailable ? (
+                                <button
+                                  type="button"
+                                  data-testid={`spectator-rate-event-${evGroup.eventId}`}
+                                  onClick={() => {
+                                    if (evGroup.event && onOpenReview360) {
+                                      onOpenReview360(evGroup.event);
+                                    } else if (evGroup.pendingReviewItem?.reviewModalParams && onOpenReviewModal) {
+                                      onOpenReviewModal(evGroup.pendingReviewItem.reviewModalParams);
+                                    } else {
+                                      setSpectatorTab('pendientes_calificar');
+                                    }
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1"
+                                >
+                                  <Star className="w-3.5 h-3.5 fill-slate-950" />
+                                  <span>Calificar ahora</span>
+                                </button>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
+                                  <Lock className="w-3 h-3" />
+                                  <span>Habilita 2hs post-show ({evGroup.pendingReviewItem.availability.unlockTimeText})</span>
+                                </span>
+                              )}
                             </div>
                           )}
                         </div>
-                      </div>
 
-                      {/* Code Banner & Transfer Info */}
-                      <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
-                        <div className="space-y-0.5">
-                          <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                            Código que le da el bar para pagar:
-                          </span>
-                          <span className="font-mono text-base font-black text-amber-400 tracking-wider">
-                            {res.eventCode}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCode(res.eventCode)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] flex items-center gap-1 transition-colors"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>{copiedCode === res.eventCode ? 'Copiado' : 'Copiar'}</span>
-                        </button>
-                      </div>
-
-                      {/* Details Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
-                        <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                          <span>
-                            <strong>{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
-                          <span>
-                            {formatDateBA(res.eventDate)} • {res.eventStartTime} a {res.eventEndTime} hs
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Users className="w-4 h-4 text-amber-400 shrink-0" />
-                          <span>Lugares: {res.partySize} personas</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <DollarSign className="w-4 h-4 text-amber-400 shrink-0" />
-                          <span>Monto Total: <strong>{formatARS(res.totalARS)}</strong></span>
-                        </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        {/* Status Note */}
-                        <div>
-                          {res.status === 'confirmada' && (
-                            <span className="text-emerald-400 font-semibold text-[11px] flex items-center gap-1">
-                              <CheckCircle className="w-3.5 h-3.5" />
-                              <span>Entrada y QR enviados a tu correo ({res.userEmail})</span>
-                            </span>
-                          )}
-                          {res.status === 'comprobante_subido' && (
-                            <span className="text-cyan-300 text-[11px]">
-                              El bar recibió tu alerta y está revisando la acreditación.
-                            </span>
-                          )}
-                          {res.status === 'pendiente_pago' && !isExpired && (
-                            <span className="text-amber-400 text-[11px]">
-                              Transferí indicando el código y subí la captura antes de que venza.
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Buttons */}
-                        <div className="flex items-center gap-2 ml-auto">
-                          {res.status === 'pendiente_pago' && !isExpired && (
-                            <>
-                              {confirmCancelResId === res.id ? (
-                                <div className="flex flex-wrap items-center gap-1.5 bg-rose-950/60 border border-rose-500/40 rounded-xl px-2.5 py-1.5">
-                                  <span className="text-[11px] text-rose-200 font-semibold">
-                                    ¿Liberar cupo?
-                                  </span>
-                                  <button
-                                    type="button"
-                                    data-testid={`confirm-cancel-res-${res.id}`}
-                                    onClick={() => {
-                                      cancelPublicEventReservation(res.id);
-                                      setConfirmCancelResId(null);
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-[11px]"
-                                  >
-                                    Confirmar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmCancelResId(null)}
-                                    className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
-                                  >
-                                    Volver
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  data-testid={`cancel-res-${res.id}`}
-                                  onClick={() => setConfirmCancelResId(res.id)}
-                                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
-                                  title="Dejar caer la reserva de inmediato"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  <span>Cancelar Reserva</span>
-                                </button>
-                              )}
-                              <button
-                                onClick={() => setSelectedResForUpload(res)}
-                                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
-                              >
-                                <Upload className="w-3.5 h-3.5" />
-                                <span>Subir Comprobante</span>
-                              </button>
-                            </>
-                          )}
-
-                          {res.status === 'confirmada' && (
-                            <>
-                              <button
-                                onClick={() => downloadOfflineTicket(res)}
-                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition border border-slate-700"
-                                title="Descargar imagen del pase oficial para mostrar en el bar sin señal"
-                              >
-                                <Download className="w-3.5 h-3.5 text-amber-400" />
-                                <span>Pase Offline</span>
-                              </button>
-                              <button
-                                onClick={() => setVisibleQrResId(visibleQrResId === res.id ? null : res.id)}
-                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
-                              >
-                                <QrCode className="w-3.5 h-3.5" />
-                                <span>{visibleQrResId === res.id ? 'Ocultar QR' : 'Ver QR de Acceso'}</span>
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* QR Pass View */}
-                      {visibleQrResId === res.id && res.status === 'confirmada' && (
-                        <div className="p-4 bg-slate-950 rounded-2xl border border-emerald-500/40 text-center space-y-3 animate-in fade-in duration-200">
-                          <div className="w-40 h-40 mx-auto bg-white p-2.5 rounded-2xl shadow-lg">
-                            <img
-                              src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                                res.qrTicketCode || `DeGira:Reserva:${res.eventCode}:${res.partySize}p`
-                              )}`}
-                              alt="Código QR de Acceso al Bar"
-                              className="w-full h-full object-contain"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <p className="text-xs font-black text-emerald-400">
-                              Pase de Entrada Verificado • {res.venueName}
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              Mostrá este código QR en el ingreso para {res.partySize} personas.
-                            </p>
-                            <button
-                              onClick={() => downloadOfflineTicket(res)}
-                              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold rounded-lg border border-amber-500/30 transition"
+                        {/* Status Subgroups inside this Event */}
+                        <div className="space-y-3">
+                          {evGroup.statusGroups.map((sg) => (
+                            <div
+                              key={sg.bucket}
+                              data-testid={`spectator-res-status-${evGroup.eventKey}-${sg.bucket}`}
+                              className="space-y-2.5"
                             >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Guardar Pase en mi Celular (Uso Offline)</span>
-                            </button>
-                          </div>
+                              <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 px-1">
+                                <span>{sg.label}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-[10px]">
+                                  {sg.publicReservations.length + sg.legacyReservations.length}
+                                </span>
+                              </div>
+
+                              {/* Public Event Reservations in this Status */}
+                              {sg.publicReservations.map((res) => {
+                                const msRemaining = Math.max(0, res.expiresAt - currentTime);
+                                const min = Math.floor(msRemaining / 60000);
+                                const sec = Math.floor((msRemaining % 60000) / 1000);
+                                const isExpired =
+                                  res.status === 'expirada' ||
+                                  (res.status === 'pendiente_pago' && msRemaining === 0);
+
+                                return (
+                                  <div
+                                    key={res.id}
+                                    className={`bg-slate-950/80 border rounded-2xl p-4 space-y-3 ${
+                                      res.status === 'confirmada'
+                                        ? 'border-emerald-500/40'
+                                        : res.status === 'comprobante_subido'
+                                        ? 'border-cyan-500/40'
+                                        : isExpired || res.status === 'cancelada'
+                                        ? 'border-slate-800 opacity-75'
+                                        : 'border-amber-500/40'
+                                    }`}
+                                  >
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+                                      <div>
+                                        <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
+                                          {res.eventTitle}
+                                        </span>
+                                        <h5 className="text-sm font-extrabold text-slate-100 mt-0.5">
+                                          {res.venueName}
+                                        </h5>
+                                      </div>
+
+                                      <div>
+                                        {res.status === 'confirmada' && (
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                                            <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
+                                            <span>Pago Confirmado por el Bar</span>
+                                          </div>
+                                        )}
+
+                                        {res.status === 'comprobante_subido' && (
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-bold">
+                                            <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                                            <span>Comprobante en Revisión por el Bar</span>
+                                          </div>
+                                        )}
+
+                                        {res.status === 'pendiente_pago' && !isExpired && (
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-bold animate-pulse">
+                                            <Clock className="w-3.5 h-3.5 text-amber-400" />
+                                            <span>
+                                              Quedan {min}:{sec < 10 ? `0${sec}` : sec} para pagar
+                                            </span>
+                                          </div>
+                                        )}
+
+                                        {isExpired && (
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold">
+                                            <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+                                            <span>Reserva Expirada (Cupo liberado)</span>
+                                          </div>
+                                        )}
+
+                                        {res.status === 'cancelada' && !isExpired && (
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold">
+                                            <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+                                            <span>
+                                              {sg.bucket === 'rechazada' ? 'Comprobante Rechazado' : 'Reserva Cancelada'}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {res.rejectionReason && (
+                                      <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-[11px] text-rose-200">
+                                        Motivo: {res.rejectionReason}
+                                      </div>
+                                    )}
+
+                                    <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
+                                      <div className="space-y-0.5">
+                                        <span className="text-[10px] text-slate-400 uppercase font-semibold block">
+                                          Código que le da el bar para pagar:
+                                        </span>
+                                        <span className="font-mono text-base font-black text-amber-400 tracking-wider">
+                                          {res.eventCode}
+                                        </span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyCode(res.eventCode)}
+                                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                        <span>{copiedCode === res.eventCode ? 'Copiado' : 'Copiar'}</span>
+                                      </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+                                      <div className="flex items-center gap-2">
+                                        <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                                        <span>
+                                          <strong>{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+                                        <span>
+                                          {formatDateBA(res.eventDate)} • {res.eventStartTime} a {res.eventEndTime} hs
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <Users className="w-4 h-4 text-amber-400 shrink-0" />
+                                        <span>Lugares: {res.partySize} personas</span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <DollarSign className="w-4 h-4 text-amber-400 shrink-0" />
+                                        <span>
+                                          Monto Total:{' '}
+                                          <strong>{res.totalARS === 0 ? 'Gratis ($ 0)' : formatARS(res.totalARS)}</strong>
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                      <div>
+                                        {res.status === 'confirmada' && (
+                                          <span className="text-emerald-400 font-semibold text-[11px] flex items-center gap-1">
+                                            <CheckCircle className="w-3.5 h-3.5" />
+                                            <span>Entrada y QR enviados a tu correo ({res.userEmail})</span>
+                                          </span>
+                                        )}
+                                        {res.status === 'comprobante_subido' && (
+                                          <span className="text-cyan-300 text-[11px]">
+                                            El bar recibió tu alerta y está revisando la acreditación.
+                                          </span>
+                                        )}
+                                        {res.status === 'pendiente_pago' && !isExpired && (
+                                          <span className="text-amber-400 text-[11px]">
+                                            Transferí indicando el código y subí la captura antes de que venza.
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-2 ml-auto">
+                                        {res.status === 'pendiente_pago' && !isExpired && (
+                                          <>
+                                            {confirmCancelResId === res.id ? (
+                                              <div className="flex flex-wrap items-center gap-1.5 bg-rose-950/60 border border-rose-500/40 rounded-xl px-2.5 py-1.5">
+                                                <span className="text-[11px] text-rose-200 font-semibold">
+                                                  ¿Liberar cupo?
+                                                </span>
+                                                <button
+                                                  type="button"
+                                                  data-testid={`confirm-cancel-res-${res.id}`}
+                                                  onClick={() => {
+                                                    cancelPublicEventReservation(res.id);
+                                                    setConfirmCancelResId(null);
+                                                  }}
+                                                  className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-[11px]"
+                                                >
+                                                  Confirmar
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setConfirmCancelResId(null)}
+                                                  className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                                                >
+                                                  Volver
+                                                </button>
+                                              </div>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                data-testid={`cancel-res-${res.id}`}
+                                                onClick={() => setConfirmCancelResId(res.id)}
+                                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
+                                                title="Dejar caer la reserva de inmediato"
+                                              >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                                <span>Cancelar Reserva</span>
+                                              </button>
+                                            )}
+                                            <button
+                                              onClick={() => setSelectedResForUpload(res)}
+                                              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
+                                            >
+                                              <Upload className="w-3.5 h-3.5" />
+                                              <span>Subir Comprobante</span>
+                                            </button>
+                                          </>
+                                        )}
+
+                                        {res.status === 'confirmada' && (
+                                          <>
+                                            <button
+                                              onClick={() => downloadOfflineTicket(res)}
+                                              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition border border-slate-700"
+                                              title="Descargar imagen del pase oficial para mostrar en el bar sin señal"
+                                            >
+                                              <Download className="w-3.5 h-3.5 text-amber-400" />
+                                              <span>Pase Offline</span>
+                                            </button>
+                                            <button
+                                              onClick={() => setVisibleQrResId(visibleQrResId === res.id ? null : res.id)}
+                                              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
+                                            >
+                                              <QrCode className="w-3.5 h-3.5" />
+                                              <span>{visibleQrResId === res.id ? 'Ocultar QR' : 'Ver QR de Acceso'}</span>
+                                            </button>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {visibleQrResId === res.id && res.status === 'confirmada' && (
+                                      <div className="p-4 bg-slate-900 rounded-2xl border border-emerald-500/40 text-center space-y-3 animate-in fade-in duration-200">
+                                        <div className="w-40 h-40 mx-auto bg-white p-2.5 rounded-2xl shadow-lg">
+                                          <img
+                                            src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
+                                              res.qrTicketCode || `DeGira:Reserva:${res.eventCode}:${res.partySize}p`
+                                            )}`}
+                                            alt="Código QR de Acceso al Bar"
+                                            className="w-full h-full object-contain"
+                                          />
+                                        </div>
+                                        <div className="space-y-1">
+                                          <p className="text-xs font-black text-emerald-400">
+                                            Pase de Entrada Verificado • {res.venueName}
+                                          </p>
+                                          <p className="text-[11px] text-slate-400">
+                                            Mostrá este código QR en el ingreso para {res.partySize} personas.
+                                          </p>
+                                          <button
+                                            onClick={() => downloadOfflineTicket(res)}
+                                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold rounded-lg border border-amber-500/30 transition"
+                                          >
+                                            <Download className="w-3.5 h-3.5" />
+                                            <span>Guardar Pase en mi Celular (Uso Offline)</span>
+                                          </button>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                              {/* Legacy Direct Mercado Pago Reservations in this Status */}
+                              {sg.legacyReservations.map((res) => (
+                                <div
+                                  key={res.id}
+                                  className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg"
+                                >
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                                    <div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
+                                          {res.showTitle || res.musicianName}
+                                        </span>
+                                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                                          Cód: {res.reservationCode}
+                                        </span>
+                                      </div>
+                                      <h5 className="text-base font-extrabold text-slate-100 mt-0.5">
+                                        {res.musicianName}
+                                      </h5>
+                                    </div>
+
+                                    <div>
+                                      {res.paymentStatus === 'pagado_mp' ? (
+                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                                          <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
+                                          <span>Pagado con Mercado Pago</span>
+                                        </div>
+                                      ) : (
+                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold">
+                                          <Clock className="w-3.5 h-3.5 text-amber-400" />
+                                          <span>Pago Pendiente</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+                                    <div className="flex items-center gap-2">
+                                      <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                                      <span>
+                                        <strong>{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+                                      <span>
+                                        {formatDateBA(res.showDate)} • {res.showTime}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <Users className="w-4 h-4 text-amber-400 shrink-0" />
+                                      <span>Mesa para {res.partySize} personas</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <DollarSign className="w-4 h-4 text-amber-400 shrink-0" />
+                                      <span>Total abonado: <strong>{formatARS(res.totalARS)}</strong></span>
+                                    </div>
+                                  </div>
+
+                                  <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    {res.mpPaymentId && (
+                                      <span className="text-[11px] text-slate-400 font-mono flex items-center gap-1">
+                                        <CreditCard className="w-3 h-3 text-[#009EE3]" />
+                                        <span>Comprobante MP: <strong>{res.mpPaymentId}</strong></span>
+                                      </span>
+                                    )}
+
+                                    <div className="flex items-center gap-2 ml-auto">
+                                      <button
+                                        onClick={() => setVisibleQrResId(visibleQrResId === res.id ? null : res.id)}
+                                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                                      >
+                                        <QrCode className="w-3.5 h-3.5 text-amber-400" />
+                                        <span>{visibleQrResId === res.id ? 'Ocultar Pase' : 'Ver Pase QR'}</span>
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {visibleQrResId === res.id && (
+                                    <div className="p-4 bg-slate-900 rounded-xl border border-amber-500/30 text-center space-y-2 animate-in fade-in duration-200">
+                                      <div className="w-36 h-36 mx-auto bg-white p-2 rounded-xl shadow-md">
+                                        <img
+                                          src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(
+                                            `DeGira:Reserva:${res.reservationCode}:Titular:${res.userName}:Show:${res.musicianName}:Bar:${res.venueName}`
+                                          )}`}
+                                          alt="Código QR de la reserva"
+                                          className="w-full h-full object-contain"
+                                        />
+                                      </div>
+                                      <p className="text-xs font-bold text-slate-200">
+                                        Pase de Acceso para la puerta de {res.venueName}
+                                      </p>
+                                      <p className="text-[11px] text-slate-400">
+                                        Presentá este código QR o indicá el código <strong>{res.reservationCode}</strong> al llegar.
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ))}
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Legacy / Direct Mercado Pago Confirmed Reservations */}
-                {reservations.map((res) => (
-                  <div
-                    key={res.id}
-                    className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
-                            {res.showTitle || res.musicianName}
-                          </span>
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                            Cód: {res.reservationCode}
-                          </span>
-                        </div>
-                        <h4 className="text-base font-extrabold text-slate-100 mt-0.5">
-                          {res.musicianName}
-                        </h4>
-                      </div>
-
-                      <div>
-                        {res.paymentStatus === 'pagado_mp' ? (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
-                            <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
-                            <span>Pagado con Mercado Pago</span>
-                          </div>
-                        ) : (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold">
-                            <Clock className="w-3.5 h-3.5 text-amber-400" />
-                            <span>Pago Pendiente</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>
-                          <strong>{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>
-                          {formatDateBA(res.showDate)} • {res.showTime}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Users className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Mesa para {res.partySize} personas</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <DollarSign className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Total abonado: <strong>{formatARS(res.totalARS)}</strong></span>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      {res.mpPaymentId && (
-                        <span className="text-[11px] text-slate-400 font-mono flex items-center gap-1">
-                          <CreditCard className="w-3 h-3 text-[#009EE3]" />
-                          <span>Comprobante MP: <strong>{res.mpPaymentId}</strong></span>
-                        </span>
-                      )}
-
-                      <div className="flex items-center gap-2 ml-auto">
-                        <button
-                          onClick={() => setVisibleQrResId(visibleQrResId === res.id ? null : res.id)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 transition-colors"
-                        >
-                          <QrCode className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{visibleQrResId === res.id ? 'Ocultar Pase' : 'Ver Pase QR'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {visibleQrResId === res.id && (
-                      <div className="p-4 bg-slate-950 rounded-xl border border-amber-500/30 text-center space-y-2 animate-in fade-in duration-200">
-                        <div className="w-36 h-36 mx-auto bg-white p-2 rounded-xl shadow-md">
-                          <img
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(
-                              `DeGira:Reserva:${res.reservationCode}:Titular:${res.userName}:Show:${res.musicianName}:Bar:${res.venueName}`
-                            )}`}
-                            alt="Código QR de la reserva"
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                        <p className="text-xs font-bold text-slate-200">
-                          Pase de Acceso para la puerta de {res.venueName}
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                          Presentá este código QR o indicá el código <strong>{res.reservationCode}</strong> al llegar.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                      </section>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* TAB PENDIENTES DE CALIFICAR (RESEÑAS DEL PÚBLICO ESTRICTAMENTE 2 HORAS DESPUÉS DE FINALIZADO EL EVENTO) */}
         {spectatorTab === 'pendientes_calificar' && (() => {
@@ -1290,7 +1551,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {/* Tabs Menu */}
-      <div className="flex items-center space-x-2 border-b border-slate-800 pb-2 text-xs font-bold overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2.5 text-xs font-bold">
         <button
           onClick={() => setActiveTab('reviews')}
           className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
@@ -1312,6 +1573,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         >
           {isVenue ? 'Backline & Sala' : 'Rider Técnico'}
         </button>
+
+        {isVenue && !viewingTarget && (
+          <button
+            type="button"
+            data-testid="profile-bar-events-tab"
+            onClick={() => setActiveTab('eventos_estados')}
+            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+              activeTab === 'eventos_estados'
+                ? 'bg-amber-500 text-slate-950 font-black'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Mis Eventos & Estados
+          </button>
+        )}
 
         {isVenue && !viewingTarget && (
           <button
@@ -1344,6 +1620,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {!isVenue && !viewingTarget && (
           <button
+            type="button"
+            data-testid="profile-musician-events-tab"
+            onClick={() => setActiveTab('eventos_interacciones')}
+            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+              activeTab === 'eventos_interacciones'
+                ? 'bg-amber-500 text-slate-950 font-black'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Mis Eventos & Bares
+          </button>
+        )}
+
+        {!isVenue && !viewingTarget && (
+          <button
             onClick={() => setActiveTab('links_musica')}
             className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
               activeTab === 'links_musica'
@@ -1355,6 +1646,520 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
         )}
       </div>
+
+      {/* TAB: MIS EVENTOS & ESTADOS (BAR) */}
+      {activeTab === 'eventos_estados' && isVenue && !viewingTarget && (() => {
+        const activeBarVenueId = venueProfile?.id || currentVenue?.id;
+        const barPendingMap = getPendingReviewMapForActor({
+          role: 'bar',
+          activeVenueId: activeBarVenueId,
+          eventProposals,
+          liveShows,
+          publicEventReservations,
+          reviews360,
+          nowMs: currentTime,
+        });
+        const barEvents = eventProposals.filter(
+          (p) => !activeBarVenueId || p.venueId === activeBarVenueId
+        );
+        const allStateGroups = groupEventsByDisplayState({
+          events: barEvents,
+          pendingReviewByEventId: barPendingMap.byEventId,
+          nowMs: currentTime,
+        });
+        const stateCounts = new Map<EventDisplayState, number>(
+          allStateGroups.map((g) => [g.state, g.events.length])
+        );
+        const visibleGroups =
+          barProfileEventFilter === 'todos'
+            ? allStateGroups
+            : allStateGroups.filter((g) => g.state === barProfileEventFilter);
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-400">
+                Eventos de <strong className="text-slate-200">{venueProfile?.name || 'tu local'}</strong> agrupados por estado (incluyendo A calificar), con las interacciones de músicos agrupadas debajo de cada evento:
+              </p>
+              {onSelectTab && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('convocatorias')}
+                  className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
+                >
+                  <span>Gestionar en Convocatorias</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] font-bold">
+              <button
+                type="button"
+                data-testid="profile-bar-state-filter-todos"
+                onClick={() => setBarProfileEventFilter('todos')}
+                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
+                  barProfileEventFilter === 'todos'
+                    ? 'bg-amber-500 text-slate-950 font-black'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                Todos ({barEvents.length})
+              </button>
+              {EVENT_DISPLAY_STATE_ORDER.map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  data-testid={`profile-bar-state-filter-${st}`}
+                  onClick={() => setBarProfileEventFilter(st)}
+                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
+                    barProfileEventFilter === st
+                      ? 'bg-amber-500 text-slate-950 font-black'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {EVENT_DISPLAY_STATE_LABELS[st]} ({stateCounts.get(st) || 0})
+                </button>
+              ))}
+            </div>
+
+            {visibleGroups.length === 0 ? (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                No tenés eventos en este estado para {venueProfile?.name || 'este local'}.
+              </div>
+            ) : (
+              visibleGroups.map((stateGroup) => (
+                <section
+                  key={stateGroup.state}
+                  data-testid={`profile-bar-state-group-${stateGroup.state}`}
+                  className="space-y-3"
+                >
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
+                      {stateGroup.label}
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-bold text-slate-300">
+                      {stateGroup.events.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {stateGroup.events.map((ev) => {
+                      const evBids = slotBids.filter((b) => b.eventId === ev.id);
+                      const evHierarchy = groupBarBidsByEventAndStatus({
+                        bids: evBids,
+                        allBarBids: slotBids,
+                        eventProposals,
+                        pendingReviewByEventId: barPendingMap.byEventId,
+                        nowMs: currentTime,
+                      })[0];
+                      const pendingItem = barPendingMap.byEventId.get(ev.id);
+
+                      return (
+                        <div
+                          key={ev.id}
+                          data-testid={`profile-bar-event-${ev.id}`}
+                          className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-md"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="text-sm sm:text-base font-extrabold text-slate-100">
+                                  {ev.title}
+                                </h4>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-amber-300 border border-slate-700">
+                                  {EVENT_DISPLAY_STATE_LABELS[stateGroup.state]}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {formatDateBA(ev.date)} • {ev.startTime} a {ev.endTime} hs • Entrada:{' '}
+                                <strong className="text-slate-200">
+                                  {(ev.ticketPriceARS ?? 8000) === 0 ? 'Gratis ($ 0)' : formatARS(ev.ticketPriceARS ?? 8000)}
+                                </strong>{' '}
+                                • Cachet base: <strong className="text-amber-300">{formatCachet(ev.baseCachetARS, ev.cachetType)}</strong>
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {pendingItem && (
+                                pendingItem.availability.isAvailable && onOpenReview360 ? (
+                                  <button
+                                    type="button"
+                                    data-testid={`profile-bar-rate-event-${ev.id}`}
+                                    onClick={() => onOpenReview360(ev)}
+                                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1"
+                                  >
+                                    <Star className="w-3.5 h-3.5 fill-slate-950" />
+                                    <span>Calificar ahora</span>
+                                  </button>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
+                                    <Lock className="w-3 h-3" />
+                                    <span>Habilita 2hs post-show ({pendingItem.availability.unlockTimeText})</span>
+                                  </span>
+                                )
+                              )}
+                              {onSelectTab && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectTab('acuerdos')}
+                                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px]"
+                                >
+                                  Ver negociaciones
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Musician interactions grouped by status under this Event */}
+                          {!evHierarchy || evHierarchy.statusGroups.length === 0 ? (
+                            <p className="text-[11px] text-slate-500">
+                              Sin postulaciones o interacciones de músicos registradas para este evento.
+                            </p>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {evHierarchy.statusGroups.map((sg) => (
+                                <div
+                                  key={sg.bucket}
+                                  data-testid={`profile-bar-event-${ev.id}-bid-status-${sg.bucket}`}
+                                  className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+                                    <span>{sg.label}</span>
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-[10px]">
+                                      {sg.bids.length}
+                                    </span>
+                                  </div>
+                                  <div className="space-y-1.5">
+                                    {sg.bids.map((bid) => {
+                                      const matchedSlot = ev.slots.find((s) => s.id === bid.slotId);
+                                      const slotLabel = matchedSlot
+                                        ? `${matchedSlot.startTime} a ${matchedSlot.endTime} hs`
+                                        : bid.slotId;
+                                      return (
+                                        <div
+                                          key={bid.id}
+                                          className="flex flex-wrap items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-900 border border-slate-800"
+                                        >
+                                          <div>
+                                            <span className="font-bold text-slate-100">{bid.musicianName}</span>
+                                            <span className="text-slate-400"> • Slot {slotLabel}</span>
+                                          </div>
+                                          <span className="font-bold text-amber-300">
+                                            {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        );
+      })()}
+
+      {/* TAB: MIS EVENTOS & BARES (MÚSICO: POR LOCAL -> ESTADO EVENTO -> EVENTO -> INTERACCIONES POR ESTADO) */}
+      {activeTab === 'eventos_interacciones' && !isVenue && !viewingTarget && (() => {
+        const myMusicianId = musicianProfile?.id || activeMusicianId;
+        const musicianPendingMap = getPendingReviewMapForActor({
+          role: 'musico',
+          activeMusicianId: myMusicianId,
+          eventProposals,
+          liveShows,
+          publicEventReservations,
+          reviews360,
+          nowMs: currentTime,
+        });
+        const myBids = slotBids.filter((b) => !myMusicianId || b.musicianId === myMusicianId);
+        const myLegacyApps: LegacyAppWithCallMeta[] = openCalls.flatMap((call) =>
+          call.applications
+            .filter((app) => !myMusicianId || app.musicianId === myMusicianId)
+            .map((app) => ({
+              ...app,
+              callId: call.id,
+              callVenueId: call.venueId,
+              callVenue: call.venueName,
+              callDate: call.date,
+              callNeighborhood: call.venueNeighborhood,
+            }))
+        );
+
+        const allVenueGroups = groupMusicianInteractionsByVenueEventAndStatus({
+          musicianId: myMusicianId,
+          slotBids: myBids,
+          legacyApplications: myLegacyApps,
+          eventProposals,
+          venues,
+          pendingReviewByEventId: musicianPendingMap.byEventId,
+          statusFilter: 'todas',
+          venueFilter: 'todos',
+          nowMs: currentTime,
+        });
+
+        const filteredVenueGroups = groupMusicianInteractionsByVenueEventAndStatus({
+          musicianId: myMusicianId,
+          slotBids: myBids,
+          legacyApplications: myLegacyApps,
+          eventProposals,
+          venues,
+          pendingReviewByEventId: musicianPendingMap.byEventId,
+          statusFilter: musicianProfileStatusFilter,
+          venueFilter: musicianProfileVenueFilter,
+          nowMs: currentTime,
+        });
+
+        const countInStatus = (st: typeof musicianProfileStatusFilter) =>
+          groupMusicianInteractionsByVenueEventAndStatus({
+            musicianId: myMusicianId,
+            slotBids: myBids,
+            legacyApplications: myLegacyApps,
+            eventProposals,
+            venues,
+            pendingReviewByEventId: musicianPendingMap.byEventId,
+            statusFilter: st,
+            venueFilter: musicianProfileVenueFilter,
+            nowMs: currentTime,
+          }).reduce((s, g) => s + (st === 'a_calificar' ? g.pendingReviewCount : g.totalInteractions), 0);
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-400">
+                Tus interacciones con cada local, ordenadas por <strong className="text-slate-200">Local → Estado del Evento (incl. A calificar) → Evento → Estado de Propuesta</strong>:
+              </p>
+              {onSelectTab && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('acuerdos')}
+                  className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
+                >
+                  <span>Responder en Mis Postulaciones</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Status Filter */}
+            <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] font-bold">
+              {(
+                [
+                  { id: 'todas', label: `Todas (${countInStatus('todas')})` },
+                  { id: 'pendientes', label: `Pendientes (${countInStatus('pendientes')})` },
+                  { id: 'contraoferta', label: `Contraoferta Bar (${countInStatus('contraoferta')})` },
+                  { id: 'acordadas', label: `Acordadas (${countInStatus('acordadas')})` },
+                  { id: 'a_calificar', label: `A calificar (${countInStatus('a_calificar')})` },
+                  { id: 'cerradas_archivadas', label: `Cerradas / Archivadas (${countInStatus('cerradas_archivadas')})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  data-testid={`profile-musician-status-filter-${f.id}`}
+                  onClick={() => setMusicianProfileStatusFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
+                    musicianProfileStatusFilter === f.id
+                      ? 'bg-amber-500 text-slate-950 font-black'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Local Filter */}
+            {allVenueGroups.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mr-1">
+                  Por local:
+                </span>
+                <button
+                  type="button"
+                  data-testid="profile-musician-venue-filter-todos"
+                  onClick={() => setMusicianProfileVenueFilter('todos')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                    musicianProfileVenueFilter === 'todos'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  Todos ({allVenueGroups.length})
+                </button>
+                {allVenueGroups.map((vg) => (
+                  <button
+                    key={vg.venueId}
+                    type="button"
+                    data-testid={`profile-musician-venue-filter-${vg.venueId}`}
+                    onClick={() => setMusicianProfileVenueFilter(vg.venueId)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      musicianProfileVenueFilter === vg.venueId
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                    }`}
+                  >
+                    {vg.venueName} ({vg.totalInteractions})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filteredVenueGroups.length === 0 ? (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                No tenés interacciones con bares en este filtro.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredVenueGroups.map((vg) => (
+                  <section
+                    key={vg.venueId}
+                    data-testid={`profile-musician-venue-group-${vg.venueId}`}
+                    className="bg-slate-900/50 border border-slate-800 rounded-3xl p-4 space-y-4"
+                  >
+                    {/* Level 1: Local / Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                      <div>
+                        <h3 className="text-base font-extrabold text-amber-400 font-display">
+                          {vg.venueName}
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          {vg.venueNeighborhood} • {vg.eventsCount} {vg.eventsCount === 1 ? 'evento' : 'eventos'} • {vg.totalInteractions}{' '}
+                          {vg.totalInteractions === 1 ? 'interacción' : 'interacciones'}
+                        </p>
+                      </div>
+                      {vg.pendingReviewCount > 0 && (
+                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
+                          ⭐ {vg.pendingReviewCount} a calificar
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Level 2: Event Status */}
+                    <div className="space-y-3">
+                      {vg.eventsByState.map((stateSec) => (
+                        <div
+                          key={stateSec.state}
+                          data-testid={`profile-musician-venue-${vg.venueId}-state-${stateSec.state}`}
+                          className="space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-slate-300 px-1">
+                            <span>{stateSec.label}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-[10px]">
+                              {stateSec.events.length}
+                            </span>
+                          </div>
+
+                          {/* Level 3: Event */}
+                          {stateSec.events.map((evItem) => (
+                            <div
+                              key={evItem.eventId}
+                              data-testid={`profile-musician-event-group-${evItem.eventId}`}
+                              className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3"
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                                <div>
+                                  <h4 className="text-sm font-bold text-slate-100">
+                                    {evItem.event?.title ||
+                                      (evItem.legacyApplications[0]?.callDate
+                                        ? `Convocatoria ${formatDateBA(evItem.legacyApplications[0].callDate)}`
+                                        : 'Show / Convocatoria')}
+                                  </h4>
+                                  <p className="text-[11px] text-slate-400">
+                                    {evItem.event
+                                      ? `${formatDateBA(evItem.event.date)} • ${evItem.event.startTime} a ${evItem.event.endTime} hs`
+                                      : evItem.legacyApplications[0]
+                                      ? `${vg.venueName} • Convocatoria abierta`
+                                      : ''}
+                                  </p>
+                                </div>
+
+                                {evItem.pendingReviewItem && (
+                                  evItem.pendingReviewItem.availability.isAvailable &&
+                                  evItem.event &&
+                                  onOpenReview360 ? (
+                                    <button
+                                      type="button"
+                                      data-testid={`profile-musician-rate-event-${evItem.eventId}`}
+                                      onClick={() => onOpenReview360(evItem.event!)}
+                                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 self-start sm:self-auto"
+                                    >
+                                      <Star className="w-3.5 h-3.5 fill-slate-950" />
+                                      <span>Calificar ahora</span>
+                                    </button>
+                                  ) : (
+                                    <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1 self-start sm:self-auto">
+                                      <Lock className="w-3 h-3" />
+                                      <span>Habilita 2hs post-show ({evItem.pendingReviewItem.availability.unlockTimeText})</span>
+                                    </span>
+                                  )
+                                )}
+                              </div>
+
+                              {/* Level 4: Bar Interactions grouped by status */}
+                              {evItem.statusGroups.map((sg) => (
+                                <div
+                                  key={sg.bucket}
+                                  data-testid={`profile-musician-event-${evItem.eventId}-bid-status-${sg.bucket}`}
+                                  className="space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 px-1">
+                                    <span>{sg.label}</span>
+                                    <span className="text-[10px] text-slate-400">{sg.bids.length}</span>
+                                  </div>
+                                  {sg.bids.map((bid) => {
+                                    const matchedSlot = evItem.event?.slots.find((s) => s.id === bid.slotId);
+                                    const slotLabel = matchedSlot
+                                      ? `${matchedSlot.startTime} a ${matchedSlot.endTime} hs`
+                                      : bid.slotId;
+                                    return (
+                                      <div
+                                        key={bid.id}
+                                        className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                      >
+                                        <div>
+                                          <span className="font-bold text-slate-100">Slot {slotLabel}</span>
+                                          <span className="text-slate-400">
+                                            {' '}• {bid.musiciansCount} músicos
+                                          </span>
+                                        </div>
+                                        <span className="font-bold text-amber-300">
+                                          {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ))}
+
+                              {evItem.legacyApplications.map((app) => (
+                                <div
+                                  key={app.id}
+                                  className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <span className="text-slate-300">Postulación Convocatoria</span>
+                                  <span className="font-bold text-amber-300">{app.status}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB: COMPROBANTES DE CLIENTES A CONFIRMAR POR EL BAR */}
       {activeTab === 'comprobantes' && isVenue && (
@@ -1744,15 +2549,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 (viewingTarget ? p.venueId === targetVenueId : ownedVenueIds.has(p.venueId)) &&
                 p.status !== 'cancelada'
               );
-              const totalGross = venueEvents.reduce((acc, p) => {
-                const confirmed = publicEventReservations.filter(
-                  (r) => r.eventId === p.id && r.status === 'confirmada'
-                );
-                const attendees = confirmed.reduce((sum, r) => sum + r.partySize, 0);
-                return acc + attendees * (p.ticketPriceARS ?? 8000);
-              }, 0);
-
-              const totalCachets = venueEvents.reduce((acc, p) => acc + (p.baseCachetARS || 0), 0);
+              const borderauxSummaries = venueEvents.map((p) =>
+                computeEventBorderaux(p, publicEventReservations)
+              );
+              const totalGross = borderauxSummaries.reduce((acc, b) => acc + b.grossRevenueARS, 0);
+              const totalCachets = borderauxSummaries.reduce((acc, b) => acc + b.agreedCachetARS, 0);
               const totalNet = totalGross - totalCachets;
 
               return (
@@ -1789,18 +2590,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 const isArchived = effectiveStatus === 'archivado';
                 const isCancelled = effectiveStatus === 'cancelada';
                 const lastActionInfo = getEventLastActionInfo(p, slotBids);
-                const confirmed = publicEventReservations.filter(
-                  (r) => r.eventId === p.id && r.status === 'confirmada'
-                );
-                const attendees = confirmed.reduce((sum, r) => sum + r.partySize, 0);
-                const ticketPrice = p.ticketPriceARS ?? 8000;
-                const grossRevenue = attendees * ticketPrice;
-                const netMargin = grossRevenue - p.baseCachetARS;
+                const eventBorderaux = computeEventBorderaux(p, publicEventReservations);
+                const cachetInfo = getEventAgreedCachetTotal(p);
+                const attendees = eventBorderaux.attendees;
+                const ticketPrice = eventBorderaux.ticketPriceARS;
+                const grossRevenue = eventBorderaux.grossRevenueARS;
+                const netMargin = eventBorderaux.netMarginARS;
+                const cachetDisplayLabel =
+                  cachetInfo.modeLabel === 'a_la_gorra'
+                    ? '🎩 A la gorra'
+                    : cachetInfo.modeLabel === 'mixto'
+                    ? `${formatARS(cachetInfo.totalFixedARS)} + 🎩 Gorra`
+                    : formatCachet(cachetInfo.totalFixedARS, 'fijo');
                 const musicianNames = p.slots.map((s) => s.assignedMusicianName).filter(Boolean).join(', ') || 'Artista Convocado';
 
                 return (
                   <div
                     key={p.id}
+                    data-testid={`borderaux-event-${p.id}`}
                     className={`p-4 sm:p-5 bg-slate-900 border rounded-2xl space-y-3.5 ${
                       isCancelled ? 'border-rose-500/30 opacity-75' : isArchived ? 'border-slate-700' : 'border-slate-800'
                     }`}
@@ -1857,7 +2664,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </div>
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Cachet Músico</span>
-                        <strong className="text-amber-400 font-bold">{formatCachet(p.baseCachetARS, p.cachetType)}</strong>
+                        <strong className="text-amber-400 font-bold">{cachetDisplayLabel}</strong>
                       </div>
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Margen Neto Bar</span>
@@ -1893,7 +2700,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 self-start sm:self-auto"
                         >
                           <DollarSign className="w-4 h-4 stroke-[3]" />
-                          <span>Liquidar Cachet al Músico ({formatCachet(p.baseCachetARS, p.cachetType)})</span>
+                          <span>Liquidar Cachet al Músico ({cachetDisplayLabel})</span>
                         </button>
                       )}
                     </div>

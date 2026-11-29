@@ -20,7 +20,7 @@ import {
 import { useApp } from '../context/AppContext.tsx';
 import { LiveShowConfirmed, EventProposal, MusicGenre } from '../types/index.ts';
 import { formatARS, formatDateBA, getConfirmedSlotLineup } from '../utils/bookingLogic.ts';
-import { isEventArchived } from '../utils/slotBidding.ts';
+import { getSpectatorCarteleraEvents, getSpectatorVenueHistoryEvents } from '../utils/eventHierarchy.ts';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -87,10 +87,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [inspectingVenueEvent, setInspectingVenueEvent] = useState<EventProposal | null>(null);
   const [reviewModalTab, setReviewModalTab] = useState<'venue_reviews' | 'last_10_events' | 'musician_reviews'>('venue_reviews');
 
-  // Cartelera del público general: SOLO eventos activos en estado 'publicada' o 'agotada' (nunca archivados ni cancelados)
-  const publicEvents = eventProposals.filter((ev) => {
-    const isPublicState = (ev.status === 'publicada' || ev.status === 'agotada') && !isEventArchived(ev);
-    if (!isPublicState) return false;
+  // Cartelera del público general: SOLO eventos publicados en cartelera por el bar ('publicada' o 'agotada', nunca propuestas ni archivados/cancelados)
+  const publicEvents = getSpectatorCarteleraEvents(eventProposals).filter((ev) => {
 
     // Filters
     if (selectedNeighborhood !== 'Todos' && ev.venueNeighborhood !== selectedNeighborhood) {
@@ -636,9 +634,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       {/* MODAL: RESEÑAS DEL BAR, ÚLTIMOS 10 EVENTOS Y MÚSICOS QUE PARTICIPARON */}
       {inspectingVenueEvent && (() => {
         const targetVenue = venues.find((v) => v.id === inspectingVenueEvent.venueId);
-        const last10Events = eventProposals
-          .filter((e) => e.venueId === inspectingVenueEvent.venueId)
-          .slice(0, 10);
+        const last10Events = getSpectatorVenueHistoryEvents(
+          eventProposals,
+          inspectingVenueEvent.venueId
+        );
 
         const musicianIds = new Set<string>();
         last10Events.forEach((e) => {

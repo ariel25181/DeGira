@@ -30,6 +30,13 @@ import {
   getMusicianCancellationPolicyState,
   ADMIN_URGENCY_EMAIL,
 } from '../utils/slotBidding.ts';
+import {
+  EVENT_DISPLAY_STATE_LABELS,
+  getPendingReviewMapForActor,
+  groupBarBidsByEventAndStatus,
+  groupMusicianInteractionsByVenueEventAndStatus,
+  type EventDisplayState,
+} from '../utils/eventHierarchy.ts';
 import type { CachetMode, EventProposal } from '../types/index.ts';
 
 interface AgreementsAndReviewsViewProps {
@@ -95,11 +102,12 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
   const [negError, setNegError] = useState<string | null>(null);
   const [barBidFilter, setBarBidFilter] = useState<
-    'todas' | 'pendientes' | 'acordadas' | 'rechazadas' | 'archivadas'
+    'todas' | 'a_calificar' | 'pendientes' | 'acordadas' | 'rechazadas' | 'archivadas'
   >('todas');
   const [musicianAppFilter, setMusicianAppFilter] = useState<
-    'todas' | 'pendientes' | 'contraoferta' | 'acordadas' | 'cerradas_archivadas'
+    'todas' | 'a_calificar' | 'pendientes' | 'contraoferta' | 'acordadas' | 'cerradas_archivadas'
   >('todas');
+  const [musicianVenueFilter, setMusicianVenueFilter] = useState<string>('todos');
 
   useEffect(() => {
     const id = setInterval(() => setNowTickMs(Date.now()), 15000);
@@ -123,6 +131,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     setNegError(null);
     setBarBidFilter('todas');
     setMusicianAppFilter('todas');
+    setMusicianVenueFilter('todos');
   }, [role, activeVenueId, activeMusicianId]);
 
   const isBar = role === 'bar';
@@ -215,8 +224,20 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     return 'pendientes';
   };
 
+  const { byEventId: pendingReviewByEventId } = getPendingReviewMapForActor({
+    role,
+    activeVenueId,
+    activeMusicianId,
+    eventProposals,
+    liveShows,
+    publicEventReservations,
+    reviews360,
+    nowMs: nowTickMs,
+  });
+
   const barBidCounts = {
     todas: incomingBarBids.length,
+    a_calificar: incomingBarBids.filter((b) => pendingReviewByEventId.has(b.eventId)).length,
     pendientes: incomingBarBids.filter((b) => getBarBidBucket(b) === 'pendientes').length,
     acordadas: incomingBarBids.filter((b) => getBarBidBucket(b) === 'acordadas').length,
     rechazadas: incomingBarBids.filter((b) => getBarBidBucket(b) === 'rechazadas').length,
@@ -226,7 +247,17 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   const filteredBarBids =
     barBidFilter === 'todas'
       ? incomingBarBids
+      : barBidFilter === 'a_calificar'
+      ? incomingBarBids.filter((b) => pendingReviewByEventId.has(b.eventId))
       : incomingBarBids.filter((b) => getBarBidBucket(b) === barBidFilter);
+
+  const barEventHierarchies = groupBarBidsByEventAndStatus({
+    bids: filteredBarBids,
+    allBarBids: incomingBarBids,
+    eventProposals,
+    pendingReviewByEventId,
+    nowMs: nowTickMs,
+  });
 
   // Bar-only: legacy open-call applications scoped strictly to active Bar
   const incomingOpenCallApps = openCalls
@@ -266,28 +297,55 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     return 'pendientes';
   };
 
-  const musicianAppCounts = {
-    todas: mySlotBids.length,
-    pendientes: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'pendientes').length,
-    contraoferta: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'contraoferta').length,
-    acordadas: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'acordadas').length,
-    cerradas_archivadas: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'cerradas_archivadas').length,
-  };
-
-  const filteredMusicianBids =
-    musicianAppFilter === 'todas'
-      ? mySlotBids
-      : mySlotBids.filter((b) => getMusicianBidBucket(b) === musicianAppFilter);
   const myApplications = openCalls.flatMap((call) =>
     call.applications
       .filter((app) => app.musicianId === currentMusician?.id)
       .map((app) => ({
         ...app,
+        callId: call.id,
+        callVenueId: call.venueId,
         callVenue: call.venueName,
         callDate: call.date,
         callNeighborhood: call.venueNeighborhood,
       }))
   );
+
+  const musicianAllVenueGroups = !isBar
+    ? groupMusicianInteractionsByVenueEventAndStatus({
+        musicianId: currentMusician?.id,
+        slotBids: mySlotBids,
+        legacyApplications: myApplications,
+        eventProposals,
+        venues,
+        pendingReviewByEventId,
+        statusFilter: 'todas',
+        venueFilter: 'todos',
+        nowMs: nowTickMs,
+      })
+    : [];
+
+  const musicianFilteredVenueGroups = !isBar
+    ? groupMusicianInteractionsByVenueEventAndStatus({
+        musicianId: currentMusician?.id,
+        slotBids: mySlotBids,
+        legacyApplications: myApplications,
+        eventProposals,
+        venues,
+        pendingReviewByEventId,
+        statusFilter: musicianAppFilter,
+        venueFilter: musicianVenueFilter,
+        nowMs: nowTickMs,
+      })
+    : [];
+
+  const musicianAppCounts = {
+    todas: mySlotBids.length + myApplications.length,
+    a_calificar: musicianAllVenueGroups.reduce((s, v) => s + v.pendingReviewCount, 0),
+    pendientes: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'pendientes').length,
+    contraoferta: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'contraoferta').length,
+    acordadas: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'acordadas').length,
+    cerradas_archivadas: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'cerradas_archivadas').length,
+  };
 
   return (
     <div className="space-y-5 pb-24">
@@ -460,6 +518,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 { id: 'todas', label: `Todas (${barBidCounts.todas})` },
                 { id: 'pendientes', label: `Pendientes (${barBidCounts.pendientes})` },
                 { id: 'acordadas', label: `Acordadas (${barBidCounts.acordadas})` },
+                { id: 'a_calificar', label: `A calificar (${barBidCounts.a_calificar})` },
                 { id: 'rechazadas', label: `Cerradas / Rechazadas (${barBidCounts.rechazadas})` },
                 { id: 'archivadas', label: `Archivadas (${barBidCounts.archivadas})` },
               ] as const
@@ -480,7 +539,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             ))}
           </div>
 
-          {filteredBarBids.length === 0 && (barBidFilter !== 'todas' || incomingOpenCallApps.length === 0) ? (
+          {barEventHierarchies.length === 0 && (barBidFilter !== 'todas' || incomingOpenCallApps.length === 0) ? (
             <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
               <Users className="w-8 h-8 text-amber-400 mx-auto mb-1" />
               <p className="text-slate-200 font-bold">
@@ -495,9 +554,66 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
-              {filteredBarBids.map((bid) => {
-                const event = eventProposals.find((e) => e.id === bid.eventId);
+            <div className="space-y-4">
+              {barEventHierarchies.map((evGroup) => (
+                <section
+                  key={evGroup.eventId}
+                  data-testid={`bar-bids-event-group-${evGroup.eventId}`}
+                  className="bg-slate-900/50 border border-slate-800 rounded-3xl p-4 space-y-3"
+                >
+                  {/* Event Hierarchy Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-extrabold text-slate-100 font-display">
+                          {evGroup.event?.title || 'Evento del Bar'}
+                        </h3>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                            evGroup.eventDisplayState === 'a_calificar'
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              : evGroup.eventDisplayState === 'publicada'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : evGroup.eventDisplayState === 'para_publicar'
+                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                              : evGroup.eventDisplayState === 'cancelada'
+                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                              : 'bg-slate-800 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {EVENT_DISPLAY_STATE_LABELS[evGroup.eventDisplayState]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {evGroup.event?.venueName} • {formatDateBA(evGroup.event?.date || '')} • {evGroup.totalBids}{' '}
+                        {evGroup.totalBids === 1 ? 'interacción' : 'interacciones'}
+                      </p>
+                    </div>
+                    {evGroup.pendingReviewItem && evGroup.event && onOpenReview360 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenReview360(evGroup.event!)}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 self-start sm:self-auto"
+                      >
+                        <Star className="w-3.5 h-3.5 fill-slate-950" />
+                        <span>Calificar ahora</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Bid Status Subgroups inside Parent Event */}
+                  <div className="space-y-3">
+                    {evGroup.statusGroups.map((sg) => (
+                      <div key={sg.bucket} className="space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 px-1">
+                          <span>{sg.label}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-[10px]">
+                            {sg.bids.length}
+                          </span>
+                        </div>
+                        <div className="space-y-3">
+              {sg.bids.map((bid) => {
+                const event = evGroup.event;
                 const slot = event?.slots.find((s) => s.id === bid.slotId);
                 const isCounteringThis = counterInputId === bid.id;
                 const bidLastAction = getBidLastActionInfo(bid, event);
@@ -685,7 +801,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       </div>
                     )}
 
-                    {bid.history.length > 0 && (
+                    {bid.history && bid.history.length > 0 && (
                       <div className="space-y-1 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-[11px]">
                         {bid.history.map((h) => (
                           <div key={h.id} className="text-slate-300 break-words">
@@ -878,6 +994,12 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                   </div>
                 );
               })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
 
               {incomingOpenCallApps.map((app) => (
                 <div
@@ -1147,11 +1269,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
         </div>
       )}
 
-      {/* MUSICIAN-ONLY SUBTAB: Propuestas y Postulaciones Enviadas a Bares */}
+      {/* MUSICIAN-ONLY SUBTAB: Propuestas y Postulaciones Enviadas a Bares (Por Local -> Evento -> Estado) */}
       {!isBar && activeSubTab === 'applications' && (
         <div className="space-y-4">
           <div className="text-xs text-slate-400">
-            Seguimiento de las propuestas de fecha que enviaste a bares de Buenos Aires (estado, último cambio, recordatorios y contraofertas):
+            Seguimiento de tus interacciones con cada bar, organizadas por local, estado del evento (incluyendo A calificar) y estado de la propuesta:
           </div>
 
           {/* Musician Status Filter */}
@@ -1162,6 +1284,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 { id: 'pendientes', label: `Pendientes (${musicianAppCounts.pendientes})` },
                 { id: 'contraoferta', label: `Contraoferta Bar (${musicianAppCounts.contraoferta})` },
                 { id: 'acordadas', label: `Acordadas (${musicianAppCounts.acordadas})` },
+                { id: 'a_calificar', label: `A calificar (${musicianAppCounts.a_calificar})` },
                 { id: 'cerradas_archivadas', label: `Cerradas / Archivadas (${musicianAppCounts.cerradas_archivadas})` },
               ] as const
             ).map((f) => (
@@ -1180,6 +1303,42 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
               </button>
             ))}
           </div>
+
+          {/* Local (Bar) Filter */}
+          {musicianAllVenueGroups.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mr-1">
+                Por local:
+              </span>
+              <button
+                type="button"
+                data-testid="musician-venue-filter-todos"
+                onClick={() => setMusicianVenueFilter('todos')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                  musicianVenueFilter === 'todos'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                Todos ({musicianAllVenueGroups.length})
+              </button>
+              {musicianAllVenueGroups.map((vg) => (
+                <button
+                  key={vg.venueId}
+                  type="button"
+                  data-testid={`musician-venue-filter-${vg.venueId}`}
+                  onClick={() => setMusicianVenueFilter(vg.venueId)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                    musicianVenueFilter === vg.venueId
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  {vg.venueName} ({vg.totalInteractions})
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Feedback toast for retraction */}
           {retractionFeedback && (
@@ -1200,24 +1359,124 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             </div>
           )}
 
-          {filteredMusicianBids.length === 0 && (musicianAppFilter !== 'todas' || myApplications.length === 0) ? (
+          {musicianFilteredVenueGroups.length === 0 ? (
             <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
               <p className="text-slate-300 font-medium">
-                {mySlotBids.length === 0
+                {mySlotBids.length === 0 && myApplications.length === 0
                   ? 'No enviaste propuestas todavía.'
-                  : 'No tenés postulaciones en este estado.'}
+                  : 'No tenés interacciones con bares en este filtro.'}
               </p>
               <p className="text-xs text-slate-500">
-                {mySlotBids.length === 0
+                {mySlotBids.length === 0 && myApplications.length === 0
                   ? 'Mirá la pestaña de "Convocatorias" y postulate a los horarios de show que te interesen.'
-                  : 'Probá seleccionando otro filtro arriba para revisar tus postulaciones.'}
+                  : 'Probá seleccionando otro filtro o local arriba para revisar tus interacciones.'}
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
-              {/* DeGira Slot Bids */}
-              {filteredMusicianBids.map((bid) => {
-                const event = eventProposals.find((e) => e.id === bid.eventId);
+            <div className="space-y-5">
+              {musicianFilteredVenueGroups.map((venueGroup) => (
+                <section
+                  key={venueGroup.venueId}
+                  data-testid={`musician-venue-group-${venueGroup.venueId}`}
+                  className="bg-slate-950/70 border border-slate-800 rounded-3xl p-4 space-y-4"
+                >
+                  {/* Local Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-extrabold text-slate-100 truncate">
+                          {venueGroup.venueName}
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          {venueGroup.venueNeighborhood} • {venueGroup.eventsCount}{' '}
+                          {venueGroup.eventsCount === 1 ? 'evento' : 'eventos'} • {venueGroup.totalInteractions}{' '}
+                          {venueGroup.totalInteractions === 1 ? 'interacción' : 'interacciones'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {venueGroup.pendingReviewCount > 0 && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          {venueGroup.pendingReviewCount} A calificar
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onViewVenue(venueGroup.venueId)}
+                        className="text-[11px] text-amber-400 hover:text-amber-300 font-bold underline"
+                      >
+                        Ver Local
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Events Grouped by State inside this Local */}
+                  {venueGroup.eventsByState.map((stateGroup) => (
+                    <div
+                      key={stateGroup.state}
+                      data-testid={`musician-venue-${venueGroup.venueId}-state-${stateGroup.state}`}
+                      className="space-y-3"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-amber-400 px-1">
+                        <span>Estado de Evento: {stateGroup.label}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-[10px]">
+                          {stateGroup.events.length}
+                        </span>
+                      </div>
+
+                      {stateGroup.events.map((evGroup) => (
+                        <div
+                          key={evGroup.eventId}
+                          data-testid={`musician-event-group-${evGroup.eventId}`}
+                          className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3.5 space-y-3"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                            <div>
+                              <h4 className="text-sm font-extrabold text-slate-100 font-display">
+                                {evGroup.event?.title || 'Convocatoria del Bar'}
+                              </h4>
+                              <p className="text-[11px] text-slate-400">
+                                {evGroup.event?.date ? formatDateBA(evGroup.event.date) : ''}
+                                {evGroup.event?.eventCode ? ` • ${evGroup.event.eventCode}` : ''}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {evGroup.pendingReviewItem && evGroup.event && onOpenReview360 && (
+                                <button
+                                  type="button"
+                                  data-testid={`musician-rate-event-${evGroup.eventId}`}
+                                  onClick={() => onOpenReview360(evGroup.event!)}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] inline-flex items-center gap-1"
+                                >
+                                  <Star className="w-3 h-3 fill-slate-950" />
+                                  <span>Calificar ahora</span>
+                                </button>
+                              )}
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-950 border border-slate-700 text-amber-300">
+                                {EVENT_DISPLAY_STATE_LABELS[evGroup.eventDisplayState]}
+                              </span>
+                            </div>
+                          </div>
+
+                          {evGroup.statusGroups.length === 0 &&
+                            evGroup.legacyApplications.length === 0 &&
+                            evGroup.confirmedSlotsCountForMusician > 0 && (
+                              <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
+                                Tenés {evGroup.confirmedSlotsCountForMusician}{' '}
+                                {evGroup.confirmedSlotsCountForMusician === 1 ? 'horario acordado' : 'horarios acordados'} con {venueGroup.venueName} para este evento.
+                              </div>
+                            )}
+
+                          {evGroup.statusGroups.map((sg) => (
+                            <div key={sg.bucket} className="space-y-2">
+                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 px-1">
+                                <span>{sg.label}</span>
+                                <span className="text-[10px] text-slate-400">{sg.bids.length}</span>
+                              </div>
+                              <div className="space-y-3">
+              {sg.bids.map((bid) => {
+                const event = evGroup.event;
                 const slot = event?.slots.find((s) => s.id === bid.slotId);
                 const eventStartTime = slot?.startTime || event?.startTime || '21:00';
                 const eventDateStr = event?.date || offsetIsoDate(0);
@@ -1708,47 +1967,56 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                   </div>
                 );
               })}
+                              </div>
+                            </div>
+                          ))}
 
-              {/* Legacy applications */}
-              {myApplications.map((app) => (
-                <div
-                  key={app.id}
-                  className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="font-bold text-slate-100 text-sm">{app.callVenue}</div>
-                      <div className="text-slate-400">
-                        Fecha: {formatDateBA(app.callDate)} ({app.callNeighborhood})
-                      </div>
+                          {/* Legacy applications under this event/local */}
+                          {evGroup.legacyApplications.map((app) => (
+                            <div
+                              key={app.id}
+                              className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs"
+                            >
+                              <div className="flex items-start justify-between">
+                                <div>
+                                  <div className="font-bold text-slate-100 text-sm">{app.callVenue}</div>
+                                  <div className="text-slate-400">
+                                    Fecha: {formatDateBA(app.callDate)} ({app.callNeighborhood})
+                                  </div>
+                                </div>
+
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                                    app.status === 'aceptada'
+                                      ? 'bg-emerald-500/20 text-emerald-400'
+                                      : app.status === 'rechazada'
+                                      ? 'bg-rose-500/20 text-rose-400'
+                                      : 'bg-amber-500/20 text-amber-400'
+                                  }`}
+                                >
+                                  {app.status === 'aceptada'
+                                    ? 'Aceptada & Confirmada'
+                                    : app.status === 'rechazada'
+                                    ? 'No seleccionada'
+                                    : 'En evaluación por el bar'}
+                                </span>
+                              </div>
+
+                              <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-slate-300 italic">
+                                "{app.note}"
+                              </div>
+
+                              <div className="flex justify-between items-center text-[11px] text-slate-400 pt-1 border-t border-slate-800">
+                                <span>Caché propuesto: <strong className="text-emerald-400">{formatARS(app.proposedCachetARS)}</strong></span>
+                                <span>Demo: {app.demoTrackTitle}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
                     </div>
-
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
-                        app.status === 'aceptada'
-                          ? 'bg-emerald-500/20 text-emerald-400'
-                          : app.status === 'rechazada'
-                          ? 'bg-rose-500/20 text-rose-400'
-                          : 'bg-amber-500/20 text-amber-400'
-                      }`}
-                    >
-                      {app.status === 'aceptada'
-                        ? 'Aceptada & Confirmada'
-                        : app.status === 'rechazada'
-                        ? 'No seleccionada'
-                        : 'En evaluación por el bar'}
-                    </span>
-                  </div>
-
-                  <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-slate-300 italic">
-                    "{app.note}"
-                  </div>
-
-                  <div className="flex justify-between items-center text-[11px] text-slate-400 pt-1 border-t border-slate-800">
-                    <span>Caché propuesto: <strong className="text-emerald-400">{formatARS(app.proposedCachetARS)}</strong></span>
-                    <span>Demo: {app.demoTrackTitle}</span>
-                  </div>
-                </div>
+                  ))}
+                </section>
               ))}
             </div>
           )}
