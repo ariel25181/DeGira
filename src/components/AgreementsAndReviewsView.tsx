@@ -32,11 +32,16 @@ import {
 } from '../utils/slotBidding.ts';
 import {
   EVENT_DISPLAY_STATE_LABELS,
+  buildBarBidsCascade,
+  buildMusicianInteractionsCascade,
   getPendingReviewMapForActor,
   groupBarBidsByEventAndStatus,
   groupMusicianInteractionsByVenueEventAndStatus,
+  type BarBidsFilterState,
   type EventDisplayState,
+  type MusicianBidFilterState,
 } from '../utils/eventHierarchy.ts';
+import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import type { CachetMode, EventProposal } from '../types/index.ts';
 
 interface AgreementsAndReviewsViewProps {
@@ -101,13 +106,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   const [urgencyError, setUrgencyError] = useState<string | null>(null);
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
   const [negError, setNegError] = useState<string | null>(null);
-  const [barBidFilter, setBarBidFilter] = useState<
-    'todas' | 'a_calificar' | 'pendientes' | 'acordadas' | 'rechazadas' | 'archivadas'
-  >('todas');
-  const [musicianAppFilter, setMusicianAppFilter] = useState<
-    'todas' | 'a_calificar' | 'pendientes' | 'contraoferta' | 'acordadas' | 'cerradas_archivadas'
-  >('todas');
+  const [barBidEventStateFilter, setBarBidEventStateFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [barBidEventIdFilter, setBarBidEventIdFilter] = useState<string>('todos');
+  const [barBidFilter, setBarBidFilter] = useState<BarBidsFilterState>('todas');
   const [musicianVenueFilter, setMusicianVenueFilter] = useState<string>('todos');
+  const [musicianEventStateFilter, setMusicianEventStateFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [musicianEventIdFilter, setMusicianEventIdFilter] = useState<string>('todos');
+  const [musicianAppFilter, setMusicianAppFilter] = useState<MusicianBidFilterState>('todas');
 
   useEffect(() => {
     const id = setInterval(() => setNowTickMs(Date.now()), 15000);
@@ -129,9 +134,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     setUrgencyReason('');
     setUrgencyError(null);
     setNegError(null);
+    setBarBidEventStateFilter('todos');
+    setBarBidEventIdFilter('todos');
     setBarBidFilter('todas');
     setMusicianAppFilter('todas');
     setMusicianVenueFilter('todos');
+    setMusicianEventStateFilter('todos');
+    setMusicianEventIdFilter('todos');
   }, [role, activeVenueId, activeMusicianId]);
 
   const isBar = role === 'bar';
@@ -235,29 +244,26 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     nowMs: nowTickMs,
   });
 
-  const barBidCounts = {
-    todas: incomingBarBids.length,
-    a_calificar: incomingBarBids.filter((b) => pendingReviewByEventId.has(b.eventId)).length,
-    pendientes: incomingBarBids.filter((b) => getBarBidBucket(b) === 'pendientes').length,
-    acordadas: incomingBarBids.filter((b) => getBarBidBucket(b) === 'acordadas').length,
-    rechazadas: incomingBarBids.filter((b) => getBarBidBucket(b) === 'rechazadas').length,
-    archivadas: incomingBarBids.filter((b) => getBarBidBucket(b) === 'archivadas').length,
-  };
+  const allBarEventHierarchies = isBar
+    ? groupBarBidsByEventAndStatus({
+        bids: incomingBarBids,
+        allBarBids: incomingBarBids,
+        eventProposals,
+        pendingReviewByEventId,
+        nowMs: nowTickMs,
+      })
+    : [];
 
-  const filteredBarBids =
-    barBidFilter === 'todas'
-      ? incomingBarBids
-      : barBidFilter === 'a_calificar'
-      ? incomingBarBids.filter((b) => pendingReviewByEventId.has(b.eventId))
-      : incomingBarBids.filter((b) => getBarBidBucket(b) === barBidFilter);
+  const barBidsCascade = isBar
+    ? buildBarBidsCascade({
+        allEventHierarchies: allBarEventHierarchies,
+        selectedEventState: barBidEventStateFilter,
+        selectedEventId: barBidEventIdFilter,
+        selectedBidStatus: barBidFilter,
+      })
+    : null;
 
-  const barEventHierarchies = groupBarBidsByEventAndStatus({
-    bids: filteredBarBids,
-    allBarBids: incomingBarBids,
-    eventProposals,
-    pendingReviewByEventId,
-    nowMs: nowTickMs,
-  });
+  const barEventHierarchies = barBidsCascade ? barBidsCascade.filteredHierarchies : [];
 
   // Bar-only: legacy open-call applications scoped strictly to active Bar
   const incomingOpenCallApps = openCalls
@@ -324,28 +330,18 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
       })
     : [];
 
-  const musicianFilteredVenueGroups = !isBar
-    ? groupMusicianInteractionsByVenueEventAndStatus({
-        musicianId: currentMusician?.id,
-        slotBids: mySlotBids,
-        legacyApplications: myApplications,
-        eventProposals,
-        venues,
-        pendingReviewByEventId,
-        statusFilter: musicianAppFilter,
-        venueFilter: musicianVenueFilter,
-        nowMs: nowTickMs,
+  const musicianCascade = !isBar
+    ? buildMusicianInteractionsCascade({
+        allVenueGroups: musicianAllVenueGroups,
+        selectedVenueId: musicianVenueFilter,
+        selectedEventState: musicianEventStateFilter,
+        selectedEventId: musicianEventIdFilter,
+        selectedBidStatus: musicianAppFilter,
+        testIdPrefix: 'musician',
       })
-    : [];
+    : null;
 
-  const musicianAppCounts = {
-    todas: mySlotBids.length + myApplications.length,
-    a_calificar: musicianAllVenueGroups.reduce((s, v) => s + v.pendingReviewCount, 0),
-    pendientes: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'pendientes').length,
-    contraoferta: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'contraoferta').length,
-    acordadas: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'acordadas').length,
-    cerradas_archivadas: mySlotBids.filter((b) => getMusicianBidBucket(b) === 'cerradas_archivadas').length,
-  };
+  const musicianFilteredVenueGroups = musicianCascade ? musicianCascade.filteredVenueGroups : [];
 
   return (
     <div className="space-y-5 pb-24">
@@ -511,35 +507,53 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             Propuestas recibidas de músicos y bandas para tocar en tus fechas creadas ({currentVenue?.name || 'Tu Bar'}):
           </div>
 
-          {/* Bar Bid Status Filter */}
-          <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold">
-            {(
-              [
-                { id: 'todas', label: `Todas (${barBidCounts.todas})` },
-                { id: 'pendientes', label: `Pendientes (${barBidCounts.pendientes})` },
-                { id: 'acordadas', label: `Acordadas (${barBidCounts.acordadas})` },
-                { id: 'a_calificar', label: `A calificar (${barBidCounts.a_calificar})` },
-                { id: 'rechazadas', label: `Cerradas / Rechazadas (${barBidCounts.rechazadas})` },
-                { id: 'archivadas', label: `Archivadas (${barBidCounts.archivadas})` },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                data-testid={`bar-bids-filter-${f.id}`}
-                onClick={() => setBarBidFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  barBidFilter === f.id
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          {/* Bar Cascading Dropdown Filter (Estado del Evento -> Evento -> Estado de Postulación) */}
+          {barBidsCascade && (
+            <CascadingDropdownBar
+              title="Filtrar postulaciones (Estado del Evento → Evento → Estado)"
+              hasActiveFilters={
+                barBidEventStateFilter !== 'todos' ||
+                barBidsCascade.effectiveEventId !== 'todos' ||
+                barBidFilter !== 'todas'
+              }
+              onReset={() => {
+                setBarBidEventStateFilter('todos');
+                setBarBidEventIdFilter('todos');
+                setBarBidFilter('todas');
+              }}
+              fields={[
+                {
+                  id: 'bar-bids-event-state-select',
+                  testId: 'bar-bids-event-state-select',
+                  label: '1. Estado del Evento',
+                  value: barBidEventStateFilter,
+                  onChange: (val) => {
+                    setBarBidEventStateFilter(val as 'todos' | EventDisplayState);
+                    setBarBidEventIdFilter('todos');
+                  },
+                  options: barBidsCascade.eventStateOptions,
+                },
+                {
+                  id: 'bar-bids-event-select',
+                  testId: 'bar-bids-event-select',
+                  label: '2. Evento',
+                  value: barBidsCascade.effectiveEventId,
+                  onChange: (val) => setBarBidEventIdFilter(val),
+                  options: barBidsCascade.eventOptions,
+                },
+                {
+                  id: 'bar-bids-status-select',
+                  testId: 'bar-bids-status-select',
+                  label: '3. Estado de Postulación',
+                  value: barBidFilter,
+                  onChange: (val) => setBarBidFilter(val as BarBidsFilterState),
+                  options: barBidsCascade.bidStatusOptions,
+                },
+              ]}
+            />
+          )}
 
-          {barEventHierarchies.length === 0 && (barBidFilter !== 'todas' || incomingOpenCallApps.length === 0) ? (
+          {barEventHierarchies.length === 0 && (barBidFilter !== 'todas' || barBidEventStateFilter !== 'todos' || barBidEventIdFilter !== 'todos' || incomingOpenCallApps.length === 0) ? (
             <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
               <Users className="w-8 h-8 text-amber-400 mx-auto mb-1" />
               <p className="text-slate-200 font-bold">
@@ -1276,68 +1290,64 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             Seguimiento de tus interacciones con cada bar, organizadas por local, estado del evento (incluyendo A calificar) y estado de la propuesta:
           </div>
 
-          {/* Musician Status Filter */}
-          <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold">
-            {(
-              [
-                { id: 'todas', label: `Todas (${musicianAppCounts.todas})` },
-                { id: 'pendientes', label: `Pendientes (${musicianAppCounts.pendientes})` },
-                { id: 'contraoferta', label: `Contraoferta Bar (${musicianAppCounts.contraoferta})` },
-                { id: 'acordadas', label: `Acordadas (${musicianAppCounts.acordadas})` },
-                { id: 'a_calificar', label: `A calificar (${musicianAppCounts.a_calificar})` },
-                { id: 'cerradas_archivadas', label: `Cerradas / Archivadas (${musicianAppCounts.cerradas_archivadas})` },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                data-testid={`musician-bids-filter-${f.id}`}
-                onClick={() => setMusicianAppFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  musicianAppFilter === f.id
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Local (Bar) Filter */}
-          {musicianAllVenueGroups.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mr-1">
-                Por local:
-              </span>
-              <button
-                type="button"
-                data-testid="musician-venue-filter-todos"
-                onClick={() => setMusicianVenueFilter('todos')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                  musicianVenueFilter === 'todos'
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                }`}
-              >
-                Todos ({musicianAllVenueGroups.length})
-              </button>
-              {musicianAllVenueGroups.map((vg) => (
-                <button
-                  key={vg.venueId}
-                  type="button"
-                  data-testid={`musician-venue-filter-${vg.venueId}`}
-                  onClick={() => setMusicianVenueFilter(vg.venueId)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                    musicianVenueFilter === vg.venueId
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  {vg.venueName} ({vg.totalInteractions})
-                </button>
-              ))}
-            </div>
+          {/* Musician Cascading Dropdown Filter (Local -> Estado del Evento -> Evento -> Estado de Propuesta) */}
+          {musicianCascade && (
+            <CascadingDropdownBar
+              title="Filtrar interacciones (Local → Estado del Evento → Evento → Propuesta)"
+              hasActiveFilters={
+                musicianVenueFilter !== 'todos' ||
+                musicianCascade.effectiveEventState !== 'todos' ||
+                musicianCascade.effectiveEventId !== 'todos' ||
+                musicianAppFilter !== 'todas'
+              }
+              onReset={() => {
+                setMusicianVenueFilter('todos');
+                setMusicianEventStateFilter('todos');
+                setMusicianEventIdFilter('todos');
+                setMusicianAppFilter('todas');
+              }}
+              fields={[
+                {
+                  id: 'musician-venue-select',
+                  testId: 'musician-venue-select',
+                  label: '1. Local / Bar',
+                  value: musicianVenueFilter,
+                  onChange: (val) => {
+                    setMusicianVenueFilter(val);
+                    setMusicianEventStateFilter('todos');
+                    setMusicianEventIdFilter('todos');
+                  },
+                  options: musicianCascade.venueOptions,
+                },
+                {
+                  id: 'musician-event-state-select',
+                  testId: 'musician-event-state-select',
+                  label: '2. Estado del Evento',
+                  value: musicianCascade.effectiveEventState,
+                  onChange: (val) => {
+                    setMusicianEventStateFilter(val as 'todos' | EventDisplayState);
+                    setMusicianEventIdFilter('todos');
+                  },
+                  options: musicianCascade.eventStateOptions,
+                },
+                {
+                  id: 'musician-event-select',
+                  testId: 'musician-event-select',
+                  label: '3. Evento',
+                  value: musicianCascade.effectiveEventId,
+                  onChange: (val) => setMusicianEventIdFilter(val),
+                  options: musicianCascade.eventOptions,
+                },
+                {
+                  id: 'musician-status-select',
+                  testId: 'musician-status-select',
+                  label: '4. Estado de Propuesta',
+                  value: musicianAppFilter,
+                  onChange: (val) => setMusicianAppFilter(val as MusicianBidFilterState),
+                  options: musicianCascade.bidStatusOptions,
+                },
+              ]}
+            />
           )}
 
           {/* Feedback toast for retraction */}

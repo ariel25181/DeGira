@@ -282,17 +282,37 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     assert.ok(within(bar2Group).getAllByText('Bar Test 2').length >= 1);
     within(bar2Group).getByText('Convocatoria del Bar');
 
-    // Filter by Local -> Sala Sur Club
+    // Filter by Local -> Sala Sur Club via cascading dropdown & verify child dropdowns update
+    const musicianVenueSelect = screen.getByTestId('musician-venue-select') as HTMLSelectElement;
+    const musicianEventStateSelect = screen.getByTestId('musician-event-state-select') as HTMLSelectElement;
+    const musicianEventSelect = screen.getByTestId('musician-event-select') as HTMLSelectElement;
+    const musicianStatusSelect = screen.getByTestId('musician-status-select') as HTMLSelectElement;
+
     await act(async () => {
-      fireEvent.click(screen.getByTestId('musician-venue-filter-venue-sala-sur'));
+      fireEvent.change(musicianVenueSelect, { target: { value: 'venue-sala-sur' } });
     });
     assert.strictEqual(screen.queryByTestId('musician-venue-group-venue-1'), null);
     screen.getByTestId('musician-venue-group-venue-sala-sur');
+    assert.ok(
+      Array.from(musicianEventSelect.options).some((o) =>
+        o.textContent?.includes('Ciclo Indie Villa Crespo')
+      )
+    );
+    assert.ok(
+      !Array.from(musicianEventSelect.options).some((o) =>
+        o.textContent?.includes('Noche Pasada A Calificar')
+      )
+    );
+    assert.ok(
+      Array.from(musicianEventStateSelect.options).some(
+        (o) => o.value === 'a_calificar' && o.textContent?.includes('(0)')
+      )
+    );
 
     // Reset local filter and verify Calificar ahora on A calificar event
     await act(async () => {
-      fireEvent.click(screen.getByTestId('musician-venue-filter-todos'));
-      fireEvent.click(screen.getByTestId('musician-bids-filter-a_calificar'));
+      fireEvent.change(musicianVenueSelect, { target: { value: 'todos' } });
+      fireEvent.change(musicianStatusSelect, { target: { value: 'a_calificar' } });
     });
     const rateBtn = screen.getByTestId('musician-rate-event-ev-past-rate');
     await act(async () => {
@@ -313,8 +333,9 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     within(profSur).getByText('Ciclo Indie Villa Crespo');
     within(profBar2).getByText('Bar Test 2');
 
+    const profileMusicianStatusSelect = screen.getByTestId('profile-musician-status-select') as HTMLSelectElement;
     await act(async () => {
-      fireEvent.click(screen.getByTestId('profile-musician-status-filter-a_calificar'));
+      fireEvent.change(profileMusicianStatusSelect, { target: { value: 'a_calificar' } });
     });
     screen.getByTestId('profile-musician-rate-event-ev-past-rate');
     assert.strictEqual(screen.queryByTestId('profile-musician-venue-group-venue-sala-sur'), null);
@@ -499,13 +520,18 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
       );
     });
 
-    // OpenCallsView: events grouped by state including A calificar
+    // OpenCallsView: events grouped by state including A calificar + cascading dropdowns
+    screen.getByTestId('bar-events-status-select');
+    screen.getByTestId('bar-events-event-select');
     screen.getByTestId('bar-events-tab-a_calificar');
     screen.getByTestId('bar-events-group-a_calificar');
     screen.getByTestId('bar-events-group-publicada');
     screen.getByTestId('bar-events-group-propuesta');
 
-    // AgreementsAndReviewsView: bid grouped under parent Event
+    // AgreementsAndReviewsView: bid grouped under parent Event + cascading dropdowns
+    screen.getByTestId('bar-bids-event-state-select');
+    screen.getByTestId('bar-bids-event-select');
+    screen.getByTestId('bar-bids-status-select');
     const barEvGroup = screen.getByTestId('bar-bids-event-group-ev-free-gorra');
     within(barEvGroup).getByText('Pendientes de tu revisión');
     assert.ok(within(barEvGroup).getAllByText('Músico Test 2').length >= 1);
@@ -514,6 +540,9 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     await act(async () => {
       fireEvent.click(screen.getByTestId('profile-bar-events-tab'));
     });
+    screen.getByTestId('profile-bar-event-state-select');
+    screen.getByTestId('profile-bar-event-select');
+    screen.getByTestId('profile-bar-bid-status-select');
     screen.getByTestId('profile-bar-state-group-a_calificar');
     const profGorraCard = screen.getByTestId('profile-bar-event-ev-free-gorra');
     within(profGorraCard).getByTestId('profile-bar-event-ev-free-gorra-bid-status-pendientes');
@@ -745,9 +774,17 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     });
     assert.strictEqual(openedSpectatorReview, 'Show Pasado Para Reseñar');
 
-    // Filter reservations by "A calificar"
+    // CatalogView cascading dropdowns work
+    screen.getByTestId('catalog-neighborhood-select');
+    screen.getByTestId('catalog-venue-select');
+    screen.getByTestId('catalog-genre-select');
+
+    // Filter reservations by "A calificar" via cascading dropdown
+    const specResStatusSelect = screen.getByTestId('spectator-res-status-select') as HTMLSelectElement;
+    screen.getByTestId('spectator-res-event-state-select');
+    screen.getByTestId('spectator-res-event-select');
     await act(async () => {
-      fireEvent.click(screen.getByTestId('spectator-res-filter-a_calificar'));
+      fireEvent.change(specResStatusSelect, { target: { value: 'a_calificar' } });
     });
     assert.strictEqual(screen.queryByTestId('spectator-res-event-group-ev:ev-pub-live'), null);
     screen.getByTestId('spectator-res-event-group-ev:ev-past-spectator');

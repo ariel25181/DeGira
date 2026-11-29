@@ -42,6 +42,9 @@ import { getEffectiveEventStatus, getEventLastActionInfo } from '../utils/slotBi
 import {
   EVENT_DISPLAY_STATE_LABELS,
   EVENT_DISPLAY_STATE_ORDER,
+  buildBarProfileEventsCascade,
+  buildMusicianInteractionsCascade,
+  buildSpectatorReservationsCascade,
   computeEventBorderaux,
   getEventAgreedCachetTotal,
   getPendingReviewMapForActor,
@@ -49,9 +52,13 @@ import {
   groupEventsByDisplayState,
   groupMusicianInteractionsByVenueEventAndStatus,
   groupSpectatorReservationsByEventAndStatus,
+  type BarBidsFilterState,
   type EventDisplayState,
   type LegacyAppWithCallMeta,
+  type MusicianBidFilterState,
+  type SpectatorResFilterState,
 } from '../utils/eventHierarchy.ts';
+import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { MusicGenre, NeighborhoodBA, PublicEventReservation, MusicianInputChannel, MusicianMusicLinks, EventProposal } from '../types/index.ts';
 import { UploadReceiptModal } from './modals/UploadReceiptModal.tsx';
 import { BarDoorCheckInModal } from './modals/BarDoorCheckInModal.tsx';
@@ -110,9 +117,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Spectator tabs (strictly isolated: Reservas, Por Calificar, Mis Datos)
   const [spectatorTab, setSpectatorTab] = useState<'reservas' | 'pendientes_calificar' | 'preferencias'>('reservas');
-  const [spectatorResFilter, setSpectatorResFilter] = useState<
-    'todas' | 'confirmada' | 'pendientes' | 'a_calificar' | 'cerradas'
-  >('todas');
+  const [spectatorEventStateFilter, setSpectatorEventStateFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [spectatorEventKeyFilter, setSpectatorEventKeyFilter] = useState<string>('todos');
+  const [spectatorResFilter, setSpectatorResFilter] = useState<SpectatorResFilterState>('todas');
   const [visibleQrResId, setVisibleQrResId] = useState<string | null>(null);
   const [customNameInput, setCustomNameInput] = useState<string>(userDisplayName);
   const [customEmailInput, setCustomEmailInput] = useState<string>(currentPublicUser?.email || 'publico1@degira.com.ar');
@@ -140,10 +147,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     | 'links_musica'
   >('reviews');
   const [barProfileEventFilter, setBarProfileEventFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [barProfileEventIdFilter, setBarProfileEventIdFilter] = useState<string>('todos');
+  const [barProfileBidStatusFilter, setBarProfileBidStatusFilter] = useState<BarBidsFilterState>('todas');
   const [musicianProfileVenueFilter, setMusicianProfileVenueFilter] = useState<string>('todos');
-  const [musicianProfileStatusFilter, setMusicianProfileStatusFilter] = useState<
-    'todas' | 'a_calificar' | 'pendientes' | 'contraoferta' | 'acordadas' | 'cerradas_archivadas'
-  >('todas');
+  const [musicianProfileEventStateFilter, setMusicianProfileEventStateFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [musicianProfileEventIdFilter, setMusicianProfileEventIdFilter] = useState<string>('todos');
+  const [musicianProfileStatusFilter, setMusicianProfileStatusFilter] = useState<MusicianBidFilterState>('todas');
   const [paymentConfirmBanner, setPaymentConfirmBanner] = useState<string | null>(null);
 
   // Selected genres & hoods for spectator
@@ -200,9 +209,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   useEffect(() => {
     setBarProfileEventFilter('todos');
+    setBarProfileEventIdFilter('todos');
+    setBarProfileBidStatusFilter('todas');
     setMusicianProfileVenueFilter('todos');
+    setMusicianProfileEventStateFilter('todos');
+    setMusicianProfileEventIdFilter('todos');
     setMusicianProfileStatusFilter('todas');
-  }, [role, activeVenueId, activeMusicianId]);
+    setSpectatorEventStateFilter('todos');
+    setSpectatorEventKeyFilter('todos');
+    setSpectatorResFilter('todas');
+  }, [role, activeVenueId, activeMusicianId, activePublicUserId]);
 
   // Current time state for 8-min countdown ticker
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
@@ -479,63 +495,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           });
 
           const totalReservationsCount = publicEventReservations.length + reservations.length;
-          const confirmadaCount = allReservationEventGroups.reduce(
-            (s, g) =>
-              s +
-              g.statusGroups
-                .filter((sg) => sg.bucket === 'confirmada')
-                .reduce((ss, sg) => ss + sg.publicReservations.length + sg.legacyReservations.length, 0),
-            0
-          );
-          const pendientesCount = allReservationEventGroups.reduce(
-            (s, g) =>
-              s +
-              g.statusGroups
-                .filter((sg) => sg.bucket === 'pendiente_pago' || sg.bucket === 'comprobante_subido')
-                .reduce((ss, sg) => ss + sg.publicReservations.length + sg.legacyReservations.length, 0),
-            0
-          );
-          const aCalificarEventsCount = allReservationEventGroups.filter(
-            (g) => Boolean(g.pendingReviewItem)
-          ).length;
-          const cerradasCount = allReservationEventGroups.reduce(
-            (s, g) =>
-              s +
-              g.statusGroups
-                .filter(
-                  (sg) =>
-                    sg.bucket === 'rechazada' ||
-                    sg.bucket === 'expirada' ||
-                    sg.bucket === 'cancelada'
-                )
-                .reduce((ss, sg) => ss + sg.publicReservations.length + sg.legacyReservations.length, 0),
-            0
-          );
-
-          const filteredReservationEventGroups = allReservationEventGroups
-            .map((evGroup) => {
-              if (spectatorResFilter === 'todas') return evGroup;
-              if (spectatorResFilter === 'a_calificar') {
-                return evGroup.pendingReviewItem ? evGroup : null;
-              }
-              const matchingStatusGroups = evGroup.statusGroups.filter((sg) => {
-                if (spectatorResFilter === 'confirmada') return sg.bucket === 'confirmada';
-                if (spectatorResFilter === 'pendientes') {
-                  return sg.bucket === 'pendiente_pago' || sg.bucket === 'comprobante_subido';
-                }
-                return (
-                  sg.bucket === 'rechazada' ||
-                  sg.bucket === 'expirada' ||
-                  sg.bucket === 'cancelada'
-                );
-              });
-              if (matchingStatusGroups.length === 0) return null;
-              return {
-                ...evGroup,
-                statusGroups: matchingStatusGroups,
-              };
-            })
-            .filter((x): x is NonNullable<typeof x> => x !== null);
+          const spectatorCascade = buildSpectatorReservationsCascade({
+            allEventGroups: allReservationEventGroups,
+            selectedEventState: spectatorEventStateFilter,
+            selectedEventKey: spectatorEventKeyFilter,
+            selectedResStatus: spectatorResFilter,
+          });
+          const filteredReservationEventGroups = spectatorCascade.filteredEventGroups;
 
           return (
             <div className="space-y-4">
@@ -578,32 +544,49 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Reservation State Filter */}
-                  <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold">
-                    {(
-                      [
-                        { id: 'todas', label: `Todas (${totalReservationsCount})` },
-                        { id: 'confirmada', label: `Confirmadas (${confirmadaCount})` },
-                        { id: 'pendientes', label: `Pendientes / En Revisión (${pendientesCount})` },
-                        { id: 'a_calificar', label: `A calificar (${aCalificarEventsCount})` },
-                        { id: 'cerradas', label: `Vencidas / Canceladas (${cerradasCount})` },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        data-testid={`spectator-res-filter-${f.id}`}
-                        onClick={() => setSpectatorResFilter(f.id)}
-                        className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                          spectatorResFilter === f.id
-                            ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                            : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Spectator Cascading Dropdown Filter (Estado del Evento -> Evento -> Estado de Reserva) */}
+                  <CascadingDropdownBar
+                    title="Filtrar mis reservas (Estado del Evento → Evento → Estado)"
+                    hasActiveFilters={
+                      spectatorCascade.effectiveEventState !== 'todos' ||
+                      spectatorCascade.effectiveEventKey !== 'todos' ||
+                      spectatorResFilter !== 'todas'
+                    }
+                    onReset={() => {
+                      setSpectatorEventStateFilter('todos');
+                      setSpectatorEventKeyFilter('todos');
+                      setSpectatorResFilter('todas');
+                    }}
+                    fields={[
+                      {
+                        id: 'spectator-res-event-state-select',
+                        testId: 'spectator-res-event-state-select',
+                        label: '1. Estado del Evento',
+                        value: spectatorCascade.effectiveEventState,
+                        onChange: (val) => {
+                          setSpectatorEventStateFilter(val as 'todos' | EventDisplayState);
+                          setSpectatorEventKeyFilter('todos');
+                        },
+                        options: spectatorCascade.eventStateOptions,
+                      },
+                      {
+                        id: 'spectator-res-event-select',
+                        testId: 'spectator-res-event-select',
+                        label: '2. Evento',
+                        value: spectatorCascade.effectiveEventKey,
+                        onChange: (val) => setSpectatorEventKeyFilter(val),
+                        options: spectatorCascade.eventOptions,
+                      },
+                      {
+                        id: 'spectator-res-status-select',
+                        testId: 'spectator-res-status-select',
+                        label: '3. Estado de Reserva',
+                        value: spectatorResFilter,
+                        onChange: (val) => setSpectatorResFilter(val as SpectatorResFilterState),
+                        options: spectatorCascade.resStatusOptions,
+                      },
+                    ]}
+                  />
 
                   {filteredReservationEventGroups.length === 0 ? (
                     <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
@@ -1667,13 +1650,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           pendingReviewByEventId: barPendingMap.byEventId,
           nowMs: currentTime,
         });
-        const stateCounts = new Map<EventDisplayState, number>(
-          allStateGroups.map((g) => [g.state, g.events.length])
-        );
-        const visibleGroups =
-          barProfileEventFilter === 'todos'
-            ? allStateGroups
-            : allStateGroups.filter((g) => g.state === barProfileEventFilter);
+        const barProfileCascade = buildBarProfileEventsCascade({
+          allStateGroups,
+          slotBids,
+          eventProposals,
+          pendingReviewByEventId: barPendingMap.byEventId,
+          selectedEventState: barProfileEventFilter,
+          selectedEventId: barProfileEventIdFilter,
+          selectedBidStatus: barProfileBidStatusFilter,
+          nowMs: currentTime,
+        });
+        const visibleGroups = barProfileCascade.filteredStateGroups;
 
         return (
           <div className="space-y-4">
@@ -1693,39 +1680,52 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] font-bold">
-              <button
-                type="button"
-                data-testid="profile-bar-state-filter-todos"
-                onClick={() => setBarProfileEventFilter('todos')}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  barProfileEventFilter === 'todos'
-                    ? 'bg-amber-500 text-slate-950 font-black'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                Todos ({barEvents.length})
-              </button>
-              {EVENT_DISPLAY_STATE_ORDER.map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  data-testid={`profile-bar-state-filter-${st}`}
-                  onClick={() => setBarProfileEventFilter(st)}
-                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                    barProfileEventFilter === st
-                      ? 'bg-amber-500 text-slate-950 font-black'
-                      : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  {EVENT_DISPLAY_STATE_LABELS[st]} ({stateCounts.get(st) || 0})
-                </button>
-              ))}
-            </div>
+            <CascadingDropdownBar
+              title={`Filtrar eventos de ${venueProfile?.name || 'tu local'} (Estado → Evento → Interacciones)`}
+              hasActiveFilters={
+                barProfileEventFilter !== 'todos' ||
+                barProfileCascade.effectiveEventId !== 'todos' ||
+                barProfileBidStatusFilter !== 'todas'
+              }
+              onReset={() => {
+                setBarProfileEventFilter('todos');
+                setBarProfileEventIdFilter('todos');
+                setBarProfileBidStatusFilter('todas');
+              }}
+              fields={[
+                {
+                  id: 'profile-bar-event-state-select',
+                  testId: 'profile-bar-event-state-select',
+                  label: '1. Estado del Evento',
+                  value: barProfileEventFilter,
+                  onChange: (val) => {
+                    setBarProfileEventFilter(val as 'todos' | EventDisplayState);
+                    setBarProfileEventIdFilter('todos');
+                  },
+                  options: barProfileCascade.eventStateOptions,
+                },
+                {
+                  id: 'profile-bar-event-select',
+                  testId: 'profile-bar-event-select',
+                  label: '2. Evento',
+                  value: barProfileCascade.effectiveEventId,
+                  onChange: (val) => setBarProfileEventIdFilter(val),
+                  options: barProfileCascade.eventOptions,
+                },
+                {
+                  id: 'profile-bar-bid-status-select',
+                  testId: 'profile-bar-bid-status-select',
+                  label: '3. Estado de Interacción',
+                  value: barProfileBidStatusFilter,
+                  onChange: (val) => setBarProfileBidStatusFilter(val as BarBidsFilterState),
+                  options: barProfileCascade.bidStatusOptions,
+                },
+              ]}
+            />
 
             {visibleGroups.length === 0 ? (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
-                No tenés eventos en este estado para {venueProfile?.name || 'este local'}.
+                No tenés eventos en este filtro para {venueProfile?.name || 'este local'}.
               </div>
             ) : (
               visibleGroups.map((stateGroup) => (
@@ -1744,17 +1744,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
 
                   <div className="space-y-3">
-                    {stateGroup.events.map((ev) => {
-                      const evBids = slotBids.filter((b) => b.eventId === ev.id);
-                      const evHierarchy = groupBarBidsByEventAndStatus({
-                        bids: evBids,
-                        allBarBids: slotBids,
-                        eventProposals,
-                        pendingReviewByEventId: barPendingMap.byEventId,
-                        nowMs: currentTime,
-                      })[0];
-                      const pendingItem = barPendingMap.byEventId.get(ev.id);
-
+                    {stateGroup.events.map(({ event: ev, hierarchy: evHierarchy, pendingItem }) => {
                       return (
                         <div
                           key={ev.id}
@@ -1905,30 +1895,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           nowMs: currentTime,
         });
 
-        const filteredVenueGroups = groupMusicianInteractionsByVenueEventAndStatus({
-          musicianId: myMusicianId,
-          slotBids: myBids,
-          legacyApplications: myLegacyApps,
-          eventProposals,
-          venues,
-          pendingReviewByEventId: musicianPendingMap.byEventId,
-          statusFilter: musicianProfileStatusFilter,
-          venueFilter: musicianProfileVenueFilter,
-          nowMs: currentTime,
+        const musicianProfileCascade = buildMusicianInteractionsCascade({
+          allVenueGroups,
+          selectedVenueId: musicianProfileVenueFilter,
+          selectedEventState: musicianProfileEventStateFilter,
+          selectedEventId: musicianProfileEventIdFilter,
+          selectedBidStatus: musicianProfileStatusFilter,
+          testIdPrefix: 'profile-musician',
         });
-
-        const countInStatus = (st: typeof musicianProfileStatusFilter) =>
-          groupMusicianInteractionsByVenueEventAndStatus({
-            musicianId: myMusicianId,
-            slotBids: myBids,
-            legacyApplications: myLegacyApps,
-            eventProposals,
-            venues,
-            pendingReviewByEventId: musicianPendingMap.byEventId,
-            statusFilter: st,
-            venueFilter: musicianProfileVenueFilter,
-            nowMs: currentTime,
-          }).reduce((s, g) => s + (st === 'a_calificar' ? g.pendingReviewCount : g.totalInteractions), 0);
+        const filteredVenueGroups = musicianProfileCascade.filteredVenueGroups;
 
         return (
           <div className="space-y-4">
@@ -1948,69 +1923,62 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            {/* Status Filter */}
-            <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] font-bold">
-              {(
-                [
-                  { id: 'todas', label: `Todas (${countInStatus('todas')})` },
-                  { id: 'pendientes', label: `Pendientes (${countInStatus('pendientes')})` },
-                  { id: 'contraoferta', label: `Contraoferta Bar (${countInStatus('contraoferta')})` },
-                  { id: 'acordadas', label: `Acordadas (${countInStatus('acordadas')})` },
-                  { id: 'a_calificar', label: `A calificar (${countInStatus('a_calificar')})` },
-                  { id: 'cerradas_archivadas', label: `Cerradas / Archivadas (${countInStatus('cerradas_archivadas')})` },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  data-testid={`profile-musician-status-filter-${f.id}`}
-                  onClick={() => setMusicianProfileStatusFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                    musicianProfileStatusFilter === f.id
-                      ? 'bg-amber-500 text-slate-950 font-black'
-                      : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Local Filter */}
-            {allVenueGroups.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mr-1">
-                  Por local:
-                </span>
-                <button
-                  type="button"
-                  data-testid="profile-musician-venue-filter-todos"
-                  onClick={() => setMusicianProfileVenueFilter('todos')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                    musicianProfileVenueFilter === 'todos'
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  Todos ({allVenueGroups.length})
-                </button>
-                {allVenueGroups.map((vg) => (
-                  <button
-                    key={vg.venueId}
-                    type="button"
-                    data-testid={`profile-musician-venue-filter-${vg.venueId}`}
-                    onClick={() => setMusicianProfileVenueFilter(vg.venueId)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                      musicianProfileVenueFilter === vg.venueId
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                    }`}
-                  >
-                    {vg.venueName} ({vg.totalInteractions})
-                  </button>
-                ))}
-              </div>
-            )}
+            <CascadingDropdownBar
+              title="Filtrar mis eventos y bares (Local → Estado del Evento → Evento → Propuesta)"
+              hasActiveFilters={
+                musicianProfileVenueFilter !== 'todos' ||
+                musicianProfileCascade.effectiveEventState !== 'todos' ||
+                musicianProfileCascade.effectiveEventId !== 'todos' ||
+                musicianProfileStatusFilter !== 'todas'
+              }
+              onReset={() => {
+                setMusicianProfileVenueFilter('todos');
+                setMusicianProfileEventStateFilter('todos');
+                setMusicianProfileEventIdFilter('todos');
+                setMusicianProfileStatusFilter('todas');
+              }}
+              fields={[
+                {
+                  id: 'profile-musician-venue-select',
+                  testId: 'profile-musician-venue-select',
+                  label: '1. Local / Bar',
+                  value: musicianProfileVenueFilter,
+                  onChange: (val) => {
+                    setMusicianProfileVenueFilter(val);
+                    setMusicianProfileEventStateFilter('todos');
+                    setMusicianProfileEventIdFilter('todos');
+                  },
+                  options: musicianProfileCascade.venueOptions,
+                },
+                {
+                  id: 'profile-musician-event-state-select',
+                  testId: 'profile-musician-event-state-select',
+                  label: '2. Estado del Evento',
+                  value: musicianProfileCascade.effectiveEventState,
+                  onChange: (val) => {
+                    setMusicianProfileEventStateFilter(val as 'todos' | EventDisplayState);
+                    setMusicianProfileEventIdFilter('todos');
+                  },
+                  options: musicianProfileCascade.eventStateOptions,
+                },
+                {
+                  id: 'profile-musician-event-select',
+                  testId: 'profile-musician-event-select',
+                  label: '3. Evento',
+                  value: musicianProfileCascade.effectiveEventId,
+                  onChange: (val) => setMusicianProfileEventIdFilter(val),
+                  options: musicianProfileCascade.eventOptions,
+                },
+                {
+                  id: 'profile-musician-status-select',
+                  testId: 'profile-musician-status-select',
+                  label: '4. Estado de Propuesta',
+                  value: musicianProfileStatusFilter,
+                  onChange: (val) => setMusicianProfileStatusFilter(val as MusicianBidFilterState),
+                  options: musicianProfileCascade.bidStatusOptions,
+                },
+              ]}
+            />
 
             {filteredVenueGroups.length === 0 ? (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">

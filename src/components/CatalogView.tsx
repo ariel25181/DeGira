@@ -20,7 +20,12 @@ import {
 import { useApp } from '../context/AppContext.tsx';
 import { LiveShowConfirmed, EventProposal, MusicGenre } from '../types/index.ts';
 import { formatARS, formatDateBA, getConfirmedSlotLineup } from '../utils/bookingLogic.ts';
-import { getSpectatorCarteleraEvents, getSpectatorVenueHistoryEvents } from '../utils/eventHierarchy.ts';
+import {
+  buildCatalogCascadingFilters,
+  getSpectatorCarteleraEvents,
+  getSpectatorVenueHistoryEvents,
+} from '../utils/eventHierarchy.ts';
+import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -72,6 +77,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNeighborhood, setSelectedNeighborhood] = useState('Todos');
+  const [selectedVenueId, setSelectedVenueId] = useState('todos');
   const [selectedGenre, setSelectedGenre] = useState('Todos');
 
   // Quick booking state modal
@@ -88,15 +94,29 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [reviewModalTab, setReviewModalTab] = useState<'venue_reviews' | 'last_10_events' | 'musician_reviews'>('venue_reviews');
 
   // Cartelera del público general: SOLO eventos publicados en cartelera por el bar ('publicada' o 'agotada', nunca propuestas ni archivados/cancelados)
-  const publicEvents = getSpectatorCarteleraEvents(eventProposals).filter((ev) => {
+  const carteleraEvents = getSpectatorCarteleraEvents(eventProposals);
+  const dynamicNeighborhoods = Array.from(
+    new Set([
+      ...NEIGHBORHOODS,
+      ...carteleraEvents.map((e) => e.venueNeighborhood).filter(Boolean),
+    ])
+  );
+  const dynamicGenres = Array.from(
+    new Set([
+      ...GENRES,
+      ...carteleraEvents.flatMap((e) => e.targetGenres).filter(Boolean),
+    ])
+  );
+  const catalogCascade = buildCatalogCascadingFilters({
+    publishedEvents: carteleraEvents,
+    neighborhoods: dynamicNeighborhoods,
+    genres: dynamicGenres,
+    selectedNeighborhood,
+    selectedVenueId,
+    selectedGenre,
+  });
 
-    // Filters
-    if (selectedNeighborhood !== 'Todos' && ev.venueNeighborhood !== selectedNeighborhood) {
-      return false;
-    }
-    if (selectedGenre !== 'Todos' && !ev.targetGenres.includes(selectedGenre as MusicGenre)) {
-      return false;
-    }
+  const publicEvents = catalogCascade.filteredEvents.filter((ev) => {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const match =
@@ -161,57 +181,55 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         />
       </div>
 
-      {/* Neighborhood Pills Slider */}
-      <div>
-        <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2 flex items-center justify-between">
-          <span>Barrios de CABA</span>
-          <span className="text-amber-400">{selectedNeighborhood}</span>
-        </div>
-        <div className="flex space-x-2 overflow-x-auto pb-1 scrollbar-none">
-          {NEIGHBORHOODS.map((hood) => {
-            const isSelected = selectedNeighborhood === hood;
-            return (
-              <button
-                key={hood}
-                onClick={() => setSelectedNeighborhood(hood)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
-                  isSelected
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md shadow-amber-500/20'
-                    : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                {hood}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Genres Pills Slider */}
-      <div>
-        <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2 flex items-center justify-between">
-          <span>Géneros Musicales</span>
-          <span className="text-amber-400">{selectedGenre}</span>
-        </div>
-        <div className="flex space-x-2 overflow-x-auto pb-1 scrollbar-none">
-          {GENRES.map((genre) => {
-            const isSelected = selectedGenre === genre;
-            return (
-              <button
-                key={genre}
-                onClick={() => setSelectedGenre(genre)}
-                className={`px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap transition-all border ${
-                  isSelected
-                    ? 'bg-slate-800 text-amber-300 border-amber-500/60'
-                    : 'bg-slate-900/50 text-slate-400 border-slate-800/80 hover:text-slate-300'
-                }`}
-              >
-                {genre}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Cascading Dropdown Filters (Barrio -> Local -> Género) */}
+      <CascadingDropdownBar
+        title="Filtrar cartelera (Barrio → Local → Género)"
+        hasActiveFilters={
+          selectedNeighborhood !== 'Todos' ||
+          catalogCascade.effectiveVenueId !== 'todos' ||
+          catalogCascade.effectiveGenre !== 'Todos' ||
+          searchQuery.trim().length > 0
+        }
+        onReset={() => {
+          setSelectedNeighborhood('Todos');
+          setSelectedVenueId('todos');
+          setSelectedGenre('Todos');
+          setSearchQuery('');
+        }}
+        fields={[
+          {
+            id: 'catalog-neighborhood-select',
+            testId: 'catalog-neighborhood-select',
+            label: '1. Barrio de CABA',
+            value: selectedNeighborhood,
+            onChange: (val) => {
+              setSelectedNeighborhood(val);
+              setSelectedVenueId('todos');
+              setSelectedGenre('Todos');
+            },
+            options: catalogCascade.neighborhoodOptions,
+          },
+          {
+            id: 'catalog-venue-select',
+            testId: 'catalog-venue-select',
+            label: '2. Local / Bar',
+            value: catalogCascade.effectiveVenueId,
+            onChange: (val) => {
+              setSelectedVenueId(val);
+              setSelectedGenre('Todos');
+            },
+            options: catalogCascade.venueOptions,
+          },
+          {
+            id: 'catalog-genre-select',
+            testId: 'catalog-genre-select',
+            label: '3. Género Musical',
+            value: catalogCascade.effectiveGenre,
+            onChange: (val) => setSelectedGenre(val),
+            options: catalogCascade.genreOptions,
+          },
+        ]}
+      />
 
       {/* Events List Header */}
       <div className="flex items-center justify-between pt-2">
@@ -227,11 +245,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
             <p className="text-slate-300 font-medium">No hay eventos publicados con esos filtros.</p>
             <p className="text-xs text-slate-500">
-              Probá seleccionando "Todos" los barrios o géneros.
+              Probá seleccionando "Todos" los barrios, locales o géneros.
             </p>
             <button
               onClick={() => {
                 setSelectedNeighborhood('Todos');
+                setSelectedVenueId('todos');
                 setSelectedGenre('Todos');
                 setSearchQuery('');
               }}

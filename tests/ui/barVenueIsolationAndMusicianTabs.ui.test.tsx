@@ -297,10 +297,13 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
       </SessionProvider>
     );
 
+    const venueSelect = screen.getByTestId('musician-calls-venue-select') as HTMLSelectElement;
+    const statusSelect = screen.getByTestId('musician-calls-status-select') as HTMLSelectElement;
     const openTab = screen.getByTestId('musician-calls-open-tab');
     const closedTab = screen.getByTestId('musician-calls-closed-tab');
     assert.ok(openTab.textContent?.includes('Abiertas (1)'));
     assert.ok(closedTab.textContent?.includes('Publicadas / Completas (1)'));
+    assert.equal(statusSelect.value, 'abiertas');
 
     // Open tab renders NOCHE DE ARIEL (and normalizes legacy Thelonious name to Bar Test 1)
     assert.ok(screen.getByText('NOCHE DE ARIEL'));
@@ -308,13 +311,20 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
     assert.equal(screen.queryByText(/Thelonious/i), null);
     assert.equal(screen.queryByText('Noche de Cantautores'), null);
 
-    // Closed tab reveals Noche de Cantautores cleanly read-only
+    // Selecting La Subasta in venue dropdown auto-switches status dropdown to 'cerradas' and scopes event dropdown
     await act(async () => {
-      fireEvent.click(closedTab);
+      fireEvent.change(venueSelect, { target: { value: 'venue-la-subasta' } });
     });
-
+    assert.equal(statusSelect.value, 'cerradas');
     assert.ok(screen.getByText('Noche de Cantautores'));
     assert.equal(screen.queryByText('NOCHE DE ARIEL'), null);
     assert.equal(screen.queryByText(/Postularme/i), null);
+
+    // Resetting venue to todos and explicitly changing status dropdown back to abiertas
+    await act(async () => {
+      fireEvent.change(venueSelect, { target: { value: 'todos' } });
+      fireEvent.change(statusSelect, { target: { value: 'cerradas' } });
+    });
+    assert.ok(screen.getByText('Noche de Cantautores'));
   });
 });

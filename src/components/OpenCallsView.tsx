@@ -43,6 +43,8 @@ import {
 import {
   BAR_BID_BUCKET_LABELS,
   BAR_BID_BUCKET_ORDER,
+  buildOpenCallsBarCascade,
+  buildOpenCallsMusicianCascade,
   classifyBarBidHierarchyBucket,
   EVENT_DISPLAY_STATE_LABELS,
   EVENT_DISPLAY_STATE_ORDER,
@@ -50,7 +52,9 @@ import {
   getPendingReviewMapForActor,
   type BarBidHierarchyBucket,
   type EventDisplayState,
+  type MusicianOpenCallStatusFilter,
 } from '../utils/eventHierarchy.ts';
+import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { CreateEventProposalModal } from './modals/CreateEventProposalModal.tsx';
 import { MusicianBidModal } from './modals/MusicianBidModal.tsx';
 
@@ -109,14 +113,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   // Expandable proposal details
   const [expandedProposalId, setExpandedProposalId] = useState<string | null>(null);
 
-  // Status filter for bar & musician
-  const [barStatusFilter, setBarStatusFilter] = useState<
-    'todos' | 'a_calificar' | 'propuesta' | 'para_publicar' | 'publicada' | 'agotada' | 'cancelada' | 'archivado'
-  >('todos');
-  const [musicianStatusFilter, setMusicianStatusFilter] = useState<
-    'abiertas' | 'cerradas' | 'a_calificar' | 'archivados'
-  >('abiertas');
+  // Cascading status & event filters for bar & musician
+  const [barStatusFilter, setBarStatusFilter] = useState<'todos' | EventDisplayState>('todos');
+  const [barEventFilter, setBarEventFilter] = useState<string>('todos');
+  const [musicianStatusFilter, setMusicianStatusFilter] =
+    useState<MusicianOpenCallStatusFilter>('abiertas');
   const [musicianVenueFilter, setMusicianVenueFilter] = useState<string>('todos');
+  const [musicianEventFilter, setMusicianEventFilter] = useState<string>('todos');
 
   useEffect(() => {
     const id = setInterval(() => setNowTickMs(Date.now()), 15000);
@@ -136,7 +139,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setUrgencyEventId(null);
     setUrgencyReason('');
     setUrgencyError(null);
+    setBarStatusFilter('todos');
+    setBarEventFilter('todos');
     setMusicianVenueFilter('todos');
+    setMusicianStatusFilter('abiertas');
+    setMusicianEventFilter('todos');
   }, [role, currentVenue?.id, currentMusician?.id]);
 
   const { byEventId: pendingReviewByEventId } = getPendingReviewMapForActor({
@@ -150,113 +157,69 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     nowMs: nowTickMs,
   });
 
-  const musicianOpenProposals =
-    role === 'musico'
-      ? eventProposals.filter((p) =>
-          isEventVisibleInConvocatorias({
-            proposal: p,
-            role: 'musico',
-            slotBids,
-            musicianId: currentMusician?.id,
-          })
-        )
-      : [];
+  const classifyMusicianProposal = (
+    p: EventProposal
+  ): 'abiertas' | 'cerradas' | 'archivados' => {
+    if (
+      isEventVisibleInConvocatorias({
+        proposal: p,
+        role: 'musico',
+        slotBids,
+        musicianId: currentMusician?.id,
+      })
+    ) {
+      return 'abiertas';
+    }
+    const eff = getEffectiveEventStatus(p, nowTickMs);
+    if (eff === 'archivado' || eff === 'cancelada') {
+      return 'archivados';
+    }
+    return 'cerradas';
+  };
 
-  const musicianClosedProposals =
+  const musicianCascade =
     role === 'musico'
-      ? eventProposals.filter((p) => {
-          const eff = getEffectiveEventStatus(p);
-          return (
-            (eff === 'publicada' || eff === 'agotada' || eff === 'para_publicar') &&
-            !isEventVisibleInConvocatorias({
-              proposal: p,
-              role: 'musico',
-              slotBids,
-              musicianId: currentMusician?.id,
-            })
-          );
+      ? buildOpenCallsMusicianCascade({
+          eventProposals,
+          venues,
+          pendingReviewByEventId,
+          classifyProposal: classifyMusicianProposal,
+          selectedVenueId: musicianVenueFilter,
+          selectedStatus: musicianStatusFilter,
+          selectedEventId: musicianEventFilter,
         })
-      : [];
-
-  const musicianPendingReviewProposals =
-    role === 'musico'
-      ? eventProposals.filter((p) => pendingReviewByEventId.has(p.id))
-      : [];
-
-  const musicianArchivedProposals =
-    role === 'musico'
-      ? eventProposals.filter((p) => {
-          const eff = getEffectiveEventStatus(p);
-          return eff === 'archivado' || eff === 'cancelada';
-        })
-      : [];
-
-  const musicianBaseProposals =
-    role === 'musico'
-      ? musicianStatusFilter === 'abiertas'
-        ? musicianOpenProposals
-        : musicianStatusFilter === 'cerradas'
-        ? musicianClosedProposals
-        : musicianStatusFilter === 'a_calificar'
-        ? musicianPendingReviewProposals
-        : musicianArchivedProposals
-      : [];
-
-  const musicianAvailableVenues =
-    role === 'musico'
-      ? Array.from(
-          eventProposals.reduce((map, ev) => {
-            if (!map.has(ev.venueId)) {
-              const matched = venues.find((v) => v.id === ev.venueId);
-              map.set(ev.venueId, {
-                id: ev.venueId,
-                name: matched?.name || ev.venueName,
-                neighborhood: matched?.neighborhood || ev.venueNeighborhood,
-              });
-            }
-            return map;
-          }, new Map<string, { id: string; name: string; neighborhood: string }>())
-        ).map(([, v]) => v)
-      : [];
-
-  // Visibilidad estricta por rol y bar activo
-  const visibleProposals =
-    role === 'musico'
-      ? musicianBaseProposals.filter(
-          (p) => musicianVenueFilter === 'todos' || p.venueId === musicianVenueFilter
-        )
-      : barStatusFilter === 'a_calificar'
-      ? eventProposals.filter(
-          (p) =>
-            (!currentVenue?.id || p.venueId === currentVenue.id) &&
-            pendingReviewByEventId.has(p.id)
-        )
-      : eventProposals.filter((p) =>
-          isEventVisibleInConvocatorias({
-            proposal: p,
-            role,
-            barStatusFilter: barStatusFilter === 'todos' ? 'todos' : barStatusFilter,
-            slotBids,
-            musicianId: currentMusician?.id,
-            viewerVenueId: role === 'bar' ? currentVenue?.id : undefined,
-          })
-        );
+      : null;
 
   const barScopedEvents =
     role === 'bar'
       ? eventProposals.filter((p) => !currentVenue?.id || p.venueId === currentVenue.id)
       : eventProposals;
 
-  const barStatusCounts = {
-    todos: barScopedEvents.length,
-    a_calificar: barScopedEvents.filter((p) => pendingReviewByEventId.has(p.id)).length,
-    propuesta: barScopedEvents.filter((p) => getEffectiveEventStatus(p) === 'propuesta').length,
-    para_publicar: barScopedEvents.filter((p) => getEffectiveEventStatus(p) === 'para_publicar').length,
-    publicada: barScopedEvents.filter((p) => getEffectiveEventStatus(p) === 'publicada').length,
-    agotada: barScopedEvents.filter((p) => getEffectiveEventStatus(p) === 'agotada').length,
-    cancelada: barScopedEvents.filter((p) => getEffectiveEventStatus(p) === 'cancelada').length,
-    archivado: barScopedEvents.filter((p) => getEffectiveEventStatus(p) === 'archivado').length,
-  };
+  const barCascade =
+    role === 'bar'
+      ? buildOpenCallsBarCascade({
+          barScopedEvents,
+          pendingReviewByEventId,
+          selectedStatus: barStatusFilter,
+          selectedEventId: barEventFilter,
+          nowMs: nowTickMs,
+        })
+      : null;
+
+  // Visibilidad estricta por rol y bar activo
+  const visibleProposals =
+    role === 'musico' && musicianCascade
+      ? musicianCascade.filteredProposals
+      : role === 'bar' && barCascade
+      ? barCascade.filteredProposals
+      : eventProposals.filter((p) =>
+          isEventVisibleInConvocatorias({
+            proposal: p,
+            role,
+            slotBids,
+            musicianId: currentMusician?.id,
+          })
+        );
 
   const venueEventCounts = new Map<string, number>();
   eventProposals.forEach((ev) => {
@@ -329,7 +292,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         id="bar-venue-switcher"
                         data-testid="bar-venue-switcher"
                         value={currentVenue?.id || ''}
-                        onChange={(e) => setActiveVenueId(e.target.value)}
+                        onChange={(e) => {
+                          setActiveVenueId(e.target.value);
+                          setBarStatusFilter('todos');
+                          setBarEventFilter('todos');
+                        }}
                         className="w-full sm:w-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-bold text-slate-100 focus:border-amber-500 outline-none"
                       >
                         {barLocalVenues.map((v) => {
@@ -382,142 +349,96 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         </div>
       </div>
 
-      {/* Bar Status Tabs (same segmented surface style as Musician) */}
-      {role === 'bar' && (
-        <div className="space-y-1.5">
-          <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold block">
-            Filtrar eventos por estado:
-          </span>
-          <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold">
-            {(
-              ['todos', 'a_calificar', 'propuesta', 'para_publicar', 'publicada', 'agotada', 'cancelada', 'archivado'] as const
-            ).map((st) => (
-              <button
-                key={st}
-                type="button"
-                data-testid={`bar-events-tab-${st}`}
-                onClick={() => setBarStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  barStatusFilter === st
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                {st === 'todos'
-                  ? `Todas (${barStatusCounts.todos})`
-                  : st === 'a_calificar'
-                  ? `A calificar (${barStatusCounts.a_calificar})`
-                  : st === 'propuesta'
-                  ? `Propuestas (${barStatusCounts.propuesta})`
-                  : st === 'para_publicar'
-                  ? `Para Publicar (${barStatusCounts.para_publicar})`
-                  : st === 'publicada'
-                  ? `Publicadas (${barStatusCounts.publicada})`
-                  : st === 'agotada'
-                  ? `Agotadas (${barStatusCounts.agotada})`
-                  : st === 'cancelada'
-                  ? `Canceladas (${barStatusCounts.cancelada})`
-                  : `Archivados (${barStatusCounts.archivado})`}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* Bar Cascading Dropdown Filters (Local activa -> Estado del Evento -> Evento) */}
+      {role === 'bar' && barCascade && (
+        <CascadingDropdownBar
+          title="Filtrar eventos del local (Estado → Evento)"
+          hasActiveFilters={barStatusFilter !== 'todos' || barCascade.effectiveEventId !== 'todos'}
+          onReset={() => {
+            setBarStatusFilter('todos');
+            setBarEventFilter('todos');
+          }}
+          fields={[
+            {
+              id: 'bar-events-status-select',
+              testId: 'bar-events-status-select',
+              label: '1. Estado del Evento',
+              value: barStatusFilter,
+              onChange: (val) => {
+                setBarStatusFilter(val as 'todos' | EventDisplayState);
+                setBarEventFilter('todos');
+              },
+              options: barCascade.statusOptions,
+            },
+            {
+              id: 'bar-events-event-select',
+              testId: 'bar-events-event-select',
+              label: '2. Evento',
+              value: barCascade.effectiveEventId,
+              onChange: (val) => setBarEventFilter(val),
+              options: barCascade.eventOptions,
+            },
+          ]}
+        />
       )}
 
-      {/* Musician Status & Local Tabs (unified style with Bar) */}
-      {role === 'musico' && (
-        <div className="space-y-2.5">
-          <div className="space-y-1.5">
-            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold block">
-              Filtrar convocatorias por estado:
-            </span>
-            <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold">
-              <button
-                type="button"
-                data-testid="musician-calls-open-tab"
-                onClick={() => setMusicianStatusFilter('abiertas')}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  musicianStatusFilter === 'abiertas'
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                Abiertas ({musicianOpenProposals.length})
-              </button>
-              <button
-                type="button"
-                data-testid="musician-calls-closed-tab"
-                onClick={() => setMusicianStatusFilter('cerradas')}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  musicianStatusFilter === 'cerradas'
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                Publicadas / Completas ({musicianClosedProposals.length})
-              </button>
-              <button
-                type="button"
-                data-testid="musician-calls-rate-tab"
-                onClick={() => setMusicianStatusFilter('a_calificar')}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  musicianStatusFilter === 'a_calificar'
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                A calificar ({musicianPendingReviewProposals.length})
-              </button>
-              <button
-                type="button"
-                data-testid="musician-calls-archived-tab"
-                onClick={() => setMusicianStatusFilter('archivados')}
-                className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-                  musicianStatusFilter === 'archivados'
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
-                }`}
-              >
-                Archivados / Cancelados ({musicianArchivedProposals.length})
-              </button>
-            </div>
-          </div>
-
-          {musicianAvailableVenues.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mr-1">
-                Por local:
-              </span>
-              <button
-                type="button"
-                data-testid="musician-calls-venue-filter-todos"
-                onClick={() => setMusicianVenueFilter('todos')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                  musicianVenueFilter === 'todos'
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                }`}
-              >
-                Todos los locales
-              </button>
-              {musicianAvailableVenues.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  data-testid={`musician-calls-venue-filter-${v.id}`}
-                  onClick={() => setMusicianVenueFilter(v.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                    musicianVenueFilter === v.id
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  {v.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      {/* Musician Cascading Dropdown Filters (Local -> Estado de Convocatoria -> Evento) */}
+      {role === 'musico' && musicianCascade && (
+        <CascadingDropdownBar
+          title="Filtrar convocatorias (Local → Estado → Evento)"
+          hasActiveFilters={
+            musicianVenueFilter !== 'todos' ||
+            musicianCascade.effectiveStatus !== 'abiertas' ||
+            musicianCascade.effectiveEventId !== 'todos'
+          }
+          onReset={() => {
+            setMusicianVenueFilter('todos');
+            setMusicianStatusFilter('abiertas');
+            setMusicianEventFilter('todos');
+          }}
+          fields={[
+            {
+              id: 'musician-calls-venue-select',
+              testId: 'musician-calls-venue-select',
+              label: '1. Local / Bar',
+              value: musicianVenueFilter,
+              onChange: (nextVenueId) => {
+                const nextCascade = buildOpenCallsMusicianCascade({
+                  eventProposals,
+                  venues,
+                  pendingReviewByEventId,
+                  classifyProposal: classifyMusicianProposal,
+                  selectedVenueId: nextVenueId,
+                  selectedStatus: musicianStatusFilter,
+                  selectedEventId: 'todos',
+                });
+                setMusicianVenueFilter(nextVenueId);
+                setMusicianStatusFilter(nextCascade.effectiveStatus);
+                setMusicianEventFilter('todos');
+              },
+              options: musicianCascade.venueOptions,
+            },
+            {
+              id: 'musician-calls-status-select',
+              testId: 'musician-calls-status-select',
+              label: '2. Estado de Convocatoria',
+              value: musicianCascade.effectiveStatus,
+              onChange: (val) => {
+                setMusicianStatusFilter(val as MusicianOpenCallStatusFilter);
+                setMusicianEventFilter('todos');
+              },
+              options: musicianCascade.statusOptions,
+            },
+            {
+              id: 'musician-calls-event-select',
+              testId: 'musician-calls-event-select',
+              label: '3. Evento',
+              value: musicianCascade.effectiveEventId,
+              onChange: (val) => setMusicianEventFilter(val),
+              options: musicianCascade.eventOptions,
+            },
+          ]}
+        />
       )}
 
       {cancelFeedback && (
@@ -540,24 +461,27 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             <p className="text-slate-300 font-medium">No hay propuestas en este estado.</p>
             <p className="text-xs text-slate-500">
               {role === 'musico'
-                ? musicianStatusFilter === 'abiertas'
+                ? musicianCascade?.effectiveStatus === 'abiertas'
                   ? 'Las convocatorias con horarios ya acordados o publicadas pasan a "Publicadas / Completas" y a Cartelera.'
-                  : musicianStatusFilter === 'a_calificar'
+                  : musicianCascade?.effectiveStatus === 'a_calificar'
                   ? 'Aquí aparecerán los eventos que finalizaste con el bar y tienen calificación pendiente.'
-                  : musicianStatusFilter === 'archivados'
+                  : musicianCascade?.effectiveStatus === 'archivados'
                   ? 'Aquí aparecerán los eventos ya finalizados (archivados) o cancelados en modo solo lectura.'
                   : 'Todavía no hay fechas publicadas o con todos sus horarios cerrados.'
-                : barStatusCounts.todos > 0 && barStatusFilter !== 'todos'
-                ? `Este local tiene ${barStatusCounts.todos} ${barStatusCounts.todos === 1 ? 'evento' : 'eventos'} en otros estados.`
+                : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
+                ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
                 : 'Creá una nueva propuesta con el botón superior.'}
             </p>
-            {role === 'bar' && barStatusCounts.todos > 0 && barStatusFilter !== 'todos' && (
+            {role === 'bar' && barScopedEvents.length > 0 && barStatusFilter !== 'todos' && (
               <button
                 type="button"
-                onClick={() => setBarStatusFilter('todos')}
+                onClick={() => {
+                  setBarStatusFilter('todos');
+                  setBarEventFilter('todos');
+                }}
                 className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
               >
-                Ver Todas ({barStatusCounts.todos})
+                Ver Todas ({barScopedEvents.length})
               </button>
             )}
           </div>
@@ -1720,31 +1644,61 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               }
             }
             const venueSections = Array.from(byVenue.values());
-            return venueSections.map((vSec) => (
-              <section
-                key={vSec.venueId}
-                data-testid={`musician-calls-venue-group-${vSec.venueId}`}
-                className="space-y-3"
-              >
-                <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="text-xs font-black text-slate-100 truncate">
-                      {vSec.venueName}
-                    </span>
-                    <span className="text-[11px] text-slate-400 hidden sm:inline">
-                      • {vSec.venueNeighborhood}
+            return venueSections.map((vSec) => {
+              const byState = new Map<EventDisplayState, EventProposal[]>();
+              for (const st of EVENT_DISPLAY_STATE_ORDER) byState.set(st, []);
+              for (const ev of vSec.events) {
+                const st = getEventDisplayStateForActor(ev, pendingReviewByEventId, nowTickMs);
+                byState.get(st)!.push(ev);
+              }
+              const stateSections = EVENT_DISPLAY_STATE_ORDER
+                .map((state) => ({
+                  state,
+                  label: EVENT_DISPLAY_STATE_LABELS[state],
+                  events: byState.get(state) || [],
+                }))
+                .filter((s) => s.events.length > 0);
+
+              return (
+                <section
+                  key={vSec.venueId}
+                  data-testid={`musician-calls-venue-group-${vSec.venueId}`}
+                  className="space-y-3"
+                >
+                  <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="text-xs font-black text-slate-100 truncate">
+                        {vSec.venueName}
+                      </span>
+                      <span className="text-[11px] text-slate-400 hidden sm:inline">
+                        • {vSec.venueNeighborhood}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-amber-300 shrink-0">
+                      {vSec.events.length} {vSec.events.length === 1 ? 'evento' : 'eventos'}
                     </span>
                   </div>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-amber-300 shrink-0">
-                    {vSec.events.length} {vSec.events.length === 1 ? 'evento' : 'eventos'}
-                  </span>
-                </div>
-                <div className="space-y-3">
-                  {vSec.events.map(renderProposalCard)}
-                </div>
-              </section>
-            ));
+                  <div className="space-y-3 pl-0 sm:pl-2">
+                    {stateSections.map((stSec) => (
+                      <div key={stSec.state} className="space-y-2.5">
+                        <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                            {stSec.label}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {stSec.events.length}
+                          </span>
+                        </div>
+                        <div className="space-y-3">
+                          {stSec.events.map(renderProposalCard)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            });
           }
 
           return visibleProposals.map(renderProposalCard);

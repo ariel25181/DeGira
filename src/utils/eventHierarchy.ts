@@ -954,3 +954,1068 @@ export function groupSpectatorReservationsByEventAndStatus(params: {
 
   return groups;
 }
+
+export interface DropdownOption {
+  value: string;
+  label: string;
+  count: number;
+  testId?: string;
+}
+
+export type MusicianOpenCallStatusFilter =
+  | 'todas'
+  | 'abiertas'
+  | 'cerradas'
+  | 'a_calificar'
+  | 'archivados';
+
+export function buildOpenCallsMusicianCascade(params: {
+  eventProposals: EventProposal[];
+  venues: VenueProfile[];
+  pendingReviewByEventId: Map<string, PendingReviewItem>;
+  classifyProposal: (p: EventProposal) => 'abiertas' | 'cerradas' | 'archivados';
+  selectedVenueId: string;
+  selectedStatus: MusicianOpenCallStatusFilter;
+  selectedEventId: string;
+}): {
+  venueOptions: DropdownOption[];
+  statusOptions: DropdownOption[];
+  eventOptions: DropdownOption[];
+  effectiveStatus: MusicianOpenCallStatusFilter;
+  effectiveEventId: string;
+  filteredProposals: EventProposal[];
+} {
+  const {
+    eventProposals,
+    venues,
+    pendingReviewByEventId,
+    classifyProposal,
+    selectedVenueId,
+    selectedStatus,
+    selectedEventId,
+  } = params;
+
+  const venueMap = new Map<string, { id: string; name: string; count: number }>();
+  for (const ev of eventProposals) {
+    const matched = venues.find((v) => v.id === ev.venueId);
+    const cur = venueMap.get(ev.venueId);
+    if (cur) {
+      cur.count += 1;
+    } else {
+      venueMap.set(ev.venueId, {
+        id: ev.venueId,
+        name: matched?.name || ev.venueName,
+        count: 1,
+      });
+    }
+  }
+  const venueList = Array.from(venueMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const venueOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los locales (${eventProposals.length})`,
+      count: eventProposals.length,
+      testId: 'musician-calls-venue-filter-todos',
+    },
+    ...venueList.map((v) => ({
+      value: v.id,
+      label: `${v.name} (${v.count})`,
+      count: v.count,
+      testId: `musician-calls-venue-filter-${v.id}`,
+    })),
+  ];
+
+  const venueScoped =
+    selectedVenueId === 'todos'
+      ? eventProposals
+      : eventProposals.filter((p) => p.venueId === selectedVenueId);
+
+  const openList = venueScoped.filter((p) => classifyProposal(p) === 'abiertas');
+  const closedList = venueScoped.filter((p) => classifyProposal(p) === 'cerradas');
+  const rateList = venueScoped.filter((p) => pendingReviewByEventId.has(p.id));
+  const archivedList = venueScoped.filter((p) => classifyProposal(p) === 'archivados');
+
+  const statusOptions: DropdownOption[] = [
+    {
+      value: 'todas',
+      label: `Todos los estados (${venueScoped.length})`,
+      count: venueScoped.length,
+      testId: 'musician-calls-all-tab',
+    },
+    {
+      value: 'abiertas',
+      label: `Abiertas (${openList.length})`,
+      count: openList.length,
+      testId: 'musician-calls-open-tab',
+    },
+    {
+      value: 'cerradas',
+      label: `Publicadas / Completas (${closedList.length})`,
+      count: closedList.length,
+      testId: 'musician-calls-closed-tab',
+    },
+    {
+      value: 'a_calificar',
+      label: `A calificar (${rateList.length})`,
+      count: rateList.length,
+      testId: 'musician-calls-rate-tab',
+    },
+    {
+      value: 'archivados',
+      label: `Archivados / Cancelados (${archivedList.length})`,
+      count: archivedList.length,
+      testId: 'musician-calls-archived-tab',
+    },
+  ];
+
+  const countFor = (st: MusicianOpenCallStatusFilter) => {
+    if (st === 'todas') return venueScoped.length;
+    if (st === 'abiertas') return openList.length;
+    if (st === 'cerradas') return closedList.length;
+    if (st === 'a_calificar') return rateList.length;
+    return archivedList.length;
+  };
+
+  let effectiveStatus = selectedStatus;
+  if (selectedVenueId !== 'todos' && countFor(selectedStatus) === 0 && venueScoped.length > 0) {
+    const firstNonEmpty = (['abiertas', 'cerradas', 'a_calificar', 'archivados'] as const).find(
+      (st) => countFor(st) > 0
+    );
+    effectiveStatus = firstNonEmpty || 'todas';
+  }
+
+  const stateScoped =
+    effectiveStatus === 'todas'
+      ? venueScoped
+      : effectiveStatus === 'abiertas'
+      ? openList
+      : effectiveStatus === 'cerradas'
+      ? closedList
+      : effectiveStatus === 'a_calificar'
+      ? rateList
+      : archivedList;
+
+  const eventOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los eventos (${stateScoped.length})`,
+      count: stateScoped.length,
+    },
+    ...stateScoped.map((ev) => ({
+      value: ev.id,
+      label: `${ev.title} (${ev.date})`,
+      count: 1,
+    })),
+  ];
+
+  const effectiveEventId =
+    selectedEventId === 'todos' || stateScoped.some((e) => e.id === selectedEventId)
+      ? selectedEventId
+      : 'todos';
+
+  const filteredProposals =
+    effectiveEventId === 'todos'
+      ? stateScoped
+      : stateScoped.filter((e) => e.id === effectiveEventId);
+
+  return {
+    venueOptions,
+    statusOptions,
+    eventOptions,
+    effectiveStatus,
+    effectiveEventId,
+    filteredProposals,
+  };
+}
+
+export function buildOpenCallsBarCascade(params: {
+  barScopedEvents: EventProposal[];
+  pendingReviewByEventId: Map<string, PendingReviewItem>;
+  selectedStatus: 'todos' | EventDisplayState;
+  selectedEventId: string;
+  nowMs?: number;
+}): {
+  statusOptions: DropdownOption[];
+  eventOptions: DropdownOption[];
+  effectiveEventId: string;
+  filteredProposals: EventProposal[];
+} {
+  const {
+    barScopedEvents,
+    pendingReviewByEventId,
+    selectedStatus,
+    selectedEventId,
+    nowMs = Date.now(),
+  } = params;
+
+  const getCount = (st: EventDisplayState) => {
+    if (st === 'a_calificar') {
+      return barScopedEvents.filter((p) => pendingReviewByEventId.has(p.id)).length;
+    }
+    return barScopedEvents.filter((p) => getEffectiveEventStatus(p, nowMs) === st).length;
+  };
+
+  const statusOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los estados (${barScopedEvents.length})`,
+      count: barScopedEvents.length,
+      testId: 'bar-events-tab-todos',
+    },
+    ...EVENT_DISPLAY_STATE_ORDER.map((st) => {
+      const c = getCount(st);
+      return {
+        value: st,
+        label: `${EVENT_DISPLAY_STATE_LABELS[st]} (${c})`,
+        count: c,
+        testId: `bar-events-tab-${st}`,
+      };
+    }),
+  ];
+
+  const stateScoped =
+    selectedStatus === 'todos'
+      ? barScopedEvents
+      : selectedStatus === 'a_calificar'
+      ? barScopedEvents.filter((p) => pendingReviewByEventId.has(p.id))
+      : barScopedEvents.filter((p) => getEffectiveEventStatus(p, nowMs) === selectedStatus);
+
+  const eventOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los eventos (${stateScoped.length})`,
+      count: stateScoped.length,
+    },
+    ...stateScoped.map((ev) => ({
+      value: ev.id,
+      label: `${ev.title} (${ev.date})`,
+      count: 1,
+    })),
+  ];
+
+  const effectiveEventId =
+    selectedEventId === 'todos' || stateScoped.some((e) => e.id === selectedEventId)
+      ? selectedEventId
+      : 'todos';
+
+  const filteredProposals =
+    effectiveEventId === 'todos'
+      ? stateScoped
+      : stateScoped.filter((e) => e.id === effectiveEventId);
+
+  return {
+    statusOptions,
+    eventOptions,
+    effectiveEventId,
+    filteredProposals,
+  };
+}
+
+export type BarBidsFilterState =
+  | 'todas'
+  | 'pendientes'
+  | 'acordadas'
+  | 'a_calificar'
+  | 'rechazadas'
+  | 'archivadas';
+
+export function buildBarBidsCascade(params: {
+  allEventHierarchies: BarEventInteractionHierarchy[];
+  selectedEventState: 'todos' | EventDisplayState;
+  selectedEventId: string;
+  selectedBidStatus: BarBidsFilterState;
+}): {
+  eventStateOptions: DropdownOption[];
+  eventOptions: DropdownOption[];
+  bidStatusOptions: DropdownOption[];
+  effectiveEventId: string;
+  effectiveBidStatus: BarBidsFilterState;
+  filteredHierarchies: BarEventInteractionHierarchy[];
+} {
+  const {
+    allEventHierarchies,
+    selectedEventState,
+    selectedEventId,
+    selectedBidStatus,
+  } = params;
+
+  const eventStateOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los estados (${allEventHierarchies.length})`,
+      count: allEventHierarchies.length,
+    },
+    ...EVENT_DISPLAY_STATE_ORDER.map((st) => {
+      const c = allEventHierarchies.filter((h) => h.eventDisplayState === st).length;
+      return {
+        value: st,
+        label: `${EVENT_DISPLAY_STATE_LABELS[st]} (${c})`,
+        count: c,
+      };
+    }),
+  ];
+
+  const stateScoped =
+    selectedEventState === 'todos'
+      ? allEventHierarchies
+      : allEventHierarchies.filter((h) => h.eventDisplayState === selectedEventState);
+
+  const eventOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los eventos (${stateScoped.length})`,
+      count: stateScoped.length,
+    },
+    ...stateScoped.map((h) => ({
+      value: h.eventId,
+      label: `${h.event?.title || 'Evento'} (${h.totalBids})`,
+      count: h.totalBids,
+    })),
+  ];
+
+  const effectiveEventId =
+    selectedEventId === 'todos' || stateScoped.some((h) => h.eventId === selectedEventId)
+      ? selectedEventId
+      : 'todos';
+
+  const eventScoped =
+    effectiveEventId === 'todos'
+      ? stateScoped
+      : stateScoped.filter((h) => h.eventId === effectiveEventId);
+
+  const countBidStatus = (st: BarBidsFilterState): number => {
+    let total = 0;
+    for (const h of eventScoped) {
+      if (st === 'todas') {
+        total += h.totalBids;
+      } else if (st === 'a_calificar') {
+        if (h.pendingReviewItem) total += h.totalBids;
+      } else if (st === 'pendientes') {
+        total += h.statusGroups
+          .filter((sg) => sg.bucket === 'pendientes' || sg.bucket === 'esperando_musico')
+          .reduce((s, sg) => s + sg.bids.length, 0);
+      } else {
+        total += h.statusGroups
+          .filter((sg) => sg.bucket === st)
+          .reduce((s, sg) => s + sg.bids.length, 0);
+      }
+    }
+    return total;
+  };
+
+  const bidStatusOptions: DropdownOption[] = [
+    { value: 'todas', label: `Todas (${countBidStatus('todas')})`, count: countBidStatus('todas'), testId: 'bar-bids-filter-todas' },
+    { value: 'pendientes', label: `Pendientes (${countBidStatus('pendientes')})`, count: countBidStatus('pendientes'), testId: 'bar-bids-filter-pendientes' },
+    { value: 'acordadas', label: `Acordadas (${countBidStatus('acordadas')})`, count: countBidStatus('acordadas'), testId: 'bar-bids-filter-acordadas' },
+    { value: 'a_calificar', label: `A calificar (${countBidStatus('a_calificar')})`, count: countBidStatus('a_calificar'), testId: 'bar-bids-filter-a_calificar' },
+    { value: 'rechazadas', label: `Cerradas / Rechazadas (${countBidStatus('rechazadas')})`, count: countBidStatus('rechazadas'), testId: 'bar-bids-filter-rechazadas' },
+    { value: 'archivadas', label: `Archivadas (${countBidStatus('archivadas')})`, count: countBidStatus('archivadas'), testId: 'bar-bids-filter-archivadas' },
+  ];
+
+  const effectiveBidStatus = selectedBidStatus;
+
+  const filteredHierarchies = eventScoped
+    .map((h) => {
+      if (effectiveBidStatus === 'todas') return h;
+      if (effectiveBidStatus === 'a_calificar') {
+        return h.pendingReviewItem ? h : null;
+      }
+      const nextStatusGroups = h.statusGroups.filter((sg) =>
+        effectiveBidStatus === 'pendientes'
+          ? sg.bucket === 'pendientes' || sg.bucket === 'esperando_musico'
+          : sg.bucket === effectiveBidStatus
+      );
+      if (nextStatusGroups.length === 0) return null;
+      return {
+        ...h,
+        statusGroups: nextStatusGroups,
+        totalBids: nextStatusGroups.reduce((s, g) => s + g.bids.length, 0),
+      };
+    })
+    .filter((x): x is BarEventInteractionHierarchy => x !== null);
+
+  return {
+    eventStateOptions,
+    eventOptions,
+    bidStatusOptions,
+    effectiveEventId,
+    effectiveBidStatus,
+    filteredHierarchies,
+  };
+}
+
+export type MusicianBidFilterState =
+  | 'todas'
+  | 'pendientes'
+  | 'contraoferta'
+  | 'acordadas'
+  | 'a_calificar'
+  | 'cerradas_archivadas';
+
+export function buildMusicianInteractionsCascade(params: {
+  allVenueGroups: MusicianVenueInteractionGroup[];
+  selectedVenueId: string;
+  selectedEventState: 'todos' | EventDisplayState;
+  selectedEventId: string;
+  selectedBidStatus: MusicianBidFilterState;
+  testIdPrefix?: string;
+}): {
+  venueOptions: DropdownOption[];
+  eventStateOptions: DropdownOption[];
+  eventOptions: DropdownOption[];
+  bidStatusOptions: DropdownOption[];
+  effectiveEventState: 'todos' | EventDisplayState;
+  effectiveEventId: string;
+  filteredVenueGroups: MusicianVenueInteractionGroup[];
+} {
+  const {
+    allVenueGroups,
+    selectedVenueId,
+    selectedEventState,
+    selectedEventId,
+    selectedBidStatus,
+    testIdPrefix = 'musician',
+  } = params;
+
+  const totalAllInteractions = allVenueGroups.reduce((s, v) => s + v.totalInteractions, 0);
+  const venueOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los locales (${totalAllInteractions})`,
+      count: totalAllInteractions,
+      testId: `${testIdPrefix}-venue-filter-todos`,
+    },
+    ...allVenueGroups.map((vg) => ({
+      value: vg.venueId,
+      label: `${vg.venueName} (${vg.totalInteractions})`,
+      count: vg.totalInteractions,
+      testId: `${testIdPrefix}-venue-filter-${vg.venueId}`,
+    })),
+  ];
+
+  const venueScoped =
+    selectedVenueId === 'todos'
+      ? allVenueGroups
+      : allVenueGroups.filter((vg) => vg.venueId === selectedVenueId);
+
+  const countEventsInState = (st: 'todos' | EventDisplayState) =>
+    venueScoped.reduce(
+      (s, vg) =>
+        s +
+        (st === 'todos'
+          ? vg.eventsCount
+          : vg.eventsByState
+              .filter((es) => es.state === st)
+              .reduce((acc, es) => acc + es.events.length, 0)),
+      0
+    );
+
+  const eventStateOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los estados (${countEventsInState('todos')})`,
+      count: countEventsInState('todos'),
+    },
+    ...EVENT_DISPLAY_STATE_ORDER.map((st) => {
+      const c = countEventsInState(st);
+      return {
+        value: st,
+        label: `${EVENT_DISPLAY_STATE_LABELS[st]} (${c})`,
+        count: c,
+      };
+    }),
+  ];
+
+  const effectiveEventState: 'todos' | EventDisplayState =
+    selectedEventState === 'todos' || countEventsInState(selectedEventState) > 0
+      ? selectedEventState
+      : 'todos';
+
+  const eventsInVenueAndState: MusicianEventHierarchyItem[] = [];
+  for (const vg of venueScoped) {
+    for (const es of vg.eventsByState) {
+      if (effectiveEventState === 'todos' || es.state === effectiveEventState) {
+        eventsInVenueAndState.push(...es.events);
+      }
+    }
+  }
+
+  const eventOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los eventos (${eventsInVenueAndState.length})`,
+      count: eventsInVenueAndState.length,
+    },
+    ...eventsInVenueAndState.map((ev) => ({
+      value: ev.eventId,
+      label: `${ev.event?.title || (ev.legacyApplications[0]?.callDate ? `Convocatoria ${ev.legacyApplications[0].callDate}` : 'Convocatoria del Bar')} (${ev.totalInteractions})`,
+      count: ev.totalInteractions,
+    })),
+  ];
+
+  const effectiveEventId =
+    selectedEventId === 'todos' ||
+    eventsInVenueAndState.some((ev) => ev.eventId === selectedEventId)
+      ? selectedEventId
+      : 'todos';
+
+  const eventsScoped =
+    effectiveEventId === 'todos'
+      ? eventsInVenueAndState
+      : eventsInVenueAndState.filter((ev) => ev.eventId === effectiveEventId);
+
+  const countInBidStatus = (st: MusicianBidFilterState) => {
+    let total = 0;
+    for (const ev of eventsScoped) {
+      if (st === 'todas') {
+        total += ev.totalInteractions;
+      } else if (st === 'a_calificar') {
+        if (ev.pendingReviewItem) total += 1;
+      } else {
+        const bidsSum = ev.statusGroups
+          .filter((sg) => sg.bucket === st)
+          .reduce((s, sg) => s + sg.bids.length, 0);
+        const legSum = ev.legacyApplications.filter((a) => {
+          if (st === 'pendientes') return a.status === 'pendiente';
+          if (st === 'acordadas') return a.status === 'aceptada';
+          if (st === 'cerradas_archivadas') return a.status === 'rechazada';
+          return false;
+        }).length;
+        const assignedFallback =
+          st === 'acordadas' &&
+          bidsSum === 0 &&
+          ev.confirmedSlotsCountForMusician > 0 &&
+          ev.eventDisplayState !== 'archivado' &&
+          ev.eventDisplayState !== 'cancelada'
+            ? ev.confirmedSlotsCountForMusician
+            : 0;
+        total += bidsSum + legSum + assignedFallback;
+      }
+    }
+    return total;
+  };
+
+  const bidStatusOptions: DropdownOption[] = [
+    { value: 'todas', label: `Todas (${countInBidStatus('todas')})`, count: countInBidStatus('todas'), testId: `${testIdPrefix}-status-filter-todas` },
+    { value: 'pendientes', label: `Pendientes (${countInBidStatus('pendientes')})`, count: countInBidStatus('pendientes'), testId: `${testIdPrefix}-status-filter-pendientes` },
+    { value: 'contraoferta', label: `Contraoferta Bar (${countInBidStatus('contraoferta')})`, count: countInBidStatus('contraoferta'), testId: `${testIdPrefix}-status-filter-contraoferta` },
+    { value: 'acordadas', label: `Acordadas (${countInBidStatus('acordadas')})`, count: countInBidStatus('acordadas'), testId: `${testIdPrefix}-status-filter-acordadas` },
+    { value: 'a_calificar', label: `A calificar (${countInBidStatus('a_calificar')})`, count: countInBidStatus('a_calificar'), testId: `${testIdPrefix}-status-filter-a_calificar` },
+    { value: 'cerradas_archivadas', label: `Cerradas / Archivadas (${countInBidStatus('cerradas_archivadas')})`, count: countInBidStatus('cerradas_archivadas'), testId: `${testIdPrefix}-status-filter-cerradas_archivadas` },
+  ];
+
+  const filterEventItem = (ev: MusicianEventHierarchyItem): MusicianEventHierarchyItem | null => {
+    if (effectiveEventId !== 'todos' && ev.eventId !== effectiveEventId) return null;
+    if (selectedBidStatus === 'todas') return ev;
+    if (selectedBidStatus === 'a_calificar') {
+      return ev.pendingReviewItem ? ev : null;
+    }
+    const nextStatusGroups = ev.statusGroups.filter((sg) => sg.bucket === selectedBidStatus);
+    const nextLegacy = ev.legacyApplications.filter((a) => {
+      if (selectedBidStatus === 'pendientes') return a.status === 'pendiente';
+      if (selectedBidStatus === 'acordadas') return a.status === 'aceptada';
+      if (selectedBidStatus === 'cerradas_archivadas') return a.status === 'rechazada';
+      return false;
+    });
+    const includeAssigned =
+      selectedBidStatus === 'acordadas' &&
+      nextStatusGroups.length === 0 &&
+      ev.confirmedSlotsCountForMusician > 0 &&
+      ev.eventDisplayState !== 'archivado' &&
+      ev.eventDisplayState !== 'cancelada';
+    if (nextStatusGroups.length === 0 && nextLegacy.length === 0 && !includeAssigned) {
+      return null;
+    }
+    const nextTotal =
+      nextStatusGroups.reduce((s, g) => s + g.bids.length, 0) +
+      nextLegacy.length +
+      (includeAssigned ? ev.confirmedSlotsCountForMusician : 0);
+    return {
+      ...ev,
+      statusGroups: nextStatusGroups,
+      legacyApplications: nextLegacy,
+      totalInteractions: nextTotal,
+    };
+  };
+
+  const filteredVenueGroups: MusicianVenueInteractionGroup[] = [];
+  for (const vg of venueScoped) {
+    const nextEventsByState = vg.eventsByState
+      .filter((es) => effectiveEventState === 'todos' || es.state === effectiveEventState)
+      .map((es) => ({
+        ...es,
+        events: es.events
+          .map(filterEventItem)
+          .filter((x): x is MusicianEventHierarchyItem => x !== null),
+      }))
+      .filter((es) => es.events.length > 0);
+
+    if (nextEventsByState.length === 0) continue;
+
+    const allEvs = nextEventsByState.flatMap((es) => es.events);
+    filteredVenueGroups.push({
+      ...vg,
+      eventsByState: nextEventsByState,
+      eventsCount: allEvs.length,
+      totalInteractions: allEvs.reduce((s, e) => s + e.totalInteractions, 0),
+      pendingReviewCount: allEvs.filter((e) => Boolean(e.pendingReviewItem)).length,
+    });
+  }
+
+  return {
+    venueOptions,
+    eventStateOptions,
+    eventOptions,
+    bidStatusOptions,
+    effectiveEventState,
+    effectiveEventId,
+    filteredVenueGroups,
+  };
+}
+
+export type SpectatorResFilterState =
+  | 'todas'
+  | 'confirmada'
+  | 'pendientes'
+  | 'a_calificar'
+  | 'cerradas';
+
+export function buildSpectatorReservationsCascade(params: {
+  allEventGroups: SpectatorEventReservationGroup[];
+  selectedEventState: 'todos' | EventDisplayState;
+  selectedEventKey: string;
+  selectedResStatus: SpectatorResFilterState;
+}): {
+  eventStateOptions: DropdownOption[];
+  eventOptions: DropdownOption[];
+  resStatusOptions: DropdownOption[];
+  effectiveEventState: 'todos' | EventDisplayState;
+  effectiveEventKey: string;
+  filteredEventGroups: SpectatorEventReservationGroup[];
+} {
+  const {
+    allEventGroups,
+    selectedEventState,
+    selectedEventKey,
+    selectedResStatus,
+  } = params;
+
+  const eventStateOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los estados (${allEventGroups.length})`,
+      count: allEventGroups.length,
+    },
+    ...EVENT_DISPLAY_STATE_ORDER.map((st) => {
+      const c = allEventGroups.filter((g) => g.eventDisplayState === st).length;
+      return {
+        value: st,
+        label: `${EVENT_DISPLAY_STATE_LABELS[st]} (${c})`,
+        count: c,
+      };
+    }),
+  ];
+
+  const effectiveEventState: 'todos' | EventDisplayState =
+    selectedEventState === 'todos' ||
+    allEventGroups.some((g) => g.eventDisplayState === selectedEventState)
+      ? selectedEventState
+      : 'todos';
+
+  const stateScoped =
+    effectiveEventState === 'todos'
+      ? allEventGroups
+      : allEventGroups.filter((g) => g.eventDisplayState === effectiveEventState);
+
+  const eventOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los eventos (${stateScoped.length})`,
+      count: stateScoped.length,
+    },
+    ...stateScoped.map((g) => ({
+      value: g.eventKey,
+      label: `${g.eventTitle} (${g.totalReservations})`,
+      count: g.totalReservations,
+    })),
+  ];
+
+  const effectiveEventKey =
+    selectedEventKey === 'todos' || stateScoped.some((g) => g.eventKey === selectedEventKey)
+      ? selectedEventKey
+      : 'todos';
+
+  const eventScoped =
+    effectiveEventKey === 'todos'
+      ? stateScoped
+      : stateScoped.filter((g) => g.eventKey === effectiveEventKey);
+
+  const countBucket = (st: SpectatorResFilterState) => {
+    if (st === 'a_calificar') {
+      return eventScoped.filter((g) => Boolean(g.pendingReviewItem)).length;
+    }
+    let total = 0;
+    for (const g of eventScoped) {
+      if (st === 'todas') {
+        total += g.totalReservations;
+      } else {
+        for (const sg of g.statusGroups) {
+          const match =
+            (st === 'confirmada' && sg.bucket === 'confirmada') ||
+            (st === 'pendientes' &&
+              (sg.bucket === 'pendiente_pago' || sg.bucket === 'comprobante_subido')) ||
+            (st === 'cerradas' &&
+              (sg.bucket === 'expirada' ||
+                sg.bucket === 'rechazada' ||
+                sg.bucket === 'cancelada'));
+          if (match) {
+            total += sg.publicReservations.length + sg.legacyReservations.length;
+          }
+        }
+      }
+    }
+    return total;
+  };
+
+  const resStatusOptions: DropdownOption[] = [
+    { value: 'todas', label: `Todas (${countBucket('todas')})`, count: countBucket('todas'), testId: 'spectator-res-filter-todas' },
+    { value: 'confirmada', label: `Confirmadas (${countBucket('confirmada')})`, count: countBucket('confirmada'), testId: 'spectator-res-filter-confirmada' },
+    { value: 'pendientes', label: `Pendientes / En Revisión (${countBucket('pendientes')})`, count: countBucket('pendientes'), testId: 'spectator-res-filter-pendientes' },
+    { value: 'a_calificar', label: `A calificar (${countBucket('a_calificar')})`, count: countBucket('a_calificar'), testId: 'spectator-res-filter-a_calificar' },
+    { value: 'cerradas', label: `Vencidas / Canceladas (${countBucket('cerradas')})`, count: countBucket('cerradas'), testId: 'spectator-res-filter-cerradas' },
+  ];
+
+  const filteredEventGroups = eventScoped
+    .map((evGroup) => {
+      if (selectedResStatus === 'todas') return evGroup;
+      if (selectedResStatus === 'a_calificar') {
+        return evGroup.pendingReviewItem ? evGroup : null;
+      }
+      const nextStatusGroups = evGroup.statusGroups.filter((sg) => {
+        if (selectedResStatus === 'confirmada') return sg.bucket === 'confirmada';
+        if (selectedResStatus === 'pendientes') {
+          return sg.bucket === 'pendiente_pago' || sg.bucket === 'comprobante_subido';
+        }
+        return (
+          sg.bucket === 'expirada' ||
+          sg.bucket === 'rechazada' ||
+          sg.bucket === 'cancelada'
+        );
+      });
+      if (nextStatusGroups.length === 0) return null;
+      return {
+        ...evGroup,
+        statusGroups: nextStatusGroups,
+      };
+    })
+    .filter((x): x is SpectatorEventReservationGroup => x !== null);
+
+  return {
+    eventStateOptions,
+    eventOptions,
+    resStatusOptions,
+    effectiveEventState,
+    effectiveEventKey,
+    filteredEventGroups,
+  };
+}
+
+export function buildCatalogCascadingFilters(params: {
+  publishedEvents: EventProposal[];
+  neighborhoods: string[];
+  genres: string[];
+  selectedNeighborhood: string;
+  selectedVenueId: string;
+  selectedGenre: string;
+}): {
+  neighborhoodOptions: DropdownOption[];
+  venueOptions: DropdownOption[];
+  genreOptions: DropdownOption[];
+  effectiveVenueId: string;
+  effectiveGenre: string;
+  filteredEvents: EventProposal[];
+} {
+  const {
+    publishedEvents,
+    neighborhoods,
+    genres,
+    selectedNeighborhood,
+    selectedVenueId,
+    selectedGenre,
+  } = params;
+
+  const neighborhoodOptions: DropdownOption[] = neighborhoods.map((hood) => {
+    const c =
+      hood === 'Todos'
+        ? publishedEvents.length
+        : publishedEvents.filter((e) => e.venueNeighborhood === hood).length;
+    return {
+      value: hood,
+      label: `${hood} (${c})`,
+      count: c,
+    };
+  });
+
+  const hoodScoped =
+    selectedNeighborhood === 'Todos'
+      ? publishedEvents
+      : publishedEvents.filter((e) => e.venueNeighborhood === selectedNeighborhood);
+
+  const venueMap = new Map<string, { id: string; name: string; count: number }>();
+  for (const ev of hoodScoped) {
+    const cur = venueMap.get(ev.venueId);
+    if (cur) cur.count += 1;
+    else venueMap.set(ev.venueId, { id: ev.venueId, name: ev.venueName, count: 1 });
+  }
+  const venueList = Array.from(venueMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const venueOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los locales (${hoodScoped.length})`,
+      count: hoodScoped.length,
+    },
+    ...venueList.map((v) => ({
+      value: v.id,
+      label: `${v.name} (${v.count})`,
+      count: v.count,
+    })),
+  ];
+
+  const effectiveVenueId =
+    selectedVenueId === 'todos' || venueList.some((v) => v.id === selectedVenueId)
+      ? selectedVenueId
+      : 'todos';
+
+  const venueScoped =
+    effectiveVenueId === 'todos'
+      ? hoodScoped
+      : hoodScoped.filter((e) => e.venueId === effectiveVenueId);
+
+  const genreOptions: DropdownOption[] = genres.map((g) => {
+    const c =
+      g === 'Todos'
+        ? venueScoped.length
+        : venueScoped.filter((e) => e.targetGenres.includes(g as any)).length;
+    return {
+      value: g,
+      label: `${g} (${c})`,
+      count: c,
+    };
+  });
+
+  const effectiveGenre =
+    selectedGenre === 'Todos' ||
+    venueScoped.some((e) => e.targetGenres.includes(selectedGenre as any))
+      ? selectedGenre
+      : 'Todos';
+
+  const filteredEvents =
+    effectiveGenre === 'Todos'
+      ? venueScoped
+      : venueScoped.filter((e) => e.targetGenres.includes(effectiveGenre as any));
+
+  return {
+    neighborhoodOptions,
+    venueOptions,
+    genreOptions,
+    effectiveVenueId,
+    effectiveGenre,
+    filteredEvents,
+  };
+}
+
+export function buildBarProfileEventsCascade(params: {
+  allStateGroups: GroupedEventsByState[];
+  slotBids: MusicianSlotBid[];
+  eventProposals: EventProposal[];
+  pendingReviewByEventId: Map<string, PendingReviewItem>;
+  selectedEventState: 'todos' | EventDisplayState;
+  selectedEventId: string;
+  selectedBidStatus: BarBidsFilterState;
+  nowMs?: number;
+}): {
+  eventStateOptions: DropdownOption[];
+  eventOptions: DropdownOption[];
+  bidStatusOptions: DropdownOption[];
+  effectiveEventId: string;
+  filteredStateGroups: Array<{
+    state: EventDisplayState;
+    label: string;
+    events: Array<{
+      event: EventProposal;
+      hierarchy?: BarEventInteractionHierarchy;
+      pendingItem?: PendingReviewItem;
+    }>;
+  }>;
+} {
+  const {
+    allStateGroups,
+    slotBids,
+    eventProposals,
+    pendingReviewByEventId,
+    selectedEventState,
+    selectedEventId,
+    selectedBidStatus,
+    nowMs = Date.now(),
+  } = params;
+
+  const totalEvents = allStateGroups.reduce((s, g) => s + g.events.length, 0);
+  const stateCounts = new Map<EventDisplayState, number>(
+    allStateGroups.map((g) => [g.state, g.events.length])
+  );
+
+  const eventStateOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los estados (${totalEvents})`,
+      count: totalEvents,
+      testId: 'profile-bar-state-filter-todos',
+    },
+    ...EVENT_DISPLAY_STATE_ORDER.map((st) => {
+      const c = stateCounts.get(st) || 0;
+      return {
+        value: st,
+        label: `${EVENT_DISPLAY_STATE_LABELS[st]} (${c})`,
+        count: c,
+        testId: `profile-bar-state-filter-${st}`,
+      };
+    }),
+  ];
+
+  const stateScopedGroups =
+    selectedEventState === 'todos'
+      ? allStateGroups
+      : allStateGroups.filter((g) => g.state === selectedEventState);
+
+  const stateScopedEvents = stateScopedGroups.flatMap((g) => g.events);
+
+  const eventOptions: DropdownOption[] = [
+    {
+      value: 'todos',
+      label: `Todos los eventos (${stateScopedEvents.length})`,
+      count: stateScopedEvents.length,
+    },
+    ...stateScopedEvents.map((ev) => {
+      const bidsCount = slotBids.filter((b) => b.eventId === ev.id && !b.retracted).length;
+      return {
+        value: ev.id,
+        label: `${ev.title} (${bidsCount} ${bidsCount === 1 ? 'postulación' : 'postulaciones'})`,
+        count: bidsCount,
+      };
+    }),
+  ];
+
+  const effectiveEventId =
+    selectedEventId === 'todos' || stateScopedEvents.some((ev) => ev.id === selectedEventId)
+      ? selectedEventId
+      : 'todos';
+
+  const eventScopedGroups = stateScopedGroups
+    .map((g) => ({
+      ...g,
+      events:
+        effectiveEventId === 'todos'
+          ? g.events
+          : g.events.filter((ev) => ev.id === effectiveEventId),
+    }))
+    .filter((g) => g.events.length > 0);
+
+  const eventHierarchies = new Map<string, BarEventInteractionHierarchy>();
+  for (const g of eventScopedGroups) {
+    for (const ev of g.events) {
+      const evBids = slotBids.filter((b) => b.eventId === ev.id);
+      const h = groupBarBidsByEventAndStatus({
+        bids: evBids,
+        allBarBids: slotBids,
+        eventProposals,
+        pendingReviewByEventId,
+        nowMs,
+      })[0];
+      if (h) eventHierarchies.set(ev.id, h);
+    }
+  }
+
+  const countBidBucket = (st: BarBidsFilterState): number => {
+    let total = 0;
+    for (const g of eventScopedGroups) {
+      for (const ev of g.events) {
+        const h = eventHierarchies.get(ev.id);
+        if (st === 'a_calificar') {
+          if (pendingReviewByEventId.has(ev.id)) total += 1;
+        } else if (st === 'todas') {
+          total += h ? h.totalBids : 0;
+        } else if (h) {
+          if (st === 'pendientes') {
+            total += h.statusGroups
+              .filter((sg) => sg.bucket === 'pendientes' || sg.bucket === 'esperando_musico')
+              .reduce((s, sg) => s + sg.bids.length, 0);
+          } else {
+            total += h.statusGroups
+              .filter((sg) => sg.bucket === st)
+              .reduce((s, sg) => s + sg.bids.length, 0);
+          }
+        }
+      }
+    }
+    return total;
+  };
+
+  const bidStatusOptions: DropdownOption[] = [
+    { value: 'todas', label: `Todas (${countBidBucket('todas')})`, count: countBidBucket('todas') },
+    { value: 'pendientes', label: `Pendientes (${countBidBucket('pendientes')})`, count: countBidBucket('pendientes') },
+    { value: 'acordadas', label: `Acordadas (${countBidBucket('acordadas')})`, count: countBidBucket('acordadas') },
+    { value: 'a_calificar', label: `A calificar (${countBidBucket('a_calificar')})`, count: countBidBucket('a_calificar') },
+    { value: 'rechazadas', label: `Cerradas / Rechazadas (${countBidBucket('rechazadas')})`, count: countBidBucket('rechazadas') },
+    { value: 'archivadas', label: `Archivadas (${countBidBucket('archivadas')})`, count: countBidBucket('archivadas') },
+  ];
+
+  const filteredStateGroups = eventScopedGroups
+    .map((g) => {
+      const items = g.events
+        .map((ev) => {
+          const pendingItem = pendingReviewByEventId.get(ev.id);
+          const rawH = eventHierarchies.get(ev.id);
+          if (selectedBidStatus === 'todas') {
+            return { event: ev, hierarchy: rawH, pendingItem };
+          }
+          if (selectedBidStatus === 'a_calificar') {
+            return pendingItem ? { event: ev, hierarchy: rawH, pendingItem } : null;
+          }
+          if (!rawH) return null;
+          const nextGroups = rawH.statusGroups.filter((sg) =>
+            selectedBidStatus === 'pendientes'
+              ? sg.bucket === 'pendientes' || sg.bucket === 'esperando_musico'
+              : sg.bucket === selectedBidStatus
+          );
+          if (nextGroups.length === 0) return null;
+          return {
+            event: ev,
+            pendingItem,
+            hierarchy: {
+              ...rawH,
+              statusGroups: nextGroups,
+              totalBids: nextGroups.reduce((s, sg) => s + sg.bids.length, 0),
+            },
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+      return {
+        state: g.state,
+        label: g.label,
+        events: items,
+      };
+    })
+    .filter((g) => g.events.length > 0);
+
+  return {
+    eventStateOptions,
+    eventOptions,
+    bidStatusOptions,
+    effectiveEventId,
+    filteredStateGroups,
+  };
+}

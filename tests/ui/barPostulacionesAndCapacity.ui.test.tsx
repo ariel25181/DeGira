@@ -464,10 +464,11 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
       );
     });
 
-    // Bar filter chips include exact counts
-    screen.getByRole('button', { name: /Todas \(1\)/i });
-    screen.getByRole('button', { name: /Para Publicar \(1\)/i });
-    screen.getByRole('button', { name: /Propuestas \(0\)/i });
+    // Bar cascading status dropdown options include exact counts
+    screen.getByTestId('bar-events-status-select');
+    assert.ok(screen.getByTestId('bar-events-tab-todos').textContent?.includes('(1)'));
+    assert.ok(screen.getByTestId('bar-events-tab-para_publicar').textContent?.includes('Para Publicar (1)'));
+    assert.ok(screen.getByTestId('bar-events-tab-propuesta').textContent?.includes('Propuestas (0)'));
 
     // Confirmed slot explicitly says Bar & Musician agreed
     screen.getByText(/Músico y bar ya acordaron este horario/i);
@@ -489,7 +490,7 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
 
     assert.strictEqual(screen.queryByTestId('pending-bar-bids-badge'), null);
     assert.strictEqual(screen.queryByRole('button', { name: /Aceptar Propuesta/i }), null);
-    screen.getByRole('button', { name: /Publicadas \(1\)/i });
+    assert.ok(screen.getByTestId('bar-events-tab-publicada').textContent?.includes('Publicadas (1)'));
   });
 
   it('supports status filters, last-action timestamps, archived read-only mode, inline 2-click Bar cancellation, and zero QA Lab UI', async () => {
@@ -601,13 +602,14 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     assert.ok(screen.getByTestId('event-last-action-ev-fut-cancel'));
     assert.ok(screen.getByTestId('bar-bid-last-action-bid-fut-1'));
 
-    // Bar bid status filters work
+    // Bar bid status cascading dropdown filters work
+    const barBidsStatusSelect = screen.getByTestId('bar-bids-status-select') as HTMLSelectElement;
     await act(async () => {
-      fireEvent.click(screen.getByTestId('bar-bids-filter-acordadas'));
+      fireEvent.change(barBidsStatusSelect, { target: { value: 'acordadas' } });
     });
     assert.strictEqual(screen.queryByTestId('bar-bid-last-action-bid-fut-1'), null);
     await act(async () => {
-      fireEvent.click(screen.getByTestId('bar-bids-filter-pendientes'));
+      fireEvent.change(barBidsStatusSelect, { target: { value: 'pendientes' } });
     });
     screen.getByTestId('bar-bid-last-action-bid-fut-1');
 
@@ -623,7 +625,7 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
 
     // Verify Bar bids filter moved the bid to archivadas and no Accept button remains
     await act(async () => {
-      fireEvent.click(screen.getByTestId('bar-bids-filter-archivadas'));
+      fireEvent.change(barBidsStatusSelect, { target: { value: 'archivadas' } });
     });
     screen.getByTestId('bar-bid-last-action-bid-fut-1');
     assert.strictEqual(screen.queryByRole('button', { name: /Aceptar Propuesta/i }), null);

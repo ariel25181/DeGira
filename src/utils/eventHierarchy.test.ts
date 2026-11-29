@@ -9,6 +9,13 @@ import type {
   VenueProfile,
 } from '../types/index.ts';
 import {
+  buildBarBidsCascade,
+  buildBarProfileEventsCascade,
+  buildCatalogCascadingFilters,
+  buildMusicianInteractionsCascade,
+  buildOpenCallsBarCascade,
+  buildOpenCallsMusicianCascade,
+  buildSpectatorReservationsCascade,
   computeEventBorderaux,
   getEventAgreedCachetTotal,
   getPendingReviewMapForActor,
@@ -475,4 +482,214 @@ test('Spectator ONLY sees Bar-published events in Cartelera & history, and reser
     grouped[0].statusGroups.map((s) => s.bucket),
     ['confirmada', 'rechazada']
   );
+});
+
+test('Cascading filter builders dynamically scope counts, child dropdown options, and auto-switch empty status', () => {
+  const nowMs = new Date('2026-11-30T12:00:00').getTime();
+  const evOpenB1 = makeEvent({
+    id: 'ev-b1-open',
+    venueId: 'venue-1',
+    venueName: 'Bar Test 1',
+    venueNeighborhood: 'Palermo Soho',
+    title: 'Jazz Abierto',
+    date: '2028-11-20',
+    status: 'propuesta',
+    targetGenres: ['Jazz'],
+  });
+  const evClosedSubasta = makeEvent({
+    id: 'ev-sub-closed',
+    venueId: 'venue-subasta',
+    venueName: 'La Subasta',
+    venueNeighborhood: 'San Telmo',
+    title: 'Cantante Una',
+    date: '2028-11-25',
+    status: 'publicada',
+    targetGenres: ['Rock'],
+  });
+  const evPastRateB1 = makeEvent({
+    id: 'ev-b1-past',
+    venueId: 'venue-1',
+    venueName: 'Bar Test 1',
+    venueNeighborhood: 'Palermo Soho',
+    title: 'Show Pasado',
+    date: '2026-11-28',
+    startTime: '20:00',
+    endTime: '22:00',
+    status: 'publicada',
+    slots: [
+      {
+        id: 'sp',
+        startTime: '20:30',
+        endTime: '21:30',
+        requiredMusicians: 2,
+        status: 'confirmado',
+        assignedMusicianId: 'mus-1',
+        assignedMusicianName: 'Músico Test 1',
+      },
+    ],
+  });
+
+  const { byEventId } = getPendingReviewMapForActor({
+    role: 'musico',
+    activeMusicianId: 'mus-1',
+    eventProposals: [evOpenB1, evClosedSubasta, evPastRateB1],
+    liveShows: [],
+    publicEventReservations: [],
+    reviews360: [],
+    nowMs,
+  });
+
+  // 1. OpenCalls Musician cascade: selecting La Subasta when selectedStatus='abiertas' auto-switches to 'cerradas'
+  const classify = (p: EventProposal) => (p.status === 'propuesta' ? 'abiertas' : 'cerradas');
+  const subastaCascade = buildOpenCallsMusicianCascade({
+    eventProposals: [evOpenB1, evClosedSubasta, evPastRateB1],
+    venues: sampleVenues,
+    pendingReviewByEventId: byEventId,
+    classifyProposal: classify,
+    selectedVenueId: 'venue-subasta',
+    selectedStatus: 'abiertas',
+    selectedEventId: 'ev-b1-open',
+  });
+  assert.equal(subastaCascade.effectiveStatus, 'cerradas');
+  assert.equal(subastaCascade.effectiveEventId, 'todos');
+  assert.equal(subastaCascade.statusOptions.find((o) => o.value === 'abiertas')?.count, 0);
+  assert.equal(subastaCascade.statusOptions.find((o) => o.value === 'cerradas')?.count, 1);
+  assert.deepEqual(
+    subastaCascade.eventOptions.map((o) => o.value),
+    ['todos', 'ev-sub-closed']
+  );
+
+  // 2. OpenCalls Bar cascade: selecting 'propuesta' filters eventOptions and resets stale eventId
+  const barOcCascade = buildOpenCallsBarCascade({
+    barScopedEvents: [evOpenB1, evPastRateB1],
+    pendingReviewByEventId: byEventId,
+    selectedStatus: 'propuesta',
+    selectedEventId: 'ev-b1-past',
+    nowMs,
+  });
+  assert.equal(barOcCascade.effectiveEventId, 'todos');
+  assert.deepEqual(
+    barOcCascade.eventOptions.map((o) => o.value),
+    ['todos', 'ev-b1-open']
+  );
+
+  // 3. Bar Bids & Bar Profile cascades
+  const barBids: MusicianSlotBid[] = [
+    makeBid({ id: 'b-open', eventId: 'ev-b1-open', status: 'pendiente_bar' }),
+    makeBid({ id: 'b-past', eventId: 'ev-b1-past', status: 'aceptada' }),
+  ];
+  const barHierarchies = groupBarBidsByEventAndStatus({
+    bids: barBids,
+    allBarBids: barBids,
+    eventProposals: [evOpenB1, evPastRateB1],
+    pendingReviewByEventId: byEventId,
+    nowMs,
+  });
+  const barBidsCascade = buildBarBidsCascade({
+    allEventHierarchies: barHierarchies,
+    selectedEventState: 'propuesta',
+    selectedEventId: 'ev-b1-past',
+    selectedBidStatus: 'todas',
+  });
+  assert.equal(barBidsCascade.effectiveEventId, 'todos');
+  assert.equal(barBidsCascade.bidStatusOptions.find((o) => o.value === 'pendientes')?.count, 1);
+  assert.equal(barBidsCascade.bidStatusOptions.find((o) => o.value === 'acordadas')?.count, 0);
+
+  const barStateGroups = groupEventsByDisplayState({
+    events: [evOpenB1, evPastRateB1],
+    pendingReviewByEventId: byEventId,
+    nowMs,
+  });
+  const barProfileCascade = buildBarProfileEventsCascade({
+    allStateGroups: barStateGroups,
+    slotBids: barBids,
+    eventProposals: [evOpenB1, evPastRateB1],
+    pendingReviewByEventId: byEventId,
+    selectedEventState: 'a_calificar',
+    selectedEventId: 'todos',
+    selectedBidStatus: 'todas',
+    nowMs,
+  });
+  assert.deepEqual(
+    barProfileCascade.eventOptions.map((o) => o.value),
+    ['todos', 'ev-b1-past']
+  );
+
+  // 4. Musician Interactions cascade
+  const venueGroups = groupMusicianInteractionsByVenueEventAndStatus({
+    musicianId: 'mus-1',
+    slotBids: barBids,
+    legacyApplications: [],
+    eventProposals: [evOpenB1, evPastRateB1],
+    venues: sampleVenues,
+    pendingReviewByEventId: byEventId,
+    nowMs,
+  });
+  const musCascade = buildMusicianInteractionsCascade({
+    allVenueGroups: venueGroups,
+    selectedVenueId: 'venue-1',
+    selectedEventState: 'a_calificar',
+    selectedEventId: 'todos',
+    selectedBidStatus: 'todas',
+  });
+  assert.equal(musCascade.eventOptions.length, 2);
+  assert.equal(musCascade.bidStatusOptions.find((o) => o.value === 'acordadas')?.count, 1);
+  assert.equal(musCascade.bidStatusOptions.find((o) => o.value === 'pendientes')?.count, 0);
+
+  // 5. Spectator Reservations cascade
+  const specGroups = groupSpectatorReservationsByEventAndStatus({
+    publicEventReservations: [
+      {
+        id: 'sr-1',
+        eventId: 'ev-b1-past',
+        eventTitle: evPastRateB1.title,
+        eventCode: evPastRateB1.eventCode,
+        venueId: 'venue-1',
+        venueName: 'Bar Test 1',
+        venueAddress: 'Honduras 4800',
+        venueNeighborhood: 'Palermo Soho',
+        eventDate: evPastRateB1.date,
+        eventStartTime: '20:00',
+        eventEndTime: '22:00',
+        userId: 'pub-1',
+        userName: 'Espectador',
+        userEmail: 'pub@degira.com',
+        partySize: 2,
+        totalARS: 10000,
+        expiresAt: nowMs - 5000,
+        status: 'confirmada',
+        createdAt: '2026-11-01T10:00:00Z',
+      },
+    ],
+    legacyReservations: [],
+    eventProposals: [evPastRateB1],
+    pendingReviewByEventId: byEventId,
+    nowMs,
+  });
+  const specCascade = buildSpectatorReservationsCascade({
+    allEventGroups: specGroups,
+    selectedEventState: 'publicada',
+    selectedEventKey: 'todos',
+    selectedResStatus: 'todas',
+  });
+  assert.equal(specCascade.effectiveEventState, 'todos');
+  assert.equal(specCascade.filteredEventGroups.length, 1);
+
+  // 6. Catalog Barrio -> Local -> Género cascade
+  const catCascade = buildCatalogCascadingFilters({
+    publishedEvents: [evOpenB1, evClosedSubasta],
+    neighborhoods: ['Todos', 'Palermo Soho', 'San Telmo'],
+    genres: ['Todos', 'Jazz', 'Rock'],
+    selectedNeighborhood: 'San Telmo',
+    selectedVenueId: 'venue-1',
+    selectedGenre: 'Jazz',
+  });
+  assert.equal(catCascade.effectiveVenueId, 'todos');
+  assert.equal(catCascade.effectiveGenre, 'Todos');
+  assert.deepEqual(
+    catCascade.venueOptions.map((v) => v.value),
+    ['todos', 'venue-subasta']
+  );
+  assert.equal(catCascade.genreOptions.find((g) => g.value === 'Rock')?.count, 1);
+  assert.equal(catCascade.genreOptions.find((g) => g.value === 'Jazz')?.count, 0);
 });
