@@ -490,7 +490,7 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
 
     assert.strictEqual(screen.queryByTestId('pending-bar-bids-badge'), null);
     assert.strictEqual(screen.queryByRole('button', { name: /Aceptar Propuesta/i }), null);
-    assert.ok(screen.getByTestId('bar-events-tab-publicada').textContent?.includes('Publicadas (1)'));
+    assert.ok(screen.getByTestId('bar-events-tab-publicada').textContent?.includes('Publicadas en Cartelera (1)'));
   });
 
   it('supports status filters, last-action timestamps, archived read-only mode, inline 2-click Bar cancellation, and zero QA Lab UI', async () => {

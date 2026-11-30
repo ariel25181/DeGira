@@ -77,6 +77,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     currentVenue,
     setActiveVenueId,
     currentMusician,
+    activeMusicianId,
+    userDisplayName,
     eventProposals,
     slotBids,
     liveShows,
@@ -335,7 +337,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             ) : role === 'musico' ? (
               <span className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
                 <Music className="w-4 h-4" />
-                <span>Mostrando convocatorias abiertas para {currentMusician?.stageName || 'Músico Test 1'}</span>
+                <span>Mostrando convocatorias abiertas para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
               </span>
             ) : (
               <button
@@ -495,13 +497,14 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             const isReadOnly = isArchived || isCancelled;
             const eventLastAction = getEventLastActionInfo(proposal, slotBids);
 
+            const resolvedViewerMusicianId = role === 'musico' ? (currentMusician?.id || activeMusicianId) : undefined;
             const proposalBids = slotBids.filter(
               (b) =>
                 b.eventId === proposal.id &&
                 isBidVisibleToViewer({
                   bid: b,
                   viewerRole: role,
-                  viewerMusicianId: currentMusician?.id,
+                  viewerMusicianId: resolvedViewerMusicianId,
                   viewerVenueId: role === 'bar' ? currentVenue?.id : undefined,
                   parentEvent: proposal,
                 })
@@ -689,7 +692,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           slot,
                           slotBids,
                           viewerRole: role,
-                          viewerMusicianId: role === 'musico' ? currentMusician?.id : undefined,
+                          viewerMusicianId: resolvedViewerMusicianId,
                         });
 
                         return (

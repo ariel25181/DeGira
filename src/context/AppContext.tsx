@@ -100,6 +100,8 @@ import {
   sendReservationExpiredEmail,
   sendEventCancelledEmail,
   sendAdminUrgencyEmail,
+  sendNegotiationAnnulledOnPublishToMusician,
+  sendNegotiationAnnulledOnPublishToBar,
 } from '../lib/emailService.ts';
 import { sendPushNotification } from '../lib/push.ts';
 import { clearActiveSession, saveActiveSession } from '../lib/degiraSession.ts';
@@ -118,6 +120,14 @@ import {
   normalizeCloudEventProposal,
   resolveBarOwnerId,
 } from '../utils/venueOwnership.ts';
+import {
+  resolveCustomAccountEntityId,
+  buildFallbackMusicianProfile,
+  buildFallbackPublicUserProfile,
+  buildFallbackVenueProfile,
+  mergeWithSeedProfiles,
+  resolveCurrentMusicianStrict,
+} from '../utils/accountIdentity.ts';
 
 export interface NotificationItem {
   id: string;
@@ -241,6 +251,12 @@ interface AppContextType {
   loginTriggerCount: number;
   markUserLoggedIn: () => void;
   loginAsAccount: (account: TestAccount) => void;
+  loginWithCustomAccount: (params: {
+    role: UserRole;
+    email: string;
+    displayName: string;
+    remember24h?: boolean;
+  }) => void;
   logout: () => void;
   firebaseUser: User | null;
   cloudSyncStatus: 'local_only' | 'syncing' | 'connected' | 'error';
@@ -299,7 +315,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (saved && !hasLegacyString(saved)) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return mergeWithSeedProfiles(INITIAL_VENUES, parsed.map(normalizeCloudVenue));
+        }
       } catch {}
     }
     return INITIAL_VENUES;
@@ -310,7 +328,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (saved && !hasLegacyString(saved)) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return mergeWithSeedProfiles(INITIAL_MUSICIANS, parsed);
+        }
       } catch {}
     }
     return INITIAL_MUSICIANS;
@@ -321,7 +341,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return mergeWithSeedProfiles(INITIAL_PUBLIC_USERS, parsed);
+        }
       } catch {}
     }
     return INITIAL_PUBLIC_USERS;
@@ -568,7 +590,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               uid: user.uid,
               onVenues: (cloudVenues) => {
                 const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
-                setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
+                setVenues((prev) =>
+                  mergeWithSeedProfiles(INITIAL_VENUES, mergeByIdWithCloudPriority(prev, normalizedCloud))
+                );
               },
               onEventProposals: (cloudEvents) => {
                 const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
@@ -799,13 +823,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     barOwnerId: resolvedBarOwnerId,
   });
 
-  const currentMusician = musicians.find((m) => m.id === activeMusicianId) || musicians[0];
+  const currentMusician = resolveCurrentMusicianStrict({
+    musicians,
+    activeMusicianId,
+    fallbackStageName: role === 'musico' ? storedUserName : undefined,
+  });
   const currentVenue =
     ownedVenues.find((v) => v.id === activeVenueId) ||
     ownedVenues[0] ||
     venues.find((v) => v.id === activeVenueId) ||
-    venues[0];
-  const currentPublicUser = publicUsers.find((u) => u.id === activePublicUserId) || publicUsers[0];
+    buildFallbackVenueProfile(activeVenueId, resolvedBarOwnerId, role === 'bar' ? storedUserName : undefined);
+  const currentPublicUser =
+    publicUsers.find((u) => u.id === activePublicUserId) ||
+    buildFallbackPublicUserProfile(activePublicUserId, role === 'espectador' ? storedUserName : undefined);
+
+  const setUserDisplayName = (name: string) => {
+    setStoredUserName(name);
+    try {
+      if (name) {
+        localStorage.setItem('suenaba:logged_user_name', name);
+      } else {
+        localStorage.removeItem('suenaba:logged_user_name');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const selectRole = (nextRole: UserRole) => {
+    setRole(nextRole);
+    if (nextRole !== role) {
+      setUserDisplayName('');
+    }
+  };
+
+  const selectActiveMusicianId = (id: string) => {
+    setActiveMusicianId(id);
+    const target = resolveCurrentMusicianStrict({ musicians, activeMusicianId: id });
+    if (role === 'musico') {
+      setUserDisplayName(target.stageName);
+    } else if (storedUserName) {
+      setUserDisplayName('');
+    }
+  };
 
   const selectActiveVenueId = (id: string) => {
     setActiveVenueId(id);
@@ -814,6 +874,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetVenue?.ownerBarId || (id === 'venue-2' ? 'venue-2' : id === 'venue-1' ? 'venue-1' : undefined);
     if (targetOwner && targetOwner !== activeBarAccountId) {
       setActiveBarAccountId(targetOwner);
+    }
+    if (role === 'bar' && targetVenue) {
+      setUserDisplayName(targetVenue.name);
+    } else if (storedUserName && role !== 'bar') {
+      setUserDisplayName('');
+    }
+  };
+
+  const selectActivePublicUserId = (id: string) => {
+    setActivePublicUserId(id);
+    const target = publicUsers.find((u) => u.id === id) || buildFallbackPublicUserProfile(id);
+    if (role === 'espectador') {
+      setUserDisplayName(target.name);
+    } else if (storedUserName) {
+      setUserDisplayName('');
     }
   };
 
@@ -824,15 +899,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? (currentMusician?.stageName || 'Músico Test 1')
       : (currentVenue?.name || 'Bar Test 1')
   );
-
-  const setUserDisplayName = (name: string) => {
-    setStoredUserName(name);
-    try {
-      localStorage.setItem('suenaba:logged_user_name', name);
-    } catch {
-      // ignore
-    }
-  };
 
   const publishOpenCall = (callData: Omit<VenueOpenCall, 'id' | 'applications' | 'createdAt' | 'status'>) => {
     const newCall: VenueOpenCall = {
@@ -1380,11 +1446,182 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newProposal;
   };
 
+  const executePublishEventTransition = (
+    id: string,
+    options?: { isApproval?: boolean }
+  ) => {
+    if (role !== 'bar') return;
+    const target = eventProposalsRef.current.find((ev) => ev.id === id);
+    if (!target) return;
+    if (currentVenue && target.venueId !== currentVenue.id) return;
+
+    const transition = applyPublishEventTransition({
+      eventProposals: eventProposalsRef.current,
+      slotBids: slotBidsRef.current,
+      eventId: id,
+    });
+    if (!transition.ok) return;
+
+    const venueEmail = resolveVenueEmail(target.venueId, venuesRef.current);
+
+    transition.updatedEvent.slots.forEach((slot) => {
+      if (slot.assignedMusicianId) {
+        const musician = musicians.find((m) => m.id === slot.assignedMusicianId);
+        sendEventPublishedToMusician({
+          musicianEmail: resolveMusicianEmail(slot.assignedMusicianId),
+          musicianName: slot.assignedMusicianName || musician?.stageName || 'Músico',
+          eventTitle: transition.updatedEvent.title,
+          venueName: transition.updatedEvent.venueName,
+          eventDate: transition.updatedEvent.date,
+          slotTime: `${slot.startTime} - ${slot.endTime}`,
+          agreedCachetARS: slot.agreedCachetARS ?? transition.updatedEvent.baseCachetARS,
+          agreedCachetType: slot.agreedCachetType ?? transition.updatedEvent.cachetType,
+          targetEntityId: slot.assignedMusicianId,
+          senderEntityId: transition.updatedEvent.venueId,
+          fromEmail: venueEmail,
+        });
+      }
+    });
+
+    if (transition.closedBids.length > 0) {
+      const annulledSummary: Array<{
+        musicianName: string;
+        slotTime: string;
+        cachetLabel: string;
+      }> = [];
+
+      transition.closedBids.forEach((closedBid) => {
+        const slot = transition.updatedEvent.slots.find((s) => s.id === closedBid.slotId);
+        const slotTime = slot ? `${slot.startTime} - ${slot.endTime}` : 'Horario solicitado';
+        const cachetLabel = formatCachet(closedBid.proposedCachetARS, closedBid.cachetType);
+        const musician = musicians.find((m) => m.id === closedBid.musicianId);
+        const musicianName = closedBid.musicianName || musician?.stageName || 'Músico';
+
+        sendNegotiationAnnulledOnPublishToMusician({
+          musicianEmail: resolveMusicianEmail(closedBid.musicianId),
+          musicianName,
+          venueName: transition.updatedEvent.venueName,
+          eventTitle: transition.updatedEvent.title,
+          eventDate: transition.updatedEvent.date,
+          slotTime,
+          proposedCachetARS: closedBid.proposedCachetARS,
+          cachetType: closedBid.cachetType,
+          targetEntityId: closedBid.musicianId,
+          senderEntityId: transition.updatedEvent.venueId,
+          fromEmail: venueEmail,
+        });
+
+        annulledSummary.push({
+          musicianName,
+          slotTime,
+          cachetLabel,
+        });
+      });
+
+      sendNegotiationAnnulledOnPublishToBar({
+        barEmail: venueEmail,
+        venueName: transition.updatedEvent.venueName,
+        eventTitle: transition.updatedEvent.title,
+        eventDate: transition.updatedEvent.date,
+        annulledNegotiations: annulledSummary,
+        targetEntityId: transition.updatedEvent.venueId,
+      });
+    }
+
+    slotBidsRef.current = transition.slotBids;
+    setSlotBids(transition.slotBids);
+    eventProposalsRef.current = transition.eventProposals;
+    setEventProposals(transition.eventProposals);
+
+    if (firebaseUser) {
+      Promise.all(
+        transition.closedBids.map((closedBid) =>
+          syncSlotBidBarResponse(closedBid, target, firebaseUser.uid)
+        )
+      )
+        .then(() =>
+          syncEventProposalBarUpdate(
+            id,
+            {
+              status: 'publicada',
+              slots: transition.updatedEvent.slots,
+              lastActionAt: transition.updatedEvent.lastActionAt,
+              lastActionActor: transition.updatedEvent.lastActionActor,
+              lastActionSummary: transition.updatedEvent.lastActionSummary,
+            },
+            transition.updatedEvent,
+            firebaseUser.uid
+          )
+        )
+        .catch(() => setCloudSyncStatus('error'));
+    }
+
+    const confirmedMusicians = target.slots
+      .map((s) => s.assignedMusicianId)
+      .filter((mId): mId is string => Boolean(mId));
+
+    const annulledCount = transition.closedBids.length;
+    const annulledSuffix =
+      annulledCount > 0
+        ? ` Se anularon ${annulledCount} ${
+            annulledCount === 1 ? 'negociación no acordada' : 'negociaciones no acordadas'
+          } y se envió correo a músicos y bar.`
+        : '';
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-bar'),
+        title: options?.isApproval
+          ? '🎉 Evento Aprobado y Publicado en Cartelera'
+          : '🎉 Evento Publicado en Cartelera',
+        message: `"${target.title}" ya está disponible para que el público general reserve entradas.${annulledSuffix}`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'confirmed',
+        targetRole: 'bar',
+        targetEntityId: target.venueId,
+      },
+      ...confirmedMusicians.map((mId) => ({
+        id: makeUniqueId('notif-mus'),
+        title: '🎉 ¡Tu show ya está en Cartelera!',
+        message: `${target.venueName} publicó "${target.title}" (${target.date}).`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'confirmed' as const,
+        targetRole: 'musico' as const,
+        targetEntityId: mId,
+      })),
+      ...transition.closedBids.map((closedBid) => ({
+        id: makeUniqueId('notif-mus-annul'),
+        title: '🚫 Negociación anulada por publicación',
+        message: `${target.venueName} publicó "${target.title}" (${target.date}) en Cartelera. Tu negociación sin acuerdo quedó anulada y te enviamos un correo informativo.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system' as const,
+        targetRole: 'musico' as const,
+        targetEntityId: closedBid.musicianId,
+      })),
+      ...prev,
+    ]);
+
+    if (options?.isApproval) {
+      sendPushNotification({
+        title: '🎉 ¡Show publicado en Cartelera DeGira!',
+        body: `"${target.title}" en ${target.venueName} fue aprobado y ya está disponible para reservas.`,
+      });
+    }
+  };
+
   const updateEventProposal = (id: string, updates: Partial<EventProposal>) => {
     if (role !== 'bar') return;
     const target = eventProposalsRef.current.find((ev) => ev.id === id);
     if (!target) return;
     if (currentVenue && target.venueId !== currentVenue.id) return;
+
+    if (updates.status === 'publicada' && target.status !== 'publicada') {
+      executePublishEventTransition(id);
+      return;
+    }
 
     const updateKeys = Object.keys(updates) as (keyof EventProposal)[];
     const allowedPostShowKeys = new Set<keyof EventProposal>(['cachetPaid', 'cachetPaidAt', 'feedbackSentAt']);
@@ -1441,92 +1678,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const publishEventProposal = (id: string) => {
-    if (role !== 'bar') return;
-    const target = eventProposalsRef.current.find((ev) => ev.id === id);
-    if (!target) return;
-    if (currentVenue && target.venueId !== currentVenue.id) return;
-    const transition = applyPublishEventTransition({
-      eventProposals: eventProposalsRef.current,
-      slotBids: slotBidsRef.current,
-      eventId: id,
-    });
-    if (!transition.ok) return;
-
-    const venueEmail = resolveVenueEmail(target.venueId, venuesRef.current);
-    transition.updatedEvent.slots.forEach((slot) => {
-      if (slot.assignedMusicianId) {
-        const musician = musicians.find((m) => m.id === slot.assignedMusicianId);
-        sendEventPublishedToMusician({
-          musicianEmail: resolveMusicianEmail(slot.assignedMusicianId),
-          musicianName: slot.assignedMusicianName || musician?.stageName || 'Músico',
-          eventTitle: transition.updatedEvent.title,
-          venueName: transition.updatedEvent.venueName,
-          eventDate: transition.updatedEvent.date,
-          slotTime: `${slot.startTime} - ${slot.endTime}`,
-          agreedCachetARS: slot.agreedCachetARS ?? transition.updatedEvent.baseCachetARS,
-          agreedCachetType: slot.agreedCachetType ?? transition.updatedEvent.cachetType,
-          targetEntityId: slot.assignedMusicianId,
-          senderEntityId: transition.updatedEvent.venueId,
-          fromEmail: venueEmail,
-        });
-      }
-    });
-
-    slotBidsRef.current = transition.slotBids;
-    setSlotBids(transition.slotBids);
-    eventProposalsRef.current = transition.eventProposals;
-    setEventProposals(transition.eventProposals);
-
-    if (firebaseUser) {
-      Promise.all(
-        transition.closedBids.map((closedBid) =>
-          syncSlotBidBarResponse(closedBid, target, firebaseUser.uid)
-        )
-      )
-        .then(() =>
-          syncEventProposalBarUpdate(
-            id,
-            {
-              status: 'publicada',
-              slots: transition.updatedEvent.slots,
-              lastActionAt: transition.updatedEvent.lastActionAt,
-              lastActionActor: transition.updatedEvent.lastActionActor,
-              lastActionSummary: transition.updatedEvent.lastActionSummary,
-            },
-            transition.updatedEvent,
-            firebaseUser.uid
-          )
-        )
-        .catch(() => setCloudSyncStatus('error'));
-    }
-
-    const confirmedMusicians = target.slots
-      .map((s) => s.assignedMusicianId)
-      .filter((mId): mId is string => Boolean(mId));
-
-    setNotifications((prev) => [
-      {
-        id: makeUniqueId('notif-bar'),
-        title: '🎉 Evento Publicado en Cartelera',
-        message: `"${target.title}" ya está disponible para que el público general reserve entradas.`,
-        timestamp: 'Recién',
-        read: false,
-        type: 'confirmed',
-        targetRole: 'bar',
-        targetEntityId: target.venueId,
-      },
-      ...confirmedMusicians.map((mId) => ({
-        id: makeUniqueId('notif-mus'),
-        title: '🎉 ¡Tu show ya está en Cartelera!',
-        message: `${target.venueName} publicó "${target.title}" (${target.date}).`,
-        timestamp: 'Recién',
-        read: false,
-        type: 'confirmed' as const,
-        targetRole: 'musico' as const,
-        targetEntityId: mId,
-      })),
-      ...prev,
-    ]);
+    executePublishEventTransition(id);
   };
 
   const saveVenueRiderTemplate = (venueId: string, template: EventRider) => {
@@ -1644,7 +1796,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     initialNote?: string;
     cancelDaysBefore?: number;
   }): { ok: boolean; message?: string } => {
-    const mus = currentMusician || musicians[0];
+    const mus = currentMusician;
     const targetEvent = eventProposalsRef.current.find((e) => e.id === data.eventId);
     const targetSlot = targetEvent?.slots.find((s) => s.id === data.slotId);
     const effectiveCachetType: CachetMode =
@@ -2034,97 +2186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const approveAndPublishEvent = (proposalId: string) => {
-    if (role !== 'bar') return;
-    const target = eventProposalsRef.current.find((e) => e.id === proposalId);
-    if (!target) return;
-    if (currentVenue && target.venueId !== currentVenue.id) return;
-    const transition = applyPublishEventTransition({
-      eventProposals: eventProposalsRef.current,
-      slotBids: slotBidsRef.current,
-      eventId: proposalId,
-    });
-    if (!transition.ok) return;
-
-    const venueEmail = resolveVenueEmail(target.venueId, venuesRef.current);
-    transition.updatedEvent.slots.forEach((slot) => {
-      if (slot.assignedMusicianId) {
-        const musician = musicians.find((m) => m.id === slot.assignedMusicianId);
-        sendEventPublishedToMusician({
-          musicianEmail: resolveMusicianEmail(slot.assignedMusicianId),
-          musicianName: slot.assignedMusicianName || musician?.stageName || 'Músico',
-          eventTitle: transition.updatedEvent.title,
-          venueName: transition.updatedEvent.venueName,
-          eventDate: transition.updatedEvent.date,
-          slotTime: `${slot.startTime} - ${slot.endTime}`,
-          agreedCachetARS: slot.agreedCachetARS ?? transition.updatedEvent.baseCachetARS,
-          agreedCachetType: slot.agreedCachetType ?? transition.updatedEvent.cachetType,
-          targetEntityId: slot.assignedMusicianId,
-          senderEntityId: transition.updatedEvent.venueId,
-          fromEmail: venueEmail,
-        });
-      }
-    });
-
-    slotBidsRef.current = transition.slotBids;
-    setSlotBids(transition.slotBids);
-    eventProposalsRef.current = transition.eventProposals;
-    setEventProposals(transition.eventProposals);
-
-    if (firebaseUser) {
-      Promise.all(
-        transition.closedBids.map((closedBid) =>
-          syncSlotBidBarResponse(closedBid, target, firebaseUser.uid)
-        )
-      )
-        .then(() =>
-          syncEventProposalBarUpdate(
-            proposalId,
-            {
-              status: 'publicada',
-              slots: transition.updatedEvent.slots,
-              lastActionAt: transition.updatedEvent.lastActionAt,
-              lastActionActor: transition.updatedEvent.lastActionActor,
-              lastActionSummary: transition.updatedEvent.lastActionSummary,
-            },
-            transition.updatedEvent,
-            firebaseUser.uid
-          )
-        )
-        .catch(() => setCloudSyncStatus('error'));
-    }
-
-    const confirmedMusicians = target.slots
-      .map((s) => s.assignedMusicianId)
-      .filter((mId): mId is string => Boolean(mId));
-
-    setNotifications((prev) => [
-      {
-        id: makeUniqueId('notif-bar'),
-        title: '🎉 Evento Aprobado y Publicado en Cartelera',
-        message: `Has publicado "${target.title}" en la Cartelera de Buenos Aires. El público ya puede reservar.`,
-        timestamp: 'Recién',
-        read: false,
-        type: 'confirmed',
-        targetRole: 'bar',
-        targetEntityId: target.venueId,
-      },
-      ...confirmedMusicians.map((mId) => ({
-        id: makeUniqueId('notif-mus'),
-        title: '🎉 ¡Evento Publicado en Cartelera!',
-        message: `${target.venueName} publicó "${target.title}" (${target.date}).`,
-        timestamp: 'Recién',
-        read: false,
-        type: 'confirmed' as const,
-        targetRole: 'musico' as const,
-        targetEntityId: mId,
-      })),
-      ...prev,
-    ]);
-
-    sendPushNotification({
-      title: '🎉 ¡Show publicado en Cartelera DeGira!',
-      body: `"${target.title}" en ${target.venueName} fue aprobado y ya está disponible para reservas.`,
-    });
+    executePublishEventTransition(proposalId, { isApproval: true });
   };
 
   const cancelEventProposal = (eventId: string, reason?: string): { ok: boolean; message?: string } => {
@@ -3023,11 +3085,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRole(account.role);
     setUserDisplayName(account.displayName);
     if (account.role === 'bar') {
+      setVenues((prev) => {
+        const exists = prev.some((v) => v.id === account.entityId);
+        if (exists) return prev;
+        return [...prev, buildFallbackVenueProfile(account.entityId, account.entityId, account.displayName)];
+      });
       setActiveBarAccountId(account.entityId);
       setActiveVenueId(account.entityId);
     } else if (account.role === 'musico') {
+      setMusicians((prev) => {
+        const exists = prev.some((m) => m.id === account.entityId);
+        if (exists) return prev;
+        return [...prev, buildFallbackMusicianProfile(account.entityId, account.displayName)];
+      });
       setActiveMusicianId(account.entityId);
     } else {
+      setPublicUsers((prev) => {
+        const exists = prev.some((u) => u.id === account.entityId);
+        if (exists) return prev;
+        return [...prev, buildFallbackPublicUserProfile(account.entityId, account.displayName, account.email)];
+      });
       setActivePublicUserId(account.entityId);
     }
     saveActiveSession({
@@ -3051,6 +3128,80 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...prev,
     ]);
+  };
+
+  const loginWithCustomAccount = (params: {
+    role: UserRole;
+    email: string;
+    displayName: string;
+    remember24h?: boolean;
+  }) => {
+    const cleanEmail = params.email.trim();
+    const explicitName = params.displayName.trim();
+    const fallbackName =
+      explicitName ||
+      cleanEmail.split('@')[0] ||
+      (params.role === 'bar' ? 'Bar DeGira' : params.role === 'musico' ? 'Músico DeGira' : 'Usuario Público');
+    const entityId = resolveCustomAccountEntityId(params.role, cleanEmail, fallbackName);
+
+    let resolvedDisplayName = fallbackName;
+
+    if (params.role === 'musico') {
+      const existing = musicians.find((m) => m.id === entityId);
+      resolvedDisplayName = explicitName || existing?.stageName || fallbackName;
+      setMusicians((prev) => {
+        const found = prev.find((m) => m.id === entityId);
+        if (found) {
+          if (explicitName && found.stageName !== explicitName) {
+            return prev.map((m) => (m.id === entityId ? { ...m, stageName: explicitName } : m));
+          }
+          return prev;
+        }
+        return [...prev, buildFallbackMusicianProfile(entityId, resolvedDisplayName)];
+      });
+      setActiveMusicianId(entityId);
+    } else if (params.role === 'bar') {
+      const existing = venues.find((v) => v.id === entityId);
+      resolvedDisplayName = explicitName || existing?.name || fallbackName;
+      setVenues((prev) => {
+        const found = prev.find((v) => v.id === entityId);
+        if (found) {
+          if (explicitName && found.name !== explicitName) {
+            return prev.map((v) => (v.id === entityId ? { ...v, name: explicitName } : v));
+          }
+          return prev;
+        }
+        return [...prev, buildFallbackVenueProfile(entityId, entityId, resolvedDisplayName)];
+      });
+      setActiveBarAccountId(entityId);
+      setActiveVenueId(entityId);
+    } else {
+      const existing = publicUsers.find((u) => u.id === entityId);
+      resolvedDisplayName = explicitName || existing?.name || fallbackName;
+      setPublicUsers((prev) => {
+        const found = prev.find((u) => u.id === entityId);
+        if (found) {
+          if (explicitName && (found.name !== explicitName || (cleanEmail && found.email !== cleanEmail))) {
+            return prev.map((u) =>
+              u.id === entityId ? { ...u, name: explicitName, email: cleanEmail || u.email } : u
+            );
+          }
+          return prev;
+        }
+        return [...prev, buildFallbackPublicUserProfile(entityId, resolvedDisplayName, cleanEmail)];
+      });
+      setActivePublicUserId(entityId);
+    }
+
+    setRole(params.role);
+    setUserDisplayName(resolvedDisplayName);
+    saveActiveSession({
+      role: params.role,
+      userName: resolvedDisplayName,
+      userEmail: cleanEmail || `${entityId}@degira.com.ar`,
+      remember24h: params.remember24h !== false,
+    });
+    setLoginTriggerCount((c) => c + 1);
   };
 
   const cancelPublicEventReservation = (reservationId: string) => {
@@ -3366,14 +3517,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         role,
-        setRole,
+        setRole: selectRole,
         activeMusicianId,
-        setActiveMusicianId,
+        setActiveMusicianId: selectActiveMusicianId,
         activeVenueId,
         setActiveVenueId: selectActiveVenueId,
         activeBarAccountId: resolvedBarOwnerId,
         activePublicUserId,
-        setActivePublicUserId,
+        setActivePublicUserId: selectActivePublicUserId,
         venues,
         ownedVenues,
         musicians,
@@ -3437,6 +3588,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginTriggerCount,
         markUserLoggedIn,
         loginAsAccount,
+        loginWithCustomAccount,
         logout,
         firebaseUser,
         cloudSyncStatus,

@@ -8,7 +8,10 @@ import { SessionProvider } from '../../src/context/SessionContext.tsx';
 import { OpenCallsView } from '../../src/components/OpenCallsView.tsx';
 import { AgreementsAndReviewsView } from '../../src/components/AgreementsAndReviewsView.tsx';
 import { CreateEventProposalModal } from '../../src/components/modals/CreateEventProposalModal.tsx';
+import { Header } from '../../src/components/Header.tsx';
 import { offsetIsoDate } from '../../src/utils/bookingLogic.ts';
+import { getSentEmails } from '../../src/lib/emailService.ts';
+import { TEST_ACCOUNTS } from '../../src/data/testAccounts.ts';
 
 const mockClient = {
   auth: {
@@ -24,12 +27,27 @@ const TestHarness: React.FC<{ initialCreateModal?: boolean; onCloseCreateModal?:
   initialCreateModal = false,
   onCloseCreateModal,
 }) => {
-  const { setRole, setActiveMusicianId, role, currentMusician } = useApp();
+  const {
+    setRole,
+    setActiveMusicianId,
+    loginAsAccount,
+    loginWithCustomAccount,
+    updateEventProposal,
+    role,
+    currentMusician,
+    userDisplayName,
+  } = useApp();
   const [createOpen, setCreateOpen] = React.useState(initialCreateModal);
   return (
     <div>
+      <Header
+        isMobileFrame={false}
+        setIsMobileFrame={() => {}}
+        onOpenNotifications={() => {}}
+        onSelectTab={() => {}}
+      />
       <div data-testid="active-actor">
-        {role}:{currentMusician?.id}
+        {role}:{currentMusician?.id}:{userDisplayName}
       </div>
       <button
         type="button"
@@ -52,10 +70,39 @@ const TestHarness: React.FC<{ initialCreateModal?: boolean; onCloseCreateModal?:
       <button
         type="button"
         onClick={() => {
+          loginWithCustomAccount({
+            role: 'musico',
+            email: 'musicoqa1@degira-custom.com',
+            displayName: 'Músico QA 1',
+            remember24h: true,
+          });
+        }}
+      >
+        LoginCustomMusicoQA1
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          loginAsAccount(TEST_ACCOUNTS.find((a) => a.id === 'account-mus-2')!);
+        }}
+      >
+        LoginAccountMusico2
+      </button>
+      <button
+        type="button"
+        onClick={() => {
           setRole('bar');
         }}
       >
         SwitchToBar
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          updateEventProposal('ev-4slots-ronda', { status: 'publicada' });
+        }}
+      >
+        PublishViaUpdate
       </button>
       <OpenCallsView onViewVenue={() => {}} onViewMusician={() => {}} />
       <AgreementsAndReviewsView
@@ -402,5 +449,179 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
     assert.strictEqual(finalBids[0].musiciansCount, 3);
     assert.strictEqual(finalBids[0].status, 'contraoferta_musico');
   });
+
+  it('keeps custom musician QA 1 and Músico Test 2 completely isolated (header, banner, slot lock, negotiations) even if localStorage lacks mus-2', async () => {
+    seedFourSlotEvent();
+    // Simulate stale localStorage that only stored mus-1 with renamed stageName
+    localStorage.setItem(
+      'suena_ba_v3_musicians',
+      JSON.stringify([
+        {
+          id: 'mus-1',
+          stageName: 'Músico Test 1',
+          format: 'Trío',
+          genres: ['Jazz'],
+          bio: 'Bio',
+          avatarUrl: '',
+          photos: [],
+          membersCount: 3,
+          instagramHandle: '@mus1',
+          minCachetDefault: 60000,
+          technicalRider: '',
+          rating: 5,
+          reviewCount: 0,
+          ratingBreakdown: { punctuality: 5, liveSound: 5, crowdDrawing: 5, professionalism: 5 },
+          reviews: [],
+        },
+      ])
+    );
+
+    await act(async () => {
+      render(
+        <AppProvider>
+          <SessionProvider client={mockClient}>
+            <TestHarness />
+          </SessionProvider>
+        </AppProvider>
+      );
+    });
+
+    // 1. Login as custom musician "Músico QA 1" -> gets unique entity ID != mus-1/mus-2
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'LoginCustomMusicoQA1' }));
+    });
+    assert.match(
+      screen.getByText(/Mostrando convocatorias abiertas para/i).textContent || '',
+      /Músico QA 1/i
+    );
+
+    // Músico QA 1 bids on Slot 1
+    const applyButtons = screen.getAllByRole('button', { name: /Cubrir este Horario/i });
+    await act(async () => {
+      fireEvent.click(applyButtons[0]);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1700));
+    });
+    screen.getByText(/Ya te postulaste • Horario bloqueado mientras se revisa tu propuesta/i);
+
+    // 2. Switch to Músico Test 2 via test account login
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'LoginAccountMusico2' }));
+    });
+
+    // Actor, header & banner MUST all reflect Músico Test 2 (mus-2)
+    assert.strictEqual(screen.getByTestId('active-actor').textContent, 'musico:mus-2:Músico Test 2');
+    assert.match(
+      screen.getByText(/Mostrando convocatorias abiertas para/i).textContent || '',
+      /Músico Test 2/i
+    );
+    assert.strictEqual(screen.queryByText(/Mostrando convocatorias abiertas para Músico QA 1/i), null);
+
+    // Músico Test 2 MUST NOT see "Ya te postulaste" or Músico QA 1's negotiation panel!
+    assert.strictEqual(screen.queryByText(/Ya te postulaste/i), null);
+    assert.strictEqual(screen.queryByRole('button', { name: /Ver Negociaciones de Músicos/i }), null);
+    screen.getByText(/Horario bloqueado • Propuesta de otro músico en revisión/i);
+    assert.ok(screen.getAllByText(/^Bloqueado$/i).length >= 1);
+  });
+
+  it('annuls unagreed musician negotiations on event publish (including updateEventProposal status=publicada) and emails both musician and bar', async () => {
+    seedFourSlotEvent();
+    localStorage.removeItem('degira:sent_emails:v1');
+
+    await act(async () => {
+      render(
+        <AppProvider>
+          <SessionProvider client={mockClient}>
+            <TestHarness />
+          </SessionProvider>
+        </AppProvider>
+      );
+    });
+
+    // 1. Músico 1 bids Slot 1 -> Bar accepts Slot 1 (event becomes para_publicar)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'SwitchToMusico1' }));
+    });
+    let applyBtns = screen.getAllByRole('button', { name: /Cubrir este Horario/i });
+    await act(async () => {
+      fireEvent.click(applyBtns[0]);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1700));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'SwitchToBar' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: /Aceptar Propuesta/i })[0]);
+    });
+
+    // 2. Músico 2 bids Slot 2 (stays unagreed in pendiente_bar)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'SwitchToMusico2' }));
+    });
+    applyBtns = screen.getAllByRole('button', { name: /Cubrir este Horario/i });
+    await act(async () => {
+      fireEvent.click(applyBtns[0]);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1700));
+    });
+
+    // 3. Bar publishes via updateEventProposal({ status: 'publicada' }) (or Publicar en Cartelera)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'SwitchToBar' }));
+    });
+    localStorage.removeItem('degira:sent_emails:v1');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'PublishViaUpdate' }));
+    });
+
+    // Verify slotBids: mus-1 remains aceptada, mus-2 becomes rechazada with annulment note
+    const storedBids = JSON.parse(localStorage.getItem('suena_ba_v3_slotBids') || '[]');
+    const bidMus1 = storedBids.find((b: any) => b.musicianId === 'mus-1');
+    const bidMus2 = storedBids.find((b: any) => b.musicianId === 'mus-2');
+    assert.strictEqual(bidMus1?.status, 'aceptada');
+    assert.strictEqual(bidMus2?.status, 'rechazada');
+    assert.match(bidMus2?.history?.slice(-1)?.[0]?.note || '', /anulada/i);
+
+    // Verify Slot 2 was reset from 'negociando' back to 'libre'
+    const storedEvents = JSON.parse(localStorage.getItem('suena_ba_v3_eventProposals') || '[]');
+    const ev = storedEvents.find((e: any) => e.id === 'ev-4slots-ronda');
+    assert.strictEqual(ev?.status, 'publicada');
+    assert.strictEqual(ev?.slots?.[0]?.status, 'confirmado');
+    assert.strictEqual(ev?.slots?.[1]?.status, 'libre');
+
+    // Verify emails sent: published email to Músico 1, annulled email to Músico 2, AND annulled summary email to Bar 1!
+    const emails = getSentEmails();
+    const publishedToMus1 = emails.find(
+      (e) => e.type === 'event_published_musician' && e.targetRole === 'musico' && e.targetEntityId === 'mus-1'
+    );
+    const annulledToMus2 = emails.find(
+      (e) => e.type === 'negotiation_annulled_publish' && e.targetRole === 'musico' && e.targetEntityId === 'mus-2'
+    );
+    const annulledToBar = emails.find(
+      (e) => e.type === 'negotiation_annulled_publish' && e.targetRole === 'bar' && e.targetEntityId === 'venue-1'
+    );
+
+    assert.ok(publishedToMus1, 'Expected event_published_musician email to Músico 1');
+    assert.ok(annulledToMus2, 'Expected negotiation_annulled_publish email to Músico 2');
+    assert.strictEqual(annulledToMus2.to, 'musico2@degira.com.ar');
+    assert.ok(annulledToBar, 'Expected negotiation_annulled_publish email to Bar 1');
+    assert.strictEqual(annulledToBar.to, 'bar1@degira.com.ar');
+    assert.match(annulledToBar.bodyText, /Músico Test 2/);
+  });
 });
+
 

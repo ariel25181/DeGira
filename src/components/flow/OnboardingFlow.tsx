@@ -89,6 +89,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   };
   let setUserDisplayName: ((name: string) => void) | undefined;
   let loginAsAccount: ((acc: TestAccount) => void) | undefined;
+  let loginWithCustomAccount:
+    | ((params: { role: UserRole; email: string; displayName: string; remember24h?: boolean }) => void)
+    | undefined;
   let firebaseUser: { email?: string | null } | null = null;
   let cloudSyncStatus: 'local_only' | 'syncing' | 'connected' | 'error' = 'local_only';
   let cloudSyncError: string | null = null;
@@ -97,6 +100,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     const app = useApp();
     setUserDisplayName = app.setUserDisplayName;
     loginAsAccount = app.loginAsAccount;
+    loginWithCustomAccount = app.loginWithCustomAccount;
     firebaseUser = app.firebaseUser;
     cloudSyncStatus = app.cloudSyncStatus;
     cloudSyncError = app.cloudSyncError;
@@ -197,29 +201,51 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         setAuthError(err);
         setAuthLoading(false);
       } else {
-        // Success: record user name and move to Step 3 (Guided Tour) unless opted out
-        const nameToSave = displayName.trim() || email.split('@')[0];
-        if (setUserDisplayName) setUserDisplayName(nameToSave);
-        saveActiveSession({
-          role: selectedRole,
-          userName: nameToSave,
-          userEmail: email.trim(),
-          remember24h,
-        });
+        // Success: record scoped entity + user name and move to Step 3 (Guided Tour) unless opted out
+        const cleanEmail = email.trim();
+        const explicitName = displayName.trim();
+        if (loginWithCustomAccount) {
+          loginWithCustomAccount({
+            role: selectedRole,
+            email: cleanEmail,
+            displayName: explicitName,
+            remember24h,
+          });
+        } else {
+          const nameToSave = explicitName || cleanEmail.split('@')[0];
+          if (setUserDisplayName) setUserDisplayName(nameToSave);
+          saveActiveSession({
+            role: selectedRole,
+            userName: nameToSave,
+            userEmail: cleanEmail,
+            remember24h,
+          });
+        }
 
         setAuthLoading(false);
         completeStep2(selectedRole);
       }
     } catch {
-      // In case of network failure or demo environment, advance gracefully
-      const nameToSave = displayName.trim() || email.split('@')[0] || (selectedRole === 'bar' ? 'Bar Test 1' : selectedRole === 'musico' ? 'Músico Test 1' : 'Usuario Público 1');
-      if (setUserDisplayName) setUserDisplayName(nameToSave);
-      saveActiveSession({
-        role: selectedRole,
-        userName: nameToSave,
-        userEmail: email.trim() || `${selectedRole}@degira.com.ar`,
-        remember24h,
-      });
+      // In case of network failure or demo environment, advance gracefully with isolated profile
+      const cleanEmail = email.trim() || `${selectedRole}@degira.com.ar`;
+      const explicitName = displayName.trim();
+      if (loginWithCustomAccount) {
+        loginWithCustomAccount({
+          role: selectedRole,
+          email: cleanEmail,
+          displayName: explicitName,
+          remember24h,
+        });
+      } else {
+        const nameToSave = explicitName || email.split('@')[0] || (selectedRole === 'bar' ? 'Bar Test 1' : selectedRole === 'musico' ? 'Músico Test 1' : 'Usuario Público 1');
+        if (setUserDisplayName) setUserDisplayName(nameToSave);
+        saveActiveSession({
+          role: selectedRole,
+          userName: nameToSave,
+          userEmail: cleanEmail,
+          remember24h,
+        });
+      }
 
       setAuthLoading(false);
       completeStep2(selectedRole);

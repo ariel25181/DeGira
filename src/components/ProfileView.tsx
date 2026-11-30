@@ -367,7 +367,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     const handleUpdateName = (e: React.FormEvent) => {
       e.preventDefault();
       if (customNameInput.trim()) {
-        setUserDisplayName(customNameInput.trim());
+        updatePublicUserProfile({ name: customNameInput.trim() });
         setPrefsSaved(true);
         setTimeout(() => setPrefsSaved(false), 2500);
       }

@@ -594,10 +594,14 @@ export function getSlotDisplayState(params: {
     (b) => b.eventId === proposal.id && b.slotId === slot.id
   );
 
+  const isMusicianViewer = viewerRole === 'musico' && Boolean(viewerMusicianId);
   const acceptedBid = bidsForSlot.find(
     (b) => !b.retracted && b.status === 'aceptada'
   );
-  const activeBid = bidsForSlot.find(isActiveSlotBid);
+  const viewerActiveBid = isMusicianViewer
+    ? bidsForSlot.find((b) => isActiveSlotBid(b) && b.musicianId === viewerMusicianId)
+    : undefined;
+  const activeBid = viewerActiveBid || bidsForSlot.find(isActiveSlotBid);
 
   const isConfirmed =
     slot.status === 'confirmado' ||
@@ -605,8 +609,6 @@ export function getSlotDisplayState(params: {
     (slot.status !== 'libre' &&
       slot.status !== 'negociando' &&
       Boolean(slot.assignedMusicianId));
-
-  const isMusicianViewer = viewerRole === 'musico' && Boolean(viewerMusicianId);
 
   if (isConfirmed) {
     return {
@@ -634,7 +636,9 @@ export function getSlotDisplayState(params: {
       isLocked: true,
       canBid: false,
       activeBid,
-      isLockedByViewer: Boolean(isMusicianViewer && activeBid.musicianId === viewerMusicianId),
+      isLockedByViewer: Boolean(
+        isMusicianViewer && viewerActiveBid && activeBid.musicianId === viewerMusicianId
+      ),
       wasPreviouslyRejectedForViewer: false,
     };
   }
@@ -1563,7 +1567,7 @@ export function applyPublishEventTransition(params: {
             actorName: target.venueName,
             cachetARS: b.proposedCachetARS,
             ...(b.cachetType ? { cachetType: b.cachetType } : {}),
-            note: 'El evento fue publicado en cartelera con la grilla confirmada; la negociación de este horario quedó cerrada.',
+            note: 'Negociación anulada automáticamente porque el bar publicó el evento en cartelera.',
             createdAt: nowIso,
           },
         ],

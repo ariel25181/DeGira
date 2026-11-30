@@ -331,11 +331,7 @@ function MainApp() {
     try {
       await signOut();
     } catch {}
-    try {
-      localStorage.removeItem('suenaba:logged_user_name');
-      localStorage.removeItem('suenaba:onboarding_completed:v1');
-    } catch {}
-    setUserDisplayName('Usuario Público 1');
+    logout();
     setRole('espectador');
     setIsTourOnly(false);
     setIsOnboardingOpen(true);

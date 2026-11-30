@@ -30,6 +30,7 @@ export interface SentEmailRecord {
     | 'reservation_created'
     | 'reservation_expired'
     | 'event_cancelled_notice'
+    | 'negotiation_annulled_publish'
     | 'admin_urgency';
   sentAt: string;
 }
@@ -480,5 +481,87 @@ Enviado desde DeGira.`,
     type: 'admin_urgency',
   });
 }
+
+/**
+ * 11. Avisa al músico que su negociación no acordada quedó anulada al publicarse el evento en cartelera
+ */
+export function sendNegotiationAnnulledOnPublishToMusician(params: {
+  musicianEmail: string;
+  musicianName: string;
+  venueName: string;
+  eventTitle: string;
+  eventDate: string;
+  slotTime: string;
+  proposedCachetARS: number;
+  cachetType?: 'fijo' | 'a_la_gorra';
+  targetEntityId?: string;
+  senderEntityId?: string;
+  fromEmail?: string;
+}) {
+  const cachetLabel =
+    params.cachetType === 'a_la_gorra'
+      ? 'A la gorra'
+      : `$${params.proposedCachetARS.toLocaleString('es-AR')}`;
+
+  return saveEmailRecord({
+    to: params.musicianEmail,
+    targetRole: 'musico',
+    targetEntityId: params.targetEntityId,
+    senderRole: 'bar',
+    senderEntityId: params.senderEntityId,
+    fromEmail: params.fromEmail,
+    subject: `🚫 Negociación anulada por publicación en Cartelera: ${params.eventTitle} (${params.venueName})`,
+    bodyText: `Hola ${params.musicianName},
+
+${params.venueName} publicó el evento "${params.eventTitle}" (${params.eventDate}) en la Cartelera de DeGira.
+
+Como la negociación para el horario ${params.slotTime} (${cachetLabel}) todavía no había sido acordada, quedó anulada automáticamente y ese horario fue liberado del proceso de negociación.
+
+Podés explorar otras convocatorias abiertas en DeGira.
+
+Equipo DeGira`,
+    type: 'negotiation_annulled_publish',
+  });
+}
+
+/**
+ * 12. Avisa al bar que las negociaciones no acordadas quedaron anuladas al publicarse el evento en cartelera
+ */
+export function sendNegotiationAnnulledOnPublishToBar(params: {
+  barEmail: string;
+  venueName: string;
+  eventTitle: string;
+  eventDate: string;
+  annulledNegotiations: Array<{
+    musicianName: string;
+    slotTime: string;
+    cachetLabel: string;
+  }>;
+  targetEntityId?: string;
+}) {
+  const summaryLines = params.annulledNegotiations
+    .map((item) => `- ${item.musicianName} • Horario ${item.slotTime} (${item.cachetLabel})`)
+    .join('\n');
+
+  return saveEmailRecord({
+    to: params.barEmail,
+    targetRole: 'bar',
+    targetEntityId: params.targetEntityId,
+    senderRole: 'bar',
+    senderEntityId: params.targetEntityId,
+    subject: `📋 Negociaciones no acordadas anuladas al publicar "${params.eventTitle}"`,
+    bodyText: `Hola ${params.venueName},
+
+Tu evento "${params.eventTitle}" (${params.eventDate}) pasó a estado Publicado en Cartelera.
+
+Las siguientes negociaciones con músicos que no habían llegado a un acuerdo quedaron anuladas automáticamente y ya notificamos por correo a cada músico involucrado:
+
+${summaryLines}
+
+Equipo DeGira`,
+    type: 'negotiation_annulled_publish',
+  });
+}
+
 
 

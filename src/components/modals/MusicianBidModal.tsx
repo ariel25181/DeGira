@@ -34,7 +34,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
   event,
   slot,
 }) => {
-  const { currentMusician, submitSlotBid, slotBids, eventProposals, liveShows } = useApp();
+  const { currentMusician, activeMusicianId, submitSlotBid, slotBids, eventProposals, liveShows } = useApp();
 
   const [cachetAgreement, setCachetAgreement] = useState<'agree' | 'counter' | 'a_la_gorra'>('agree');
   const [counterCachetText, setCounterCachetText] = useState<string>(
@@ -181,7 +181,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
       proposal: event,
       slot,
       slotBids,
-      musicianId: currentMusician?.id || 'mus-1',
+      musicianId: currentMusician?.id || activeMusicianId,
     });
     if (!slotCheck.allowed) {
       setSubmitError(slotCheck.reason || 'Este horario ya no está disponible para postular.');

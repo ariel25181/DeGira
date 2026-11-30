@@ -2079,6 +2079,63 @@ test('62. Musician cancellation policy requires cancelDaysBefore and expires at 
   assert.equal(afterPol.code, 'deadline_expired');
 });
 
+test('63. applyPublishEventTransition annuls contraoferta_musico and pendiente_bar bids while getSlotDisplayState isolates mus-1 vs mus-2', () => {
+  const ev = makeProposal({
+    id: 'ev-annul-all',
+    status: 'para_publicar',
+    slots: [
+      {
+        id: 'slot-1',
+        startTime: '20:30',
+        endTime: '21:30',
+        requiredMusicians: 2,
+        status: 'confirmado',
+        assignedMusicianId: 'mus-1',
+        assignedMusicianName: 'Músico Test 1',
+        agreedCachetARS: 60000,
+      },
+      { id: 'slot-2', startTime: '21:30', endTime: '22:30', requiredMusicians: 2, status: 'negociando' },
+      { id: 'slot-3', startTime: '22:30', endTime: '23:30', requiredMusicians: 2, status: 'negociando' },
+    ],
+  });
+  const bidMus1 = makeBid({ id: 'b-m1', eventId: ev.id, slotId: 'slot-1', musicianId: 'mus-1', status: 'aceptada' });
+  const bidMus2Counter = makeBid({
+    id: 'b-m2-ctr',
+    eventId: ev.id,
+    slotId: 'slot-2',
+    musicianId: 'mus-2',
+    musicianName: 'Músico Test 2',
+    status: 'contraoferta_musico',
+  });
+  const bidCustomPending = makeBid({
+    id: 'b-qa1',
+    eventId: ev.id,
+    slotId: 'slot-3',
+    musicianId: 'mus-acc-qa1',
+    musicianName: 'Músico QA 1',
+    status: 'pendiente_bar',
+  });
 
+  // Before publish: mus-2 sees slot-3 as blocked by another musician, never isLockedByViewer
+  const slot3ForMus2 = getSlotDisplayState({
+    proposal: ev,
+    slot: ev.slots[2],
+    slotBids: [bidMus1, bidMus2Counter, bidCustomPending],
+    viewerRole: 'musico',
+    viewerMusicianId: 'mus-2',
+  });
+  assert.equal(slot3ForMus2.availability, 'bloqueado');
+  assert.equal(slot3ForMus2.isLockedByViewer, false);
 
-
+  const pub = applyPublishEventTransition({
+    eventProposals: [ev],
+    slotBids: [bidMus1, bidMus2Counter, bidCustomPending],
+    eventId: ev.id,
+  });
+  assert.equal(pub.ok, true);
+  assert.equal(pub.closedBids.length, 2);
+  assert.ok(pub.closedBids.every((b) => b.status === 'rechazada'));
+  assert.equal(pub.updatedEvent.slots[1].status, 'libre');
+  assert.equal(pub.updatedEvent.slots[2].status, 'libre');
+  assert.equal(pub.slotBids.find((b) => b.id === 'b-m1')?.status, 'aceptada');
+});
