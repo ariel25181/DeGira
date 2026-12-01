@@ -16,6 +16,7 @@ import {
   buildOpenCallsBarCascade,
   buildOpenCallsMusicianCascade,
   buildSpectatorReservationsCascade,
+  classifyLegacyApplicationBucket,
   computeEventBorderaux,
   getEventAgreedCachetTotal,
   getPendingReviewMapForActor,
@@ -25,6 +26,7 @@ import {
   groupEventsByDisplayState,
   groupMusicianInteractionsByVenueEventAndStatus,
   groupSpectatorReservationsByEventAndStatus,
+  isLegacyCallArchived,
 } from './eventHierarchy.ts';
 
 function makeEvent(overrides: Partial<EventProposal> = {}): EventProposal {
@@ -736,4 +738,69 @@ test('Cascading filter builders dynamically scope counts, child dropdown options
   );
   assert.equal(catCascade.genreOptions.find((g) => g.value === 'Rock')?.count, 1);
   assert.equal(catCascade.genreOptions.find((g) => g.value === 'Jazz')?.count, 0);
+});
+
+test('Past-date legacy VenueOpenCall application moves out of Pendientes into Archivados & Cerradas / Archivadas', () => {
+  const nowMs = new Date('2026-12-01T10:00:00').getTime();
+  const pastApp = {
+    id: 'app-nov20',
+    callId: 'call-nov20',
+    callVenueId: 'venue-1',
+    callVenue: 'Bar Test 1',
+    callDate: '2026-11-20',
+    callNeighborhood: 'Palermo Soho',
+    callShowTime: '21:30',
+    callStatus: 'abierta' as const,
+    musicianId: 'mus-1',
+    musicianName: 'Músico Test 1',
+    musicianAvatar: '',
+    genres: ['Jazz' as const],
+    format: 'Trío',
+    proposedCachetARS: 120000,
+    note: 'Estamos con el trío listos para tocar el viernes 20.',
+    demoTrackTitle: 'Midnight Sessions (Live Demo)',
+    status: 'pendiente' as const,
+    createdAt: '2026-11-15',
+  };
+
+  assert.equal(isLegacyCallArchived(pastApp, nowMs), true);
+  assert.equal(classifyLegacyApplicationBucket(pastApp, nowMs), 'cerradas_archivadas');
+
+  const allGroups = groupMusicianInteractionsByVenueEventAndStatus({
+    musicianId: 'mus-1',
+    slotBids: [],
+    legacyApplications: [pastApp],
+    eventProposals: [],
+    venues: sampleVenues,
+    pendingReviewByEventId: new Map(),
+    nowMs,
+  });
+
+  assert.equal(allGroups.length, 1);
+  assert.deepEqual(
+    allGroups[0].eventsByState.map((s) => s.state),
+    ['archivado']
+  );
+
+  const pendCascade = buildMusicianInteractionsCascade({
+    allVenueGroups: allGroups,
+    selectedVenueId: 'todos',
+    selectedEventState: 'todos',
+    selectedEventId: 'todos',
+    selectedBidStatus: 'pendientes',
+    nowMs,
+  });
+  assert.equal(pendCascade.bidStatusOptions.find((o) => o.value === 'pendientes')?.count, 0);
+  assert.equal(pendCascade.bidStatusOptions.find((o) => o.value === 'cerradas_archivadas')?.count, 1);
+  assert.equal(pendCascade.filteredVenueGroups.length, 0);
+
+  const archCascade = buildMusicianInteractionsCascade({
+    allVenueGroups: allGroups,
+    selectedVenueId: 'todos',
+    selectedEventState: 'todos',
+    selectedEventId: 'todos',
+    selectedBidStatus: 'cerradas_archivadas',
+    nowMs,
+  });
+  assert.equal(archCascade.filteredVenueGroups.length, 1);
 });

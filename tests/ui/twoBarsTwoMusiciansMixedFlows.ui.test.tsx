@@ -126,6 +126,47 @@ function makeTwoBarState(opts?: { futureDate?: string; slot1Start?: string; slot
   localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
   localStorage.setItem('suena_ba_v3_activeMusicianId', 'mus-1');
   localStorage.setItem(
+    'suena_ba_v3_venues',
+    JSON.stringify([
+      {
+        id: 'venue-1',
+        name: 'Bar Test 1',
+        type: 'Club de Jazz',
+        address: 'Honduras 4800',
+        neighborhood: 'Palermo Soho',
+        coverPhoto: 'https://example.com/b1.jpg',
+        photos: ['https://example.com/b1.jpg'],
+        bio: 'Bar 1',
+        capacity: 80,
+        backline: ['Batería'],
+        acousticCharacteristics: 'Acústica',
+        hospitality: 'Cena',
+        rating: 5,
+        reviewCount: 0,
+        ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+        reviews: [],
+      },
+      {
+        id: 'venue-2',
+        name: 'Bar Test 2',
+        type: 'Club de Rock',
+        address: 'Gorriti 5200',
+        neighborhood: 'Palermo Hollywood',
+        coverPhoto: 'https://example.com/b2.jpg',
+        photos: ['https://example.com/b2.jpg'],
+        bio: 'Bar 2',
+        capacity: 90,
+        backline: ['Ampli'],
+        acousticCharacteristics: 'Acústica',
+        hospitality: 'Camarín',
+        rating: 5,
+        reviewCount: 0,
+        ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+        reviews: [],
+      },
+    ])
+  );
+  localStorage.setItem(
     'suena_ba_v3_eventProposals',
     JSON.stringify([
       {
@@ -773,17 +814,17 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
     screen.getByText(/¡Propuesta enviada al bar!/i);
   });
 
-  it('58. Guards against stale legacy localStorage (Thelonious / Julieta) and preserves Bar Test 1/2 and Músico Test 1/2', async () => {
+  it('58. Guards against stale legacy localStorage (Thelonious / Julieta), starts venues blank, and preserves clean Músico Test 1/2', async () => {
     localStorage.clear();
     localStorage.setItem('suena_ba_v3_venues', JSON.stringify([{ id: 'venue-1', name: 'Thelonious Jazz Club' }]));
     localStorage.setItem('suena_ba_v3_musicians', JSON.stringify([{ id: 'mus-1', stageName: 'Julieta Díaz Quartet' }]));
 
     await renderHarness();
     const names = screen.getByTestId('entity-names').textContent || '';
-    assert.ok(names.includes('Bar Test 1'));
-    assert.ok(names.includes('Bar Test 2'));
-    assert.ok(names.includes('Músico Test 1'));
-    assert.ok(names.includes('Músico Test 2'));
+    const [venueNames, musicianNames] = names.split('::');
+    assert.strictEqual(venueNames, '');
+    assert.ok(musicianNames.includes('Músico Test 1'));
+    assert.ok(musicianNames.includes('Músico Test 2'));
     assert.strictEqual(names.includes('Thelonious'), false);
     assert.strictEqual(names.includes('Julieta'), false);
   });
@@ -861,5 +902,38 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
           e.bodyText.includes('Emergencia médica de baterista')
       )
     );
+  });
+
+  it('60. Blank slate startup has 0 venues, 0 events, 0 bids, and lets Bar create first local + event cleanly from zero', async () => {
+    localStorage.clear();
+    localStorage.setItem('suena_ba_v3_role', 'bar');
+    await renderHarness();
+
+    assert.strictEqual(screen.getByTestId('entity-names').textContent?.split('::')[0], '');
+    assert.strictEqual(screen.getByTestId('events-json').textContent, '[]');
+    assert.strictEqual(screen.getByTestId('bids-json').textContent, '[]');
+    screen.getByText('Todavía no tenés locales ni fechas creadas.');
+
+    // Click Crear Local y Proponer Fecha -> modal forces + Registrar Nuevo Local and requires venue name
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Crear Local y Proponer Fecha/i }));
+    });
+    const existingVenueBtn = screen.getByRole('button', { name: 'Local Existente' }) as HTMLButtonElement;
+    assert.strictEqual(existingVenueBtn.disabled, true);
+
+    await act(async () => {
+      fireEvent.change(screen.getByPlaceholderText(/Cervecería San Telmo/i), {
+        target: { value: 'Club Inaugural Palermo' },
+      });
+      fireEvent.change(screen.getByPlaceholderText(/Noche de Jazz/i), {
+        target: { value: 'Noche Inaugural En Blanco' },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Crear Propuesta de Evento/i }));
+    });
+
+    screen.getByText('Noche Inaugural En Blanco');
+    assert.ok(screen.getByTestId('entity-names').textContent?.includes('Club Inaugural Palermo'));
   });
 });

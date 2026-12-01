@@ -20,7 +20,7 @@ export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({ isOpen
 
   // Filtrar reservas confirmadas del bar actual
   const venueReservations = publicEventReservations.filter(
-    (r) => r.venueId === (currentVenue?.id || 'venue-1') && r.status === 'confirmada'
+    (r) => (currentVenue?.id ? r.venueId === currentVenue.id : false) && r.status === 'confirmada'
   );
 
   const checkedInCount = venueReservations.filter((r) => r.checkInStatus === 'checked_in').length;
@@ -63,7 +63,7 @@ export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({ isOpen
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                {currentVenue?.name || 'Bar Test 1'} • Validación de entradas y pases de acceso
+                {currentVenue?.name || 'Sin local activo'} • Validación de entradas y pases de acceso
               </p>
             </div>
           </div>

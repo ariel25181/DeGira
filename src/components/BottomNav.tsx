@@ -9,6 +9,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
+import { isLegacyCallArchived } from '../utils/eventHierarchy.ts';
 
 interface BottomNavProps {
   activeTab: string;
@@ -18,7 +19,15 @@ interface BottomNavProps {
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) => {
   const { role, openCalls, musicianAvailabilities, liveShows, currentVenue, eventProposals, slotBids } = useApp();
 
-  const openCallsCount = openCalls.filter((c) => c.status === 'abierta').length;
+  const openCallsCount = openCalls.filter(
+    (c) =>
+      c.status === 'abierta' &&
+      !isLegacyCallArchived({
+        callDate: c.date,
+        callShowTime: c.showTime,
+        callStatus: c.status,
+      })
+  ).length;
   const availCount = musicianAvailabilities.filter((a) => a.status === 'disponible').length;
   const barPendingBidsCount =
     role === 'bar'

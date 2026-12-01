@@ -52,6 +52,7 @@ import {
   groupEventsByDisplayState,
   groupMusicianInteractionsByVenueEventAndStatus,
   groupSpectatorReservationsByEventAndStatus,
+  isLegacyCallArchived,
   type BarBidsFilterState,
   type EventDisplayState,
   type LegacyAppWithCallMeta,
@@ -70,6 +71,10 @@ interface ProfileViewProps {
   onOpenReview360?: (event: EventProposal) => void;
   onSelectTab?: (tab: string) => void;
   onSignOut?: () => void;
+  requestedSpectatorTab?: {
+    tab: 'reservas' | 'pendientes_calificar' | 'preferencias';
+    nonce: number;
+  } | null;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -79,6 +84,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenReview360,
   onSelectTab,
   onSignOut,
+  requestedSpectatorTab,
 }) => {
   const {
     role,
@@ -219,6 +225,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setSpectatorEventKeyFilter('todos');
     setSpectatorResFilter('todas');
   }, [role, activeVenueId, activeMusicianId, activePublicUserId]);
+
+  useEffect(() => {
+    if (requestedSpectatorTab) {
+      setSpectatorTab(requestedSpectatorTab.tab);
+      setSpectatorEventStateFilter('todos');
+      setSpectatorEventKeyFilter('todos');
+      setSpectatorResFilter('todas');
+    }
+  }, [requestedSpectatorTab]);
 
   // Current time state for 8-min countdown ticker
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
@@ -1376,6 +1391,39 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const barOwnedVenues = ownedVenues && ownedVenues.length > 0 ? ownedVenues : venues;
   const ownedVenueIds = new Set(barOwnedVenues.map((v) => v.id));
 
+  if (isVenue && !viewingTarget && !venueProfile) {
+    return (
+      <div className="space-y-5 pb-24 animate-in fade-in duration-200">
+        <div
+          data-testid="bar-empty-venue-state"
+          className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-xl"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
+            <Wine className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <h1 className="text-xl font-extrabold text-slate-100 font-display">
+              Todavía no tenés locales registrados
+            </h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Empezá en blanco: creá tu primer local o bar junto con tu primera propuesta de fecha desde Mis Eventos.
+            </p>
+          </div>
+          {onSelectTab && (
+            <button
+              type="button"
+              onClick={() => onSelectTab('convocatorias')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all"
+            >
+              <span>Ir a Mis Eventos para crear mi primer local</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // Pending & recently confirmed payment receipts scoped to the bar's owned venues
   const pendingReceipts = publicEventReservations.filter(
     (r) => r.status === 'comprobante_subido' && (!r.venueId || ownedVenueIds.has(r.venueId))
@@ -1519,7 +1567,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="flex items-center gap-2 text-xs text-slate-300">
                 <span className="font-semibold text-slate-400">Alias Transferencias Bar:</span>
                 <span className="font-mono bg-slate-950 px-2 py-0.5 rounded-md border border-slate-800 text-amber-400 font-bold">
-                  {venueProfile?.venueCbuAlias || 'degira.bar1.mp'}
+                  {venueProfile?.venueCbuAlias || 'Definilo al crear tu local'}
                 </span>
               </div>
               <button
@@ -1880,6 +1928,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               callVenue: call.venueName,
               callDate: call.date,
               callNeighborhood: call.venueNeighborhood,
+              callShowTime: call.showTime,
+              callStatus: call.status,
             }))
         );
 
@@ -1902,6 +1952,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           selectedEventId: musicianProfileEventIdFilter,
           selectedBidStatus: musicianProfileStatusFilter,
           testIdPrefix: 'profile-musician',
+          nowMs: currentTime,
         });
         const filteredVenueGroups = musicianProfileCascade.filteredVenueGroups;
 
@@ -2044,7 +2095,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     {evItem.event
                                       ? `${formatDateBA(evItem.event.date)} • ${evItem.event.startTime} a ${evItem.event.endTime} hs`
                                       : evItem.legacyApplications[0]
-                                      ? `${vg.venueName} • Convocatoria abierta`
+                                      ? `${vg.venueName} • ${
+                                          isLegacyCallArchived(evItem.legacyApplications[0], currentTime)
+                                            ? 'Convocatoria archivada'
+                                            : 'Convocatoria abierta'
+                                        }`
                                       : ''}
                                   </p>
                                 </div>
@@ -2107,15 +2162,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 </div>
                               ))}
 
-                              {evItem.legacyApplications.map((app) => (
-                                <div
-                                  key={app.id}
-                                  className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-xs"
-                                >
-                                  <span className="text-slate-300">Postulación Convocatoria</span>
-                                  <span className="font-bold text-amber-300">{app.status}</span>
-                                </div>
-                              ))}
+                              {evItem.legacyApplications.map((app) => {
+                                const isLegacyArch = isLegacyCallArchived(app, currentTime);
+                                return (
+                                  <div
+                                    key={app.id}
+                                    className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="text-slate-300">Postulación Convocatoria</span>
+                                    <span
+                                      className={`font-bold ${
+                                        isLegacyArch ? 'text-slate-400' : 'text-amber-300'
+                                      }`}
+                                    >
+                                      {isLegacyArch ? 'Vencida • Archivada' : app.status}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           ))}
                         </div>
@@ -2449,7 +2513,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <Speaker className="w-4 h-4 text-amber-400" />
-                <span>Equipamiento y Backline Provisto por Bar Test 1</span>
+                <span>Equipamiento y Backline Provisto por {venueProfile.name}</span>
               </h3>
               <ul className="space-y-2 text-xs text-slate-300">
                 {venueProfile.backline.map((item, idx) => (
@@ -2512,7 +2576,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {(() => {
-              const targetVenueId = venueProfile?.id || currentVenue?.id || 'venue-1';
+              const targetVenueId = venueProfile?.id || currentVenue?.id || '';
               const venueEvents = eventProposals.filter((p) =>
                 (viewingTarget ? p.venueId === targetVenueId : ownedVenueIds.has(p.venueId)) &&
                 p.status !== 'cancelada'

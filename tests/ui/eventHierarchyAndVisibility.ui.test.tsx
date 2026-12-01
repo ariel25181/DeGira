@@ -497,6 +497,10 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     localStorage.setItem(`${storagePrefix}role`, 'bar');
     localStorage.setItem(`${storagePrefix}activeVenueId`, 'venue-1');
     localStorage.setItem(`${storagePrefix}activeBarAccountId`, 'venue-1');
+    localStorage.setItem(
+      `${storagePrefix}venues`,
+      JSON.stringify([makeVenue('venue-1', 'Bar Test 1', 'Palermo Soho')])
+    );
     localStorage.setItem(`${storagePrefix}eventProposals`, JSON.stringify(events));
     localStorage.setItem(`${storagePrefix}slotBids`, JSON.stringify(bids));
     localStorage.setItem(`${storagePrefix}publicEventReservations`, JSON.stringify(reservations));
@@ -788,5 +792,91 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     });
     assert.strictEqual(screen.queryByTestId('spectator-res-event-group-ev:ev-pub-live'), null);
     screen.getByTestId('spectator-res-event-group-ev:ev-past-spectator');
+  });
+
+  it('Past-date openCall application (e.g. 20 Nov) is classified as Vencida • Archivada instead of Pendiente', async () => {
+    localStorage.clear();
+    const pastCallDate = offsetIsoDate(-11);
+    const pastCalls: VenueOpenCall[] = [
+      {
+        id: 'call-past-nov20',
+        venueId: 'venue-1',
+        venueName: 'Bar Test 1',
+        venueNeighborhood: 'Palermo Soho',
+        venueAvatar: 'https://example.com/v1.jpg',
+        date: pastCallDate,
+        soundcheckTime: '19:00',
+        showTime: '21:30',
+        targetGenres: ['Jazz'],
+        targetFormats: ['Trío'],
+        cachetType: 'fijo',
+        cachetAmountARS: 120000,
+        cachetDetails: '$ 120.000',
+        providedBackline: ['PA'],
+        specialNotes: 'Convocatoria vieja',
+        status: 'abierta',
+        applications: [
+          {
+            id: 'app-nov20',
+            callId: 'call-past-nov20',
+            musicianId: 'mus-1',
+            musicianName: 'Músico Test 1',
+            musicianAvatar: '',
+            genres: ['Jazz'],
+            format: 'Trío',
+            proposedCachetARS: 120000,
+            note: 'Listos para tocar esa fecha pasada.',
+            demoTrackTitle: 'Midnight Sessions (Live Demo)',
+            status: 'pendiente',
+            createdAt: offsetIsoDate(-15),
+          },
+        ],
+        createdAt: offsetIsoDate(-16),
+      },
+    ];
+
+    localStorage.setItem(`${storagePrefix}role`, 'musico');
+    localStorage.setItem(`${storagePrefix}activeMusicianId`, 'mus-1');
+    localStorage.setItem(`${storagePrefix}openCalls`, JSON.stringify(pastCalls));
+    localStorage.setItem(`${storagePrefix}eventProposals`, JSON.stringify([]));
+    localStorage.setItem(`${storagePrefix}slotBids`, JSON.stringify([]));
+    localStorage.setItem(`${storagePrefix}liveShows`, JSON.stringify([]));
+    localStorage.setItem(`${storagePrefix}reviews360`, JSON.stringify([]));
+
+    await act(async () => {
+      render(
+        <AppProvider>
+          <SessionProvider client={mockClient}>
+            <AgreementsAndReviewsView
+              onOpenReviewModal={() => {}}
+              onViewVenue={() => {}}
+              onViewMusician={() => {}}
+            />
+          </SessionProvider>
+        </AppProvider>
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Mis Postulaciones/i }));
+    });
+
+    const statusSelect = screen.getByTestId('musician-status-select') as HTMLSelectElement;
+    const pendOpt = Array.from(statusSelect.options).find((o) => o.value === 'pendientes');
+    const archOpt = Array.from(statusSelect.options).find((o) => o.value === 'cerradas_archivadas');
+    assert.ok(pendOpt?.textContent?.includes('(0)'));
+    assert.ok(archOpt?.textContent?.includes('(1)'));
+
+    // Switching to Pendientes shows 0 items (no longer shows 'En evaluación por el bar')
+    await act(async () => {
+      fireEvent.change(statusSelect, { target: { value: 'pendientes' } });
+    });
+    assert.strictEqual(screen.queryByText(/En evaluación por el bar/i), null);
+
+    // Switching to Cerradas / Archivadas shows Vencida • Archivada
+    await act(async () => {
+      fireEvent.change(statusSelect, { target: { value: 'cerradas_archivadas' } });
+    });
+    screen.getByText(/Vencida • Archivada/i);
   });
 });

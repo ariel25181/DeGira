@@ -31,6 +31,68 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
   it('reduces event remainingCapacity on Bar payment confirmation and reflects it in Confirmar Pagos, Borderaux, and Mis Eventos', async () => {
     localStorage.clear();
     localStorage.setItem('suena_ba_v3_role', 'bar');
+    localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
+    localStorage.setItem(
+      'suena_ba_v3_venues',
+      JSON.stringify([
+        {
+          id: 'venue-1',
+          name: 'Bar Test 1',
+          type: 'Club de Jazz',
+          address: 'Honduras 4800',
+          neighborhood: 'Palermo Soho',
+          coverPhoto: 'https://example.com/v1.jpg',
+          photos: ['https://example.com/v1.jpg'],
+          bio: 'Bar principal',
+          capacity: 80,
+          backline: ['Batería'],
+          acousticCharacteristics: 'Acústica',
+          hospitality: 'Cena',
+          rating: 4.9,
+          reviewCount: 0,
+          ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+          reviews: [],
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          id: 'ev-1',
+          venueId: 'venue-1',
+          venueName: 'Bar Test 1',
+          venueAddress: 'Honduras 4800',
+          venueNeighborhood: 'Palermo Soho',
+          venuePhoto: 'https://example.com/v1.jpg',
+          title: 'Noche de Jazz & Soul en Vivo',
+          date: offsetIsoDate(7),
+          startTime: '21:00',
+          endTime: '01:00',
+          totalCapacity: 80,
+          remainingCapacity: 50,
+          baseCachetARS: 60000,
+          ticketPriceARS: 8000,
+          targetGenres: ['Jazz'],
+          slots: [
+            {
+              id: 'slot-ev1-1',
+              startTime: '21:30',
+              endTime: '23:00',
+              requiredMusicians: 2,
+              status: 'confirmado',
+              assignedMusicianId: 'mus-1',
+              assignedMusicianName: 'Músico Test 1',
+              agreedCachetARS: 60000,
+            },
+          ],
+          rider: { stageSize: '6x4', soundSystem: 'Consola', micCount: 4, backline: [], lighting: 'LED' },
+          status: 'publicada',
+          eventCode: 'DG-BAR1-7482',
+          createdAt: '2026-11-01T12:00:00.000Z',
+        },
+      ])
+    );
     localStorage.setItem(
       'suena_ba_v3_publicEventReservations',
       JSON.stringify([
@@ -106,6 +168,136 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
   it('AgreementsAndReviewsView shows only Bar tabs and incoming musician bids when role is bar, hiding musician-only tabs', async () => {
     localStorage.clear();
     localStorage.setItem('suena_ba_v3_role', 'bar');
+    localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
+    localStorage.setItem(
+      'suena_ba_v3_venues',
+      JSON.stringify([
+        {
+          id: 'venue-1',
+          name: 'Bar Test 1',
+          type: 'Club de Jazz',
+          address: 'Honduras 4800',
+          neighborhood: 'Palermo Soho',
+          coverPhoto: 'https://example.com/v1.jpg',
+          photos: ['https://example.com/v1.jpg'],
+          bio: 'Bar principal',
+          capacity: 80,
+          backline: ['Batería'],
+          acousticCharacteristics: 'Acústica',
+          hospitality: 'Cena',
+          rating: 4.9,
+          reviewCount: 0,
+          ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+          reviews: [],
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          id: 'ev-1',
+          venueId: 'venue-1',
+          venueName: 'Bar Test 1',
+          venueAddress: 'Honduras 4800',
+          venueNeighborhood: 'Palermo Soho',
+          venuePhoto: 'https://example.com/v1.jpg',
+          title: 'Noche de Jazz',
+          date: offsetIsoDate(7),
+          startTime: '21:00',
+          endTime: '01:00',
+          totalCapacity: 80,
+          remainingCapacity: 80,
+          baseCachetARS: 60000,
+          ticketPriceARS: 8000,
+          targetGenres: ['Jazz'],
+          slots: [
+            {
+              id: 'slot-1',
+              startTime: '21:00',
+              endTime: '22:00',
+              requiredMusicians: 2,
+              status: 'confirmado',
+              assignedMusicianId: 'mus-1',
+              assignedMusicianName: 'Músico Test 1',
+              agreedCachetARS: 60000,
+            },
+            {
+              id: 'slot-2',
+              startTime: '22:30',
+              endTime: '23:30',
+              requiredMusicians: 2,
+              status: 'negociando',
+            },
+          ],
+          rider: { stageSize: '6x4', soundSystem: 'Consola', micCount: 4, backline: [], lighting: 'LED' },
+          status: 'para_publicar',
+          eventCode: 'DG-BAR1-1111',
+          createdAt: '2026-11-01T12:00:00.000Z',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_slotBids',
+      JSON.stringify([
+        {
+          id: 'bid-conf-m1',
+          eventId: 'ev-1',
+          slotId: 'slot-1',
+          musicianId: 'mus-1',
+          musicianName: 'Músico Test 1',
+          musicianAvatar: '',
+          proposedCachetARS: 60000,
+          musiciansCount: 2,
+          equipmentProvided: 'Guitarra',
+          equipmentNeeded: 'Batería',
+          status: 'aceptada',
+          history: [],
+          createdAt: '2026-11-02T12:00:00.000Z',
+        },
+        {
+          id: 'bid-pend-m2',
+          eventId: 'ev-1',
+          slotId: 'slot-2',
+          musicianId: 'mus-2',
+          musicianName: 'Músico Test 2',
+          musicianAvatar: '',
+          proposedCachetARS: 65000,
+          musiciansCount: 2,
+          equipmentProvided: 'Voz',
+          equipmentNeeded: 'PA',
+          status: 'pendiente_bar',
+          history: [],
+          createdAt: '2026-11-02T13:00:00.000Z',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_liveShows',
+      JSON.stringify([
+        {
+          id: 'show-conf-1',
+          date: offsetIsoDate(7),
+          time: '21:00 hs',
+          venueId: 'venue-1',
+          venueName: 'Bar Test 1',
+          venueAddress: 'Honduras 4800',
+          venueNeighborhood: 'Palermo Soho',
+          venuePhoto: 'https://example.com/v1.jpg',
+          musicianId: 'mus-1',
+          musicianName: 'Músico Test 1',
+          musicianGenres: ['Jazz'],
+          musicianFormat: 'Trío',
+          musicianAvatar: '',
+          ticketType: 'consumicion_minima',
+          ticketPriceARS: 8000,
+          description: 'Show confirmado',
+          isCompleted: false,
+          venueReviewed: false,
+          musicianReviewed: false,
+        },
+      ])
+    );
 
     await act(async () => {
       render(
@@ -260,6 +452,87 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     localStorage.clear();
     localStorage.setItem('suena_ba_v3_role', 'bar');
     localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
+    localStorage.setItem(
+      'suena_ba_v3_venues',
+      JSON.stringify([
+        {
+          id: 'venue-1',
+          name: 'Bar Test 1',
+          type: 'Club de Jazz',
+          address: 'Honduras 4800',
+          neighborhood: 'Palermo Soho',
+          coverPhoto: 'https://example.com/v1.jpg',
+          photos: ['https://example.com/v1.jpg'],
+          bio: 'Bar principal',
+          capacity: 80,
+          backline: ['Batería'],
+          acousticCharacteristics: 'Acústica',
+          hospitality: 'Cena',
+          rating: 4.9,
+          reviewCount: 0,
+          ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+          reviews: [],
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          id: 'ev-2',
+          venueId: 'venue-1',
+          venueName: 'Bar Test 1',
+          venueAddress: 'Honduras 4800',
+          venueNeighborhood: 'Palermo Soho',
+          venuePhoto: 'https://example.com/v1.jpg',
+          title: 'Ciclo Acústico Bar 1',
+          date: offsetIsoDate(10),
+          startTime: '21:00',
+          endTime: '23:30',
+          totalCapacity: 80,
+          remainingCapacity: 80,
+          baseCachetARS: 60000,
+          ticketPriceARS: 5000,
+          targetGenres: ['Jazz'],
+          slots: [
+            { id: 'slot-ev2-1', startTime: '21:30', endTime: '23:00', requiredMusicians: 2, status: 'negociando' },
+          ],
+          rider: { stageSize: '6x4', soundSystem: 'Consola', micCount: 4, backline: [], lighting: 'LED' },
+          status: 'propuesta',
+          eventCode: 'DG-BAR1-2222',
+          createdAt: '2026-11-01T12:00:00.000Z',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_slotBids',
+      JSON.stringify([
+        {
+          id: 'bid-ev2-m2',
+          eventId: 'ev-2',
+          slotId: 'slot-ev2-1',
+          musicianId: 'mus-2',
+          musicianName: 'Músico Test 2',
+          musicianAvatar: '',
+          proposedCachetARS: 65000,
+          musiciansCount: 2,
+          equipmentProvided: 'Voz y guitarra',
+          equipmentNeeded: 'PA',
+          status: 'pendiente_bar',
+          history: [
+            {
+              id: 'h-ev2-1',
+              actor: 'musico',
+              actorName: 'Músico Test 2',
+              cachetARS: 65000,
+              note: 'Postulación lista',
+              createdAt: '2026-11-02T12:00:00.000Z',
+            },
+          ],
+          createdAt: '2026-11-02T12:00:00.000Z',
+        },
+      ])
+    );
     localStorage.setItem(
       'suena_ba_v3_notifications',
       JSON.stringify([

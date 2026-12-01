@@ -89,6 +89,42 @@ describe('2-Hour Post-Event Review Window & On-Screen Login Reminder', () => {
 
   it('shows on-screen login reminder modal with full details after logging in via OnboardingFlow (Bar Test 1) and opens Review360Modal on click', async () => {
     localStorage.clear();
+    localStorage.setItem(
+      'suena_ba_v3_venues',
+      JSON.stringify([
+        {
+          id: 'venue-1',
+          name: 'Bar Test 1',
+          type: 'Club de Jazz',
+          address: 'Honduras 4800',
+          neighborhood: 'Palermo Soho',
+          coverPhoto: 'https://example.com/v1.jpg',
+          photos: ['https://example.com/v1.jpg'],
+          bio: 'Bar principal',
+          capacity: 80,
+          backline: ['Batería'],
+          acousticCharacteristics: 'Acústica',
+          hospitality: 'Cena',
+          rating: 4.9,
+          reviewCount: 0,
+          ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+          reviews: [],
+        },
+      ])
+    );
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          ...makeDynamicEvent({
+            id: 'ev-4',
+            title: 'Sesión Blues & Jazz Nocturna',
+            endedMinutesAgo: 240,
+          }),
+          eventCode: 'DG-BAR1-6120',
+        },
+      ])
+    );
 
     await act(async () => {
       render(<App />);
@@ -210,6 +246,19 @@ describe('2-Hour Post-Event Review Window & On-Screen Login Reminder', () => {
       remember24h: true,
     });
     localStorage.setItem('suena_ba_v3_role', 'musico');
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          ...makeDynamicEvent({
+            id: 'ev-4',
+            title: 'Sesión Blues & Jazz Nocturna',
+            endedMinutesAgo: 240,
+          }),
+          eventCode: 'DG-BAR1-6120',
+        },
+      ])
+    );
 
     await act(async () => {
       render(<App />);

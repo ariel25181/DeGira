@@ -11,6 +11,7 @@ import type {
   VenueProfile,
 } from '../types/index.ts';
 import {
+  getEventEndTimestampMs,
   getPendingReviewsForRole,
   type PendingReviewItem,
 } from './reviewEligibility.ts';
@@ -94,7 +95,38 @@ export type LegacyAppWithCallMeta = VenueOpenCall['applications'][number] & {
   callVenue: string;
   callDate: string;
   callNeighborhood: string;
+  callShowTime?: string;
+  callStatus?: VenueOpenCall['status'];
 };
+
+export function isLegacyCallArchived(
+  app: Pick<LegacyAppWithCallMeta, 'callDate' | 'callShowTime' | 'callStatus'>,
+  nowMs: number = Date.now()
+): boolean {
+  if (!app.callDate) return false;
+  const endMs = getEventEndTimestampMs(
+    app.callDate,
+    app.callShowTime || '21:30',
+    undefined
+  );
+  return Number.isFinite(endMs) && nowMs >= endMs;
+}
+
+export function classifyLegacyApplicationBucket(
+  app: Pick<LegacyAppWithCallMeta, 'status' | 'callDate' | 'callShowTime' | 'callStatus'>,
+  nowMs: number = Date.now()
+): MusicianBidHierarchyBucket {
+  if (isLegacyCallArchived(app, nowMs)) {
+    return 'cerradas_archivadas';
+  }
+  if (app.status === 'aceptada') {
+    return 'acordadas';
+  }
+  if (app.status === 'rechazada' || app.callStatus === 'cerrada_confirmada') {
+    return 'cerradas_archivadas';
+  }
+  return 'pendientes';
+}
 
 export type ReservationStatusBucket =
   | 'confirmada'
@@ -592,11 +624,17 @@ export function groupMusicianInteractionsByVenueEventAndStatus(params: {
     }
 
     const pendingReviewItem = pendingReviewByEventId.get(entry.eventId);
+    const hasActiveLegacy = entry.legacyApps.some((a) => !isLegacyCallArchived(a, nowMs));
+    const hasAcceptedActiveLegacy = entry.legacyApps.some(
+      (a) => a.status === 'aceptada' && !isLegacyCallArchived(a, nowMs)
+    );
     const eventDisplayState: EventDisplayState = pendingReviewItem
       ? 'a_calificar'
       : entry.event
       ? getEffectiveEventStatus(entry.event, nowMs)
-      : entry.legacyApps.some((a) => a.status === 'aceptada')
+      : entry.legacyApps.length > 0 && !hasActiveLegacy
+      ? 'archivado'
+      : hasAcceptedActiveLegacy
       ? 'publicada'
       : 'propuesta';
 
@@ -621,12 +659,9 @@ export function groupMusicianInteractionsByVenueEventAndStatus(params: {
         ? entry.legacyApps
         : statusFilter === 'a_calificar'
         ? []
-        : entry.legacyApps.filter((a) => {
-            if (statusFilter === 'pendientes') return a.status === 'pendiente';
-            if (statusFilter === 'acordadas') return a.status === 'aceptada';
-            if (statusFilter === 'cerradas_archivadas') return a.status === 'rechazada';
-            return false;
-          });
+        : entry.legacyApps.filter(
+            (a) => classifyLegacyApplicationBucket(a, nowMs) === statusFilter
+          );
 
     const includeBecauseAssignedOrReview =
       (statusFilter === 'a_calificar' && Boolean(pendingReviewItem)) ||
@@ -1349,6 +1384,7 @@ export function buildMusicianInteractionsCascade(params: {
   selectedEventId: string;
   selectedBidStatus: MusicianBidFilterState;
   testIdPrefix?: string;
+  nowMs?: number;
 }): {
   venueOptions: DropdownOption[];
   eventStateOptions: DropdownOption[];
@@ -1365,6 +1401,7 @@ export function buildMusicianInteractionsCascade(params: {
     selectedEventId,
     selectedBidStatus,
     testIdPrefix = 'musician',
+    nowMs = Date.now(),
   } = params;
 
   const totalAllInteractions = allVenueGroups.reduce((s, v) => s + v.totalInteractions, 0);
@@ -1465,12 +1502,9 @@ export function buildMusicianInteractionsCascade(params: {
         const bidsSum = ev.statusGroups
           .filter((sg) => sg.bucket === st)
           .reduce((s, sg) => s + sg.bids.length, 0);
-        const legSum = ev.legacyApplications.filter((a) => {
-          if (st === 'pendientes') return a.status === 'pendiente';
-          if (st === 'acordadas') return a.status === 'aceptada';
-          if (st === 'cerradas_archivadas') return a.status === 'rechazada';
-          return false;
-        }).length;
+        const legSum = ev.legacyApplications.filter(
+          (a) => classifyLegacyApplicationBucket(a, nowMs) === st
+        ).length;
         const assignedFallback =
           st === 'acordadas' &&
           bidsSum === 0 &&
@@ -1501,12 +1535,9 @@ export function buildMusicianInteractionsCascade(params: {
       return ev.pendingReviewItem ? ev : null;
     }
     const nextStatusGroups = ev.statusGroups.filter((sg) => sg.bucket === selectedBidStatus);
-    const nextLegacy = ev.legacyApplications.filter((a) => {
-      if (selectedBidStatus === 'pendientes') return a.status === 'pendiente';
-      if (selectedBidStatus === 'acordadas') return a.status === 'aceptada';
-      if (selectedBidStatus === 'cerradas_archivadas') return a.status === 'rechazada';
-      return false;
-    });
+    const nextLegacy = ev.legacyApplications.filter(
+      (a) => classifyLegacyApplicationBucket(a, nowMs) === selectedBidStatus
+    );
     const includeAssigned =
       selectedBidStatus === 'acordadas' &&
       nextStatusGroups.length === 0 &&

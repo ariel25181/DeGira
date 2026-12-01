@@ -37,6 +37,7 @@ import {
   getPendingReviewMapForActor,
   groupBarBidsByEventAndStatus,
   groupMusicianInteractionsByVenueEventAndStatus,
+  isLegacyCallArchived,
   type BarBidsFilterState,
   type EventDisplayState,
   type MusicianBidFilterState,
@@ -177,12 +178,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   });
 
   // Bar-only: incoming slot bids scoped strictly to active Bar's event proposals
-  const activeBarId = currentVenue?.id;
+  const activeBarId = currentVenue?.id || (venues.length === 0 ? activeVenueId : undefined);
   const incomingBarBids = slotBids.filter((bid) => {
     if (bid.retracted) return false;
+    if (!activeBarId) return false;
     const ev = eventProposals.find((e) => e.id === bid.eventId);
     if (!ev) return false;
-    return !activeBarId || ev.venueId === activeBarId;
+    return ev.venueId === activeBarId;
   });
   const isBarBidActionable = (bid: typeof incomingBarBids[number]) => {
     if (bid.retracted) return false;
@@ -267,7 +269,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
   // Bar-only: legacy open-call applications scoped strictly to active Bar
   const incomingOpenCallApps = openCalls
-    .filter((call) => !activeBarId || call.venueId === activeBarId)
+    .filter((call) => Boolean(activeBarId) && call.venueId === activeBarId)
     .flatMap((call) =>
       call.applications.map((app) => ({
         ...app,
@@ -313,6 +315,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
         callVenue: call.venueName,
         callDate: call.date,
         callNeighborhood: call.venueNeighborhood,
+        callShowTime: call.showTime,
+        callStatus: call.status,
       }))
   );
 
@@ -338,6 +342,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
         selectedEventId: musicianEventIdFilter,
         selectedBidStatus: musicianAppFilter,
         testIdPrefix: 'musician',
+        nowMs: nowTickMs,
       })
     : null;
 
@@ -1447,7 +1452,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                 {evGroup.event?.title || 'Convocatoria del Bar'}
                               </h4>
                               <p className="text-[11px] text-slate-400">
-                                {evGroup.event?.date ? formatDateBA(evGroup.event.date) : ''}
+                                {evGroup.event?.date
+                                  ? formatDateBA(evGroup.event.date)
+                                  : evGroup.legacyApplications[0]?.callDate
+                                  ? formatDateBA(evGroup.legacyApplications[0].callDate)
+                                  : ''}
                                 {evGroup.event?.eventCode ? ` • ${evGroup.event.eventCode}` : ''}
                               </p>
                             </div>
@@ -1995,21 +2004,32 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   </div>
                                 </div>
 
-                                <span
-                                  className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
-                                    app.status === 'aceptada'
-                                      ? 'bg-emerald-500/20 text-emerald-400'
-                                      : app.status === 'rechazada'
-                                      ? 'bg-rose-500/20 text-rose-400'
-                                      : 'bg-amber-500/20 text-amber-400'
-                                  }`}
-                                >
-                                  {app.status === 'aceptada'
-                                    ? 'Aceptada & Confirmada'
-                                    : app.status === 'rechazada'
-                                    ? 'No seleccionada'
-                                    : 'En evaluación por el bar'}
-                                </span>
+                                {(() => {
+                                  const isLegacyArch = isLegacyCallArchived(app, nowTickMs);
+                                  return (
+                                    <span
+                                      className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                                        isLegacyArch
+                                          ? 'bg-slate-800 text-slate-300 border border-slate-600'
+                                          : app.status === 'aceptada'
+                                          ? 'bg-emerald-500/20 text-emerald-400'
+                                          : app.status === 'rechazada' || app.callStatus === 'cerrada_confirmada'
+                                          ? 'bg-rose-500/20 text-rose-400'
+                                          : 'bg-amber-500/20 text-amber-400'
+                                      }`}
+                                    >
+                                      {isLegacyArch
+                                        ? app.status === 'aceptada'
+                                          ? 'Acordada • Archivada'
+                                          : 'Vencida • Archivada'
+                                        : app.status === 'aceptada'
+                                        ? 'Aceptada & Confirmada'
+                                        : app.status === 'rechazada' || app.callStatus === 'cerrada_confirmada'
+                                        ? 'No seleccionada'
+                                        : 'En evaluación por el bar'}
+                                    </span>
+                                  );
+                                })()}
                               </div>
 
                               <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-slate-300 italic">

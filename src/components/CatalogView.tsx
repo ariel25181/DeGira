@@ -32,6 +32,7 @@ interface CatalogViewProps {
   onSelectEventProposal?: (event: EventProposal) => void;
   onViewVenue: (venueId: string) => void;
   onViewMusician: (musicianId: string) => void;
+  onGoToReservations?: () => void;
 }
 
 const NEIGHBORHOODS: string[] = [
@@ -63,6 +64,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   onSelectEventProposal,
   onViewVenue,
   onViewMusician,
+  onGoToReservations,
 }) => {
   const {
     eventProposals,
@@ -243,21 +245,32 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       <div className="space-y-4">
         {publicEvents.length === 0 ? (
           <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
-            <p className="text-slate-300 font-medium">No hay eventos publicados con esos filtros.</p>
-            <p className="text-xs text-slate-500">
-              Probá seleccionando "Todos" los barrios, locales o géneros.
-            </p>
-            <button
-              onClick={() => {
-                setSelectedNeighborhood('Todos');
-                setSelectedVenueId('todos');
-                setSelectedGenre('Todos');
-                setSearchQuery('');
-              }}
-              className="mt-3 text-xs text-amber-400 underline font-semibold"
-            >
-              Restablecer filtros
-            </button>
+            {carteleraEvents.length === 0 ? (
+              <>
+                <p className="text-slate-300 font-medium">Todavía no hay eventos publicados en cartelera.</p>
+                <p className="text-xs text-slate-500">
+                  Cuando un bar publique una fecha confirmada va a aparecer acá.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-slate-300 font-medium">No hay eventos publicados con esos filtros.</p>
+                <p className="text-xs text-slate-500">
+                  Probá seleccionando "Todos" los barrios, locales o géneros.
+                </p>
+                <button
+                  onClick={() => {
+                    setSelectedNeighborhood('Todos');
+                    setSelectedVenueId('todos');
+                    setSelectedGenre('Todos');
+                    setSearchQuery('');
+                  }}
+                  className="mt-3 text-xs text-amber-400 underline font-semibold"
+                >
+                  Restablecer filtros
+                </button>
+              </>
+            )}
           </div>
         ) : (
           publicEvents.map((event) => {
@@ -507,7 +520,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       También te enviamos el pase por correo y quedó guardado en <strong>"Mis Reservas"</strong>.
                     </p>
                     <button
-                      onClick={() => setReservingEvent(null)}
+                      onClick={() => {
+                        setReservingEvent(null);
+                        setBookingSuccessInfo(null);
+                        onGoToReservations?.();
+                      }}
                       className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all"
                     >
                       Entendido, ver mi pase QR
@@ -536,7 +553,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       Podés subir el comprobante ahora desde la sección <strong>"Mis Reservas"</strong> en tu perfil.
                     </p>
                     <button
-                      onClick={() => setReservingEvent(null)}
+                      onClick={() => {
+                        setReservingEvent(null);
+                        setBookingSuccessInfo(null);
+                        onGoToReservations?.();
+                      }}
                       className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all"
                     >
                       Entendido, ir a mis reservas

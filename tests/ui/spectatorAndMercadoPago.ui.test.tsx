@@ -47,10 +47,41 @@ const sampleShow: LiveShowConfirmed = {
 describe('Spectator Profile & Mercado Pago Reservation Flow', () => {
   afterEach(() => {
     cleanup();
+    localStorage.clear();
   });
 
   it('renders dedicated Spectator Profile with reservations and Mercado Pago status', async () => {
+    localStorage.clear();
     localStorage.setItem('suena_ba_v3_role', 'espectador');
+    localStorage.setItem('suena_ba_v3_activePublicUserId', 'user-pub-1');
+    localStorage.setItem(
+      'suena_ba_v3_reservations',
+      JSON.stringify([
+        {
+          id: 'res-mp-seed',
+          showId: 'show-1',
+          showTitle: 'Noche de Jazz',
+          venueId: 'venue-1',
+          venueName: 'Bar Test 1',
+          venueAddress: 'Honduras 4800',
+          venueNeighborhood: 'Palermo Soho',
+          musicianName: 'Músico Test 1',
+          showDate: offsetIsoDate(3),
+          showTime: '21:30 hs',
+          userName: 'Espectador Test 1',
+          userEmail: 'publico1@degira.com.ar',
+          partySize: 2,
+          ticketType: 'consumicion_minima',
+          totalPriceARS: 16000,
+          paymentMethod: 'mercado_pago',
+          paymentStatus: 'pagado_mp',
+          mercadoPagoPaymentId: 'MP-88990011',
+          reservationCode: 'DG-MP-8899',
+          status: 'confirmada',
+          createdAt: '2026-11-01',
+        },
+      ])
+    );
 
     await act(async () => {
       render(
@@ -70,7 +101,7 @@ describe('Spectator Profile & Mercado Pago Reservation Flow', () => {
     screen.getByText(/Mis Datos/);
 
     // Verify existing test reservation
-    screen.getByText('Músico Test 1');
+    assert.ok(screen.getAllByText(/Músico Test 1/).length >= 1);
     assert.ok(screen.getAllByText(/Bar Test 1/).length >= 1);
     screen.getByText(/Pagado con Mercado Pago/);
 
@@ -238,6 +269,29 @@ describe('Spectator Profile & Mercado Pago Reservation Flow', () => {
     localStorage.clear();
     localStorage.setItem('suena_ba_v3_role', 'bar');
     localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
+    localStorage.setItem(
+      'suena_ba_v3_venues',
+      JSON.stringify([
+        {
+          id: 'venue-1',
+          name: 'Bar Test 1',
+          type: 'Club de Jazz',
+          address: 'Honduras 4800',
+          neighborhood: 'Palermo Soho',
+          coverPhoto: 'https://example.com/v1.jpg',
+          photos: ['https://example.com/v1.jpg'],
+          bio: 'Bar principal',
+          capacity: 80,
+          backline: ['Batería'],
+          acousticCharacteristics: 'Acústica',
+          hospitality: 'Cena',
+          rating: 5,
+          reviewCount: 0,
+          ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+          reviews: [],
+        },
+      ])
+    );
     localStorage.setItem('suena_ba_v3_eventProposals', JSON.stringify([]));
 
     let closed = false;
@@ -314,5 +368,144 @@ describe('Spectator Profile & Mercado Pago Reservation Flow', () => {
     assert.strictEqual(freeRes.status, 'confirmada');
     assert.strictEqual(freeRes.totalARS, 0);
     assert.ok(freeRes.qrTicketCode);
+
+    // Clicking "Entendido, ver mi pase QR" should close modal & navigate to reservations
+    let navigatedFree = false;
+    cleanup();
+    await act(async () => {
+      render(
+        <SessionProvider client={mockClient}>
+          <AppProvider>
+            <CatalogView
+              onViewVenue={() => {}}
+              onViewMusician={() => {}}
+              onGoToReservations={() => {
+                navigatedFree = true;
+              }}
+            />
+          </AppProvider>
+        </SessionProvider>
+      );
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reservar Lugar Gratis/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar Entrada Gratis/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Entendido, ver mi pase QR/i }));
+    });
+    assert.strictEqual(navigatedFree, true);
+    assert.strictEqual(screen.queryByText(/¡Entrada Gratis Confirmada con Pase QR!/i), null);
+  });
+
+  it('CatalogView paid reservation button "Entendido, ir a mis reservas" closes modal and navigates to Mis Reservas', async () => {
+    localStorage.clear();
+    localStorage.setItem('suena_ba_v3_role', 'espectador');
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          id: 'ev-paid-nav',
+          eventCode: 'DG-BAR-9669',
+          venueId: 'venue-1',
+          venueName: 'Desarmadero',
+          venueAddress: 'Gorriti 4295',
+          venueNeighborhood: 'Palermo Soho',
+          venuePhoto: 'https://example.com/desarmadero.jpg',
+          title: 'Noche de Jazz en Vivo',
+          date: offsetIsoDate(3),
+          startTime: '21:00',
+          endTime: '23:30',
+          totalCapacity: 60,
+          remainingCapacity: 60,
+          baseCachetARS: 60000,
+          ticketPriceARS: 8000,
+          targetGenres: ['Jazz'],
+          rider: { stageSize: '5x3', soundSystem: 'Consola', micCount: 4, backline: [], lighting: 'LED' },
+          status: 'publicada',
+          slots: [
+            {
+              id: 'slot-paid-nav-1',
+              startTime: '21:30',
+              endTime: '23:00',
+              requiredMusicians: 3,
+              status: 'confirmado',
+              assignedMusicianId: 'mus-1',
+              assignedMusicianName: 'Músico Test 1',
+              agreedCachetARS: 60000,
+            },
+          ],
+          createdAt: '2026-11-01',
+        },
+      ])
+    );
+
+    let navigatedToReservations = false;
+    await act(async () => {
+      render(
+        <SessionProvider client={mockClient}>
+          <AppProvider>
+            <CatalogView
+              onViewVenue={() => {}}
+              onViewMusician={() => {}}
+              onGoToReservations={() => {
+                navigatedToReservations = true;
+              }}
+            />
+          </AppProvider>
+        </SessionProvider>
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reservar Lugar/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar Reserva y Obtener Código/i }));
+    });
+
+    screen.getByText(/¡Cupo Reservado con Éxito!/i);
+    const goToReservationsBtn = screen.getByRole('button', { name: /Entendido, ir a mis reservas/i });
+    await act(async () => {
+      fireEvent.click(goToReservationsBtn);
+    });
+
+    assert.strictEqual(navigatedToReservations, true);
+    assert.strictEqual(screen.queryByText(/¡Cupo Reservado con Éxito!/i), null);
+  });
+
+  it('ProfileView forces spectatorTab back to "reservas" when requestedSpectatorTab triggers', async () => {
+    localStorage.setItem('suena_ba_v3_role', 'espectador');
+
+    let view: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(
+        <AppProvider>
+          <SessionProvider client={mockClient}>
+            <ProfileView requestedSpectatorTab={null} />
+          </SessionProvider>
+        </AppProvider>
+      );
+    });
+
+    // Switch spectator away from Mis Reservas to Mis Datos
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Mis Datos/i }));
+    });
+    assert.strictEqual(screen.queryByText(/Historial de Reservas por Evento y Estado/i), null);
+
+    // Trigger requestedSpectatorTab -> reservas
+    await act(async () => {
+      view.rerender(
+        <AppProvider>
+          <SessionProvider client={mockClient}>
+            <ProfileView requestedSpectatorTab={{ tab: 'reservas', nonce: 1 }} />
+          </SessionProvider>
+        </AppProvider>
+      );
+    });
+    screen.getByText(/Historial de Reservas por Evento y Estado/i);
   });
 });

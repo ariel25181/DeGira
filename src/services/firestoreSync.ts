@@ -1,7 +1,9 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -27,6 +29,13 @@ import {
   MusicianInputChannel,
 } from '../types/index.ts';
 import { offsetIsoDate } from '../utils/bookingLogic.ts';
+import {
+  BLANK_SLATE_CUTOFF_MS,
+  resolveTimestampMillis,
+  isPreBlankSlateDoc,
+} from '../utils/blankSlate.ts';
+
+export { BLANK_SLATE_CUTOFF_MS, resolveTimestampMillis, isPreBlankSlateDoc };
 
 function stripUndefined<T extends Record<string, any>>(obj: T): Record<string, any> {
   const result: Record<string, any> = {};
@@ -133,8 +142,8 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
   const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(ev.date) ? ev.date : offsetIsoDate(0);
   return stripUndefined({
     id: clampString(ev.id, 128),
-    venueId: clampString(ev.venueId, 128, 'venue-1'),
-    venueName: clampString(ev.venueName, 140, 'Bar Test 1'),
+    venueId: clampString(ev.venueId, 128, 'venue-custom'),
+    venueName: clampString(ev.venueName, 140, 'Local DeGira'),
     venueAddress: ev.venueAddress ? clampString(ev.venueAddress, 200) : undefined,
     venueNeighborhood: clampString(ev.venueNeighborhood, 80, 'Palermo Soho'),
     venuePhoto: ev.venuePhoto ? clampString(ev.venuePhoto, 600) : undefined,
@@ -161,7 +170,7 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
       lighting: 'LED',
     },
     status: ev.status || 'propuesta',
-    eventCode: clampString(ev.eventCode, 40, 'DG-BAR1-1000'),
+    eventCode: clampString(ev.eventCode, 40, 'DG-BAR-1000'),
     // Solo IDs opacos en lista de espera (nunca emails PII en documento compartido)
     waitlist: clampStringArray(ev.waitlist, 100, 80).map((item) =>
       item.includes('@') ? `wl-${Math.abs(item.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}` : item
@@ -518,7 +527,7 @@ export async function syncReservationCreate(
         id: clampString(res.id, 128),
         eventId: clampString(res.eventId, 128),
         eventTitle: clampString(res.eventTitle, 160, 'Show en Vivo'),
-        eventCode: clampString(res.eventCode, 40, 'DG-BAR1-0000'),
+        eventCode: clampString(res.eventCode, 40, 'DG-BAR-0000'),
         venueId: clampString(res.venueId, 128),
         venueOwnerUid: venueOwnerUid ? clampString(venueOwnerUid, 128) : undefined,
         venueName: clampString(res.venueName, 140),
@@ -647,13 +656,15 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
     onSnapshot(
       query(collection(db, 'venues'), where('visibility', '==', 'public')),
       (snap) => {
-        const items = snap.docs.map((d) => {
-          const data = d.data() as any;
-          return {
-            ...data,
-            reviews: Array.isArray(data.reviews) ? data.reviews : [],
-          } as VenueProfile;
-        });
+        const items = snap.docs
+          .filter((d) => !isPreBlankSlateDoc(d.data()))
+          .map((d) => {
+            const data = d.data() as any;
+            return {
+              ...data,
+              reviews: Array.isArray(data.reviews) ? data.reviews : [],
+            } as VenueProfile;
+          });
         callbacks.onVenues(items);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'venues')
@@ -665,7 +676,9 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
     onSnapshot(
       query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
       (snap) => {
-        const items = snap.docs.map((d) => d.data() as EventProposal);
+        const items = snap.docs
+          .filter((d) => !isPreBlankSlateDoc(d.data()))
+          .map((d) => d.data() as EventProposal);
         callbacks.onEventProposals(items);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'eventProposals')
@@ -677,7 +690,9 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
     onSnapshot(
       query(collection(db, 'slotBids'), where('visibility', '==', 'public')),
       (snap) => {
-        const items = snap.docs.map((d) => d.data() as MusicianSlotBid);
+        const items = snap.docs
+          .filter((d) => !isPreBlankSlateDoc(d.data()))
+          .map((d) => d.data() as MusicianSlotBid);
         callbacks.onSlotBids(items);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'slotBids')
@@ -700,8 +715,12 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
       onSnapshot(
         q,
         (snap) => {
-          snap.docs.forEach((d) => {
-            reservationMap.set(d.id, d.data() as PublicEventReservation);
+          snap.docChanges().forEach((change) => {
+            if (change.type === 'removed' || isPreBlankSlateDoc(change.doc.data())) {
+              reservationMap.delete(change.doc.id);
+            } else {
+              reservationMap.set(change.doc.id, change.doc.data() as PublicEventReservation);
+            }
           });
           emitReservations();
         },
@@ -715,7 +734,9 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
     onSnapshot(
       query(collection(db, 'reviews360'), where('visibility', '==', 'public')),
       (snap) => {
-        const items = snap.docs.map((d) => d.data() as EventReview360);
+        const items = snap.docs
+          .filter((d) => !isPreBlankSlateDoc(d.data()))
+          .map((d) => d.data() as EventReview360);
         callbacks.onReviews360(items);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'reviews360')
@@ -725,6 +746,90 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
   return () => {
     unsubs.forEach((u) => u());
   };
+}
+
+async function deleteMatchingDocsFromQuery(
+  q: ReturnType<typeof query>,
+  shouldDelete: (data: Record<string, any>) => boolean
+): Promise<void> {
+  try {
+    const snap = await getDocs(q);
+    await Promise.all(
+      snap.docs
+        .filter((d) => shouldDelete(d.data() as Record<string, any>))
+        .map((d) => deleteDoc(d.ref).catch(() => {}))
+    );
+  } catch {
+    // ignore query permission / network failure
+  }
+}
+
+export async function purgeLegacyCloudDocs(uid: string): Promise<void> {
+  await Promise.all([
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'venues'), where('visibility', '==', 'public')),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'slotBids'), where('visibility', '==', 'public')),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'reviews360'), where('visibility', '==', 'public')),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'publicEventReservations'), where('ownerUid', '==', uid)),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'publicEventReservations'), where('venueOwnerUid', '==', uid)),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'publicEventReservations'), where('venueId', 'in', ['venue-1', 'venue-2'])),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'publicEventReservations'), where('userId', 'in', ['user-pub-1', 'user-pub-2'])),
+      isPreBlankSlateDoc
+    ),
+  ]);
+}
+
+export async function clearCloudWorkspace(uid: string): Promise<void> {
+  const isOwnerOrLegacy = (data: Record<string, any>) =>
+    data.ownerUid === uid || isPreBlankSlateDoc(data);
+  await Promise.all([
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'venues'), where('visibility', '==', 'public')),
+      isOwnerOrLegacy
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
+      isOwnerOrLegacy
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'slotBids'), where('visibility', '==', 'public')),
+      isOwnerOrLegacy
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'reviews360'), where('visibility', '==', 'public')),
+      isOwnerOrLegacy
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'publicEventReservations'), where('ownerUid', '==', uid)),
+      () => true
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'publicEventReservations'), where('venueOwnerUid', '==', uid)),
+      () => true
+    ),
+  ]);
 }
 
 export function mergeByIdWithCloudPriority<T extends { id: string; createdAt?: string }>(

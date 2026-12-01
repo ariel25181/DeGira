@@ -231,6 +231,16 @@ function MainApp() {
     type: 'musician' | 'venue';
     id: string;
   } | null>(null);
+  const [spectatorTabRequest, setSpectatorTabRequest] = useState<{
+    tab: 'reservas' | 'pendientes_calificar' | 'preferencias';
+    nonce: number;
+  } | null>(null);
+
+  const handleNavigateToReservations = () => {
+    setViewingTarget(null);
+    setSpectatorTabRequest({ tab: 'reservas', nonce: Date.now() });
+    setActiveTab('perfil');
+  };
 
   const handleOpenApplyModal = (call: VenueOpenCall) => {
     setSelectedCallForApply(call);
@@ -502,6 +512,7 @@ function MainApp() {
               onSelectShow={handleSelectShow}
               onViewVenue={handleViewVenueProfile}
               onViewMusician={handleViewMusicianProfile}
+              onGoToReservations={handleNavigateToReservations}
             />
           )}
 
@@ -541,6 +552,7 @@ function MainApp() {
               onOpenReview360={handleOpenReview360}
               onSelectTab={setActiveTab}
               onSignOut={handleSignOut}
+              requestedSpectatorTab={spectatorTabRequest}
             />
           )}
         </main>
@@ -585,8 +597,7 @@ function MainApp() {
         onViewMusicianProfile={handleViewMusicianProfile}
         onNavigateToProfile={() => {
           setIsShowDetailModalOpen(false);
-          setActiveTab('perfil');
-          setViewingTarget(null);
+          handleNavigateToReservations();
         }}
       />
 

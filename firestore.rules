@@ -284,6 +284,13 @@ service cloud.firestore {
           'bio', 'capacity', 'backline', 'acousticCharacteristics', 'hospitality',
           'venueCbuAlias', 'defaultRiderTemplate', 'updatedAtTimestamp'
         ]);
+      allow delete: if isSignedIn()
+        && isValidId(venueId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || isDemoVenueId(existing().id)
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+        );
     }
 
     // Event Proposals
@@ -355,6 +362,13 @@ service cloud.firestore {
               'remainingCapacity', 'status', 'waitlist', 'updatedAtTimestamp'
             ])
           )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(eventId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || isDemoVenueId(existing().venueId)
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
         );
     }
 
@@ -430,6 +444,13 @@ service cloud.firestore {
             ])
           )
         );
+      allow delete: if isSignedIn()
+        && isValidId(bidId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || isDemoMusicianId(existing().musicianId)
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+        );
     }
 
     // Public Event Reservations (PII-isolated: no personal emails stored)
@@ -499,9 +520,18 @@ service cloud.firestore {
             ])
           )
         );
+      allow delete: if isSignedIn()
+        && isValidId(resId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || existing().venueOwnerUid == request.auth.uid
+          || isDemoVenueId(existing().venueId)
+          || isDemoPublicUserId(existing().userId)
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+        );
     }
 
-    // 360 Post-Event Reviews (immutable once created)
+    // 360 Post-Event Reviews (immutable once created; delete allowed for owner or pre-reset cleanup)
     match /reviews360/{reviewId} {
       allow get: if isSignedIn() && isValidId(reviewId) && (resource == null || existing().visibility == 'public');
       allow list: if isSignedIn() && existing().visibility == 'public';
@@ -512,6 +542,12 @@ service cloud.firestore {
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAtTimestamp == request.time
         && exists(/databases/$(database)/documents/eventProposals/$(incoming().eventId));
+      allow delete: if isSignedIn()
+        && isValidId(reviewId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || existing().createdAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+        );
     }
   }
 }

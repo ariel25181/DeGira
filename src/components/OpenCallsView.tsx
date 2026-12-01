@@ -79,6 +79,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     venues,
     ownedVenues,
     currentVenue,
+    activeVenueId,
     setActiveVenueId,
     currentMusician,
     activeMusicianId,
@@ -217,9 +218,15 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         })
       : null;
 
+  const barLocalVenues = ownedVenues && ownedVenues.length > 0 ? ownedVenues : venues;
+
   const barScopedEvents =
     role === 'bar'
-      ? eventProposals.filter((p) => !currentVenue?.id || p.venueId === currentVenue.id)
+      ? currentVenue?.id
+        ? eventProposals.filter((p) => p.venueId === currentVenue.id)
+        : barLocalVenues.length === 0
+        ? eventProposals.filter((p) => p.venueId === activeVenueId)
+        : []
       : eventProposals;
 
   const barCascade =
@@ -252,7 +259,6 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   eventProposals.forEach((ev) => {
     venueEventCounts.set(ev.venueId, (venueEventCounts.get(ev.venueId) || 0) + 1);
   });
-  const barLocalVenues = ownedVenues && ownedVenues.length > 0 ? ownedVenues : venues;
   const otherVenuesWithEvents = barLocalVenues.filter(
     (v) => v.id !== currentVenue?.id && (venueEventCounts.get(v.id) || 0) > 0
   );
@@ -360,7 +366,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   className="py-2.5 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center space-x-2"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Proponer Nueva Fecha ({currentVenue?.name || 'Bar Test 1'})</span>
+                  <span>
+                    {barLocalVenues.length === 0
+                      ? 'Crear Local y Proponer Fecha'
+                      : `Proponer Nueva Fecha (${currentVenue?.name || barLocalVenues[0].name})`}
+                  </span>
                 </button>
               </>
             ) : role === 'musico' ? (
@@ -489,7 +499,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
       <div className="space-y-4">
         {visibleProposals.length === 0 ? (
           <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-3">
-            <p className="text-slate-300 font-medium">No hay propuestas en este estado.</p>
+            <p className="text-slate-300 font-medium">
+              {role === 'bar' && barLocalVenues.length === 0 && barScopedEvents.length === 0
+                ? 'Todavía no tenés locales ni fechas creadas.'
+                : 'No hay propuestas en este estado.'}
+            </p>
             <p className="text-xs text-slate-500">
               {role === 'musico'
                 ? musicianCascade?.effectiveStatus === 'abiertas'
@@ -499,6 +513,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   : 'Todavía no tenés eventos publicados o completos en los que hayas acordado.'
                 : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
                 ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
+                : barLocalVenues.length === 0
+                ? 'Creá tu primer local y evento con el botón "Crear Local y Proponer Fecha".'
                 : 'Creá una nueva propuesta con el botón superior.'}
             </p>
             {role === 'bar' && barScopedEvents.length > 0 && barStatusFilter !== 'todos' && (

@@ -40,9 +40,10 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 }) => {
   const { currentVenue, venues, ownedVenues, createEventProposal, saveVenueRiderTemplate, addNewVenue } = useApp();
   const barOwnedVenues = ownedVenues && ownedVenues.length > 0 ? ownedVenues : venues;
+  const hasExistingVenues = barOwnedVenues.length > 0;
 
-  const [selectedVenueId, setSelectedVenueId] = useState<string>(currentVenue?.id || barOwnedVenues[0]?.id || 'venue-1');
-  const [isCreatingNewVenue, setIsCreatingNewVenue] = useState(false);
+  const [selectedVenueId, setSelectedVenueId] = useState<string>(currentVenue?.id || barOwnedVenues[0]?.id || '');
+  const [isCreatingNewVenue, setIsCreatingNewVenue] = useState(!hasExistingVenues);
   const [newVenueName, setNewVenueName] = useState('');
   const [newVenueAddress, setNewVenueAddress] = useState('');
   const [newVenueNeighborhood, setNewVenueNeighborhood] = useState<NeighborhoodBA>('San Telmo');
@@ -86,13 +87,22 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   ]);
 
   useEffect(() => {
-    if (isOpen && currentVenue?.id) {
-      setSelectedVenueId(currentVenue.id);
+    if (!isOpen) return;
+    const hasExisting = barOwnedVenues.length > 0;
+    if (hasExisting) {
+      setSelectedVenueId(currentVenue?.id || barOwnedVenues[0]?.id || '');
       setIsCreatingNewVenue(false);
-      setFormError(null);
-      setCancelDaysBeforeText('');
+    } else {
+      setSelectedVenueId('');
+      setIsCreatingNewVenue(true);
     }
-  }, [isOpen, currentVenue?.id]);
+    setFormError(null);
+    setCancelDaysBeforeText('');
+    setCachetType('fijo');
+    setBaseCachetText('70000');
+    setIsFreeEntry(false);
+    setTicketPriceText('8000');
+  }, [isOpen, currentVenue?.id, barOwnedVenues.length]);
 
   if (!isOpen) return null;
 
@@ -136,12 +146,17 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       return;
     }
 
-    const parsedTicketPrice = isFreeEntry
-      ? 0
-      : ticketPriceText === ''
-      ? 0
-      : Number(ticketPriceText);
-    if (!isFreeEntry && (!Number.isFinite(parsedTicketPrice) || parsedTicketPrice < 0)) {
+    const parsedTicketPrice =
+      cachetType === 'a_la_gorra' || isFreeEntry
+        ? 0
+        : ticketPriceText === ''
+        ? 0
+        : Number(ticketPriceText);
+    if (
+      cachetType !== 'a_la_gorra' &&
+      !isFreeEntry &&
+      (!Number.isFinite(parsedTicketPrice) || parsedTicketPrice < 0)
+    ) {
       setFormError('Ingresá un precio de entrada válido (0 o mayor).');
       return;
     }
@@ -176,7 +191,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
     let activeVenue = barOwnedVenues.find((v) => v.id === selectedVenueId) || currentVenue || barOwnedVenues[0];
 
-    if (isCreatingNewVenue && newVenueName.trim()) {
+    if (isCreatingNewVenue) {
+      if (!newVenueName.trim()) {
+        setFormError('Ingresá el nombre de tu local o bar para crear el evento.');
+        return;
+      }
       activeVenue = addNewVenue({
         name: newVenueName.trim(),
         address: newVenueAddress.trim() || 'Av. Corrientes 1500',
@@ -191,19 +210,25 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         hospitality: 'Consumición y camarín para músicos',
         venueCbuAlias: 'degira.nuevo.bar.mp',
       });
+    } else if (!activeVenue) {
+      setFormError('No hay ningún local seleccionado. Activá "+ Registrar Nuevo Local" para crear el primero.');
+      return;
     }
 
-    if (saveAsTemplate && activeVenue) {
+    if (saveAsTemplate) {
       saveVenueRiderTemplate(activeVenue.id, newRider);
     }
 
     createEventProposal({
-      venueId: activeVenue?.id || 'venue-1',
-      venueName: activeVenue?.name || 'Bar Test 1',
-      venueAddress: activeVenue?.address || 'Honduras 4800',
-      venueNeighborhood: (activeVenue?.neighborhood as NeighborhoodBA) || 'Palermo Soho',
-      venuePhoto: activeVenue?.photos[0] || 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
-      title: title.trim() || `Noche Musical en ${activeVenue?.name || 'Bar Test 1'}`,
+      venueId: activeVenue.id,
+      venueName: activeVenue.name,
+      venueAddress: activeVenue.address,
+      venueNeighborhood: activeVenue.neighborhood as NeighborhoodBA,
+      venuePhoto:
+        activeVenue.photos[0] ||
+        activeVenue.coverPhoto ||
+        'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
+      title: title.trim() || `Noche Musical en ${activeVenue.name}`,
       date,
       startTime,
       endTime,
@@ -236,7 +261,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 Proponer Nuevo Evento Musical
               </h3>
               <p className="text-xs text-slate-400">
-                {isCreatingNewVenue ? (newVenueName || 'Nuevo Local') : (currentVenue?.name || 'Bar Test 1')} • Estado inicial: Propuesta
+                {isCreatingNewVenue
+                  ? newVenueName || 'Nuevo Local'
+                  : barOwnedVenues.find((v) => v.id === selectedVenueId)?.name ||
+                    currentVenue?.name ||
+                    'Seleccioná un local'}{' '}
+                • Estado inicial: Propuesta
               </p>
             </div>
           </div>
@@ -259,9 +289,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setIsCreatingNewVenue(false)}
+                disabled={!hasExistingVenues}
+                onClick={() => {
+                  if (!hasExistingVenues) return;
+                  setIsCreatingNewVenue(false);
+                }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                  !isCreatingNewVenue
+                  !hasExistingVenues
+                    ? 'bg-slate-900/40 text-slate-500 border-slate-800/70 opacity-50 cursor-not-allowed'
+                    : !isCreatingNewVenue
                     ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
                     : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                 }`}
@@ -414,7 +450,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               <button
                 type="button"
                 data-testid="create-event-cachet-fijo"
-                onClick={() => setCachetType('fijo')}
+                onClick={() => {
+                  setCachetType('fijo');
+                  if (baseCachetText === '0' || baseCachetText === '') {
+                    setBaseCachetText('70000');
+                  }
+                }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
                   cachetType === 'fijo'
                     ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
@@ -426,7 +467,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               <button
                 type="button"
                 data-testid="create-event-cachet-gorra"
-                onClick={() => setCachetType('a_la_gorra')}
+                onClick={() => {
+                  setCachetType('a_la_gorra');
+                  setBaseCachetText('0');
+                  setIsFreeEntry(true);
+                  setTicketPriceText('0');
+                }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
                   cachetType === 'a_la_gorra'
                     ? 'bg-cyan-500 text-slate-950 border-cyan-500 shadow'
@@ -439,7 +485,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
             {cachetType === 'a_la_gorra' && (
               <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] text-cyan-200">
-                Evento publicado como <strong>{formatCachet(0, 'a_la_gorra')}</strong> ($ 0 caché fijo del bar; el público aporta a la gorra).
+                Evento publicado como <strong>{formatCachet(0, 'a_la_gorra')}</strong> ($ 0 caché fijo y entrada bloqueada en $ 0; el público aporta a la gorra).
               </div>
             )}
 
@@ -452,14 +498,18 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 <button
                   type="button"
                   data-testid="create-event-ticket-paid"
+                  disabled={cachetType === 'a_la_gorra'}
                   onClick={() => {
+                    if (cachetType === 'a_la_gorra') return;
                     setIsFreeEntry(false);
                     if (ticketPriceText === '0' || ticketPriceText === '') {
                       setTicketPriceText('8000');
                     }
                   }}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                    !isFreeEntry
+                    cachetType === 'a_la_gorra'
+                      ? 'bg-slate-900/50 text-slate-500 border-slate-800/70 opacity-45 cursor-not-allowed'
+                      : !isFreeEntry
                       ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow'
                       : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                   }`}
@@ -474,7 +524,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     setTicketPriceText('0');
                   }}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                    isFreeEntry
+                    isFreeEntry || cachetType === 'a_la_gorra'
                       ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow'
                       : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                   }`}
@@ -489,7 +539,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               )}
             </div>
 
-            <div className={`grid gap-2 ${cachetType === 'fijo' && !isFreeEntry ? 'grid-cols-3' : cachetType === 'fijo' || !isFreeEntry ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] font-semibold text-slate-400 mb-1">
                   Capacidad Sala
@@ -505,44 +555,76 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-100 focus:border-amber-500 outline-none"
                 />
               </div>
-              {cachetType === 'fijo' && (
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">
-                    Caché Músico (ARS)
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    required
-                    placeholder="Ej: 70000"
-                    value={baseCachetText}
-                    onChange={(e) => setBaseCachetText(sanitizeNumericInput(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-400 focus:border-amber-500 outline-none"
-                  />
-                </div>
-              )}
-              {!isFreeEntry && (
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">
-                    Precio Entrada (ARS)
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    required
-                    placeholder="8000"
-                    value={ticketPriceText}
-                    onChange={(e) => {
-                      const clean = sanitizeNumericInput(e.target.value);
-                      setTicketPriceText(clean);
-                      if (clean === '0') setIsFreeEntry(true);
-                    }}
-                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-400 focus:border-amber-500 outline-none"
-                  />
-                </div>
-              )}
+              <div>
+                <label
+                  htmlFor="create-event-base-cachet-input"
+                  className="block text-[10px] font-semibold text-slate-400 mb-1"
+                >
+                  Caché Músico (ARS)
+                </label>
+                <input
+                  id="create-event-base-cachet-input"
+                  data-testid="create-event-base-cachet-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={cachetType === 'a_la_gorra' ? 0 : 1}
+                  required={cachetType === 'fijo'}
+                  disabled={cachetType === 'a_la_gorra'}
+                  readOnly={cachetType === 'a_la_gorra'}
+                  placeholder="Ej: 70000"
+                  value={cachetType === 'a_la_gorra' ? '0' : baseCachetText}
+                  onChange={(e) => {
+                    if (cachetType === 'a_la_gorra') return;
+                    setBaseCachetText(sanitizeNumericInput(e.target.value));
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none ${
+                    cachetType === 'a_la_gorra'
+                      ? 'bg-slate-900/50 border-slate-800 text-slate-400 cursor-not-allowed'
+                      : 'bg-slate-900 border-slate-700 text-amber-400 focus:border-amber-500'
+                  }`}
+                />
+                {cachetType === 'a_la_gorra' && (
+                  <span className="mt-1 block text-[10px] text-cyan-300 font-semibold">
+                    Bloqueado en $ 0 (A la gorra)
+                  </span>
+                )}
+              </div>
+              <div>
+                <label
+                  htmlFor="create-event-ticket-price-input"
+                  className="block text-[10px] font-semibold text-slate-400 mb-1"
+                >
+                  Precio Entrada (ARS)
+                </label>
+                <input
+                  id="create-event-ticket-price-input"
+                  data-testid="create-event-ticket-price-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  required
+                  disabled={cachetType === 'a_la_gorra' || isFreeEntry}
+                  readOnly={cachetType === 'a_la_gorra' || isFreeEntry}
+                  placeholder="8000"
+                  value={cachetType === 'a_la_gorra' || isFreeEntry ? '0' : ticketPriceText}
+                  onChange={(e) => {
+                    if (cachetType === 'a_la_gorra' || isFreeEntry) return;
+                    const clean = sanitizeNumericInput(e.target.value);
+                    setTicketPriceText(clean);
+                    if (clean === '0') setIsFreeEntry(true);
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none ${
+                    cachetType === 'a_la_gorra' || isFreeEntry
+                      ? 'bg-slate-900/50 border-slate-800 text-slate-400 cursor-not-allowed'
+                      : 'bg-slate-900 border-slate-700 text-emerald-400 focus:border-amber-500'
+                  }`}
+                />
+                {(cachetType === 'a_la_gorra' || isFreeEntry) && (
+                  <span className="mt-1 block text-[10px] text-emerald-300 font-semibold">
+                    {cachetType === 'a_la_gorra' ? 'Bloqueado en $ 0 (A la gorra)' : 'Bloqueado en $ 0 (Gratis)'}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Política de Cancelación del Bar (Opcional) */}

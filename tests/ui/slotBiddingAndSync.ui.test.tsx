@@ -125,6 +125,30 @@ function seedFourSlotEvent() {
   localStorage.clear();
   localStorage.setItem('suena_ba_v3_role', 'musico');
   localStorage.setItem('suena_ba_v3_activeMusicianId', 'mus-1');
+  localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
+  localStorage.setItem(
+    'suena_ba_v3_venues',
+    JSON.stringify([
+      {
+        id: 'venue-1',
+        name: 'El templo de Palermo',
+        type: 'Club de Jazz',
+        address: 'Honduras 4800',
+        neighborhood: 'Palermo Hollywood',
+        coverPhoto: 'https://example.com/v1.jpg',
+        photos: ['https://example.com/v1.jpg'],
+        bio: 'Sala de prueba',
+        capacity: 80,
+        backline: ['Batería'],
+        acousticCharacteristics: 'Acústica',
+        hospitality: 'Camarín',
+        rating: 5,
+        reviewCount: 0,
+        ratingBreakdown: { soundQuality: 5, paymentReliability: 5, hospitality: 5, respect: 5 },
+        reviews: [],
+      },
+    ])
+  );
   localStorage.setItem(
     'suena_ba_v3_eventProposals',
     JSON.stringify([
@@ -355,6 +379,16 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('create-event-cachet-gorra'));
     });
+
+    const baseCachetInput = screen.getByTestId('create-event-base-cachet-input') as HTMLInputElement;
+    const ticketPriceInput = screen.getByTestId('create-event-ticket-price-input') as HTMLInputElement;
+    const paidEntryBtn = screen.getByTestId('create-event-ticket-paid') as HTMLButtonElement;
+    assert.strictEqual(baseCachetInput.disabled, true);
+    assert.strictEqual(baseCachetInput.value, '0');
+    assert.strictEqual(ticketPriceInput.disabled, true);
+    assert.strictEqual(ticketPriceInput.value, '0');
+    assert.strictEqual(paidEntryBtn.disabled, true);
+
     const titleInput = screen.getByPlaceholderText(/Noche de Jazz/i);
     await act(async () => {
       fireEvent.change(titleInput, { target: { value: 'Peña A La Gorra Test' } });
@@ -369,6 +403,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
     assert.ok(gorraEv);
     assert.strictEqual(gorraEv.cachetType, 'a_la_gorra');
     assert.strictEqual(gorraEv.baseCachetARS, 0);
+    assert.strictEqual(gorraEv.ticketPriceARS, 0);
 
     // Switch to Musico1 -> newly created event displays "A la gorra"
     await act(async () => {

@@ -62,8 +62,6 @@ import {
   ADMIN_URGENCY_EMAIL,
   makeUniqueId,
 } from '../utils/slotBidding.ts';
-import { supabase } from '../lib/supabaseClient.ts';
-import { mapVenue, mapMusician, mapOpenCall, mapAvailability, mapLiveShow } from '../lib/supabaseMappers.ts';
 import {
   auth,
   testFirestoreConnection,
@@ -75,6 +73,8 @@ import {
   subscribeToCloudState,
   mergeByIdWithCloudPriority,
   pushLocalCustomItemsToCloud,
+  purgeLegacyCloudDocs,
+  clearCloudWorkspace,
   syncVenueCreate,
   syncVenueRiderUpdate,
   syncEventProposalCreate,
@@ -268,15 +268,28 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_KEY_PREFIX = 'suena_ba_v3_';
+export const BLANK_SLATE_VERSION_KEY = 'degira:blank_slate_v1';
+const CLOUD_PURGED_VERSION_KEY = 'degira:cloud_purged_v1';
 
-// Auto-clean stale legacy mock data from localStorage
+// Limpieza única al pasar a inicio en blanco (borra eventos, locales y sesiones previas en caché)
 try {
-  const oldVenues = localStorage.getItem('suena_ba_v1_venues') || localStorage.getItem('suena_ba_v2_venues');
-  if (oldVenues && (oldVenues.includes('Thelonious') || oldVenues.includes('Café Berlín') || oldVenues.includes('Julieta'))) {
-    ['venues', 'musicians', 'openCalls', 'availabilities', 'liveShows', 'notifications'].forEach((key) => {
-      localStorage.removeItem(`suena_ba_v1_${key}`);
-      localStorage.removeItem(`suena_ba_v2_${key}`);
-    });
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(BLANK_SLATE_VERSION_KEY)) {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith('suena_ba_v1_') ||
+          key.startsWith('suena_ba_v2_') ||
+          key.startsWith('suena_ba_v3_') ||
+          key.startsWith('suenaba:') ||
+          key.startsWith('degira:'))
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(BLANK_SLATE_VERSION_KEY, '1');
   }
 } catch {
   // ignore
@@ -315,8 +328,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (saved && !hasLegacyString(saved)) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return mergeWithSeedProfiles(INITIAL_VENUES, parsed.map(normalizeCloudVenue));
+        if (Array.isArray(parsed)) {
+          return parsed.map(normalizeCloudVenue);
         }
       } catch {}
     }
@@ -458,14 +471,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (Array.isArray(parsed)) return parsed;
       } catch {}
     }
-    return [
-      {
-        badge: 'Espectador Frecuente',
-        promoCode: 'DEGIRA-BIENVENIDA-10',
-        discountPercent: 10,
-        earnedAt: offsetIsoDate(-10),
-      },
-    ];
+    return [];
   });
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
@@ -476,28 +482,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (Array.isArray(parsed)) return parsed;
       } catch {}
     }
-    return [
-      {
-        id: 'notif-1',
-        title: '¡Nueva postulación recibida!',
-        message: 'Músico Test 1 se postuló para tu próxima fecha en Bar Test 1.',
-        timestamp: 'Hace 2 horas',
-        read: false,
-        type: 'application',
-        targetRole: 'bar',
-        targetEntityId: 'venue-1',
-      },
-      {
-        id: 'notif-2',
-        title: '¡Propuesta directa de fecha!',
-        message: 'Bar Test 1 te envió una oferta para tocar próximamente.',
-        timestamp: 'Hace 4 horas',
-        read: false,
-        type: 'offer',
-        targetRole: 'musico',
-        targetEntityId: 'mus-1',
-      },
-    ];
+    return [];
   });
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
@@ -574,26 +559,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCloudSyncStatus('syncing');
       setCloudSyncError(null);
 
-      pushLocalCustomItemsToCloud({
-        uid: user.uid,
-        venues: venuesRef.current,
-        eventProposals: eventProposalsRef.current,
-        slotBids: slotBidsRef.current,
-        reviews360: reviews360Ref.current,
-      })
-        .catch((err) => {
+      const runCloudBootstrap = async () => {
+        try {
+          if (typeof localStorage !== 'undefined' && !localStorage.getItem(CLOUD_PURGED_VERSION_KEY)) {
+            await purgeLegacyCloudDocs(user.uid);
+            localStorage.setItem(CLOUD_PURGED_VERSION_KEY, '1');
+          }
+        } catch {
+          // ignore
+        }
+        try {
+          await pushLocalCustomItemsToCloud({
+            uid: user.uid,
+            venues: venuesRef.current,
+            eventProposals: eventProposalsRef.current,
+            slotBids: slotBidsRef.current,
+            reviews360: reviews360Ref.current,
+          });
+        } catch (err) {
           console.error('Error subiendo borradores locales a la nube:', err);
-        })
-        .finally(() => {
-          try {
-            unsubCloud = subscribeToCloudState({
-              uid: user.uid,
-              onVenues: (cloudVenues) => {
-                const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
-                setVenues((prev) =>
-                  mergeWithSeedProfiles(INITIAL_VENUES, mergeByIdWithCloudPriority(prev, normalizedCloud))
-                );
-              },
+        }
+      };
+
+      runCloudBootstrap().finally(() => {
+        try {
+          unsubCloud = subscribeToCloudState({
+            uid: user.uid,
+            onVenues: (cloudVenues) => {
+              const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
+              setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
+            },
               onEventProposals: (cloudEvents) => {
                 const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
                 const merged = mergeEventProposalsMonotonic(
@@ -765,54 +760,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(`${STORAGE_KEY_PREFIX}notifications`, JSON.stringify(notifications));
   }, [notifications]);
 
-  // Synchronize with Supabase Cloud Database (keeping strictly test entities, never legacy names)
-  useEffect(() => {
-    async function syncWithSupabase() {
-      if (!supabase) return;
-      try {
-        const mergeById = <T extends { id: string }>(base: T[], incoming: T[]): T[] => {
-          const map = new Map<string, T>();
-          base.forEach((item) => map.set(item.id, item));
-          incoming.forEach((item) => map.set(item.id, item));
-          return Array.from(map.values());
-        };
-
-        const { data: vData } = await supabase.from('venues').select('*');
-        if (vData && vData.length > 0) {
-          const testVenues = vData.map(mapVenue).filter((v) => v.name.includes('Test'));
-          if (testVenues.length > 0) setVenues((prev) => mergeById(INITIAL_VENUES, mergeById(prev, testVenues)));
-        }
-
-        const { data: mData } = await supabase.from('musicians').select('*');
-        if (mData && mData.length > 0) {
-          const testMusicians = mData.map(mapMusician).filter((m) => m.stageName.includes('Test'));
-          if (testMusicians.length > 0) setMusicians((prev) => mergeById(INITIAL_MUSICIANS, mergeById(prev, testMusicians)));
-        }
-
-        const { data: cData } = await supabase.from('open_calls').select('*');
-        if (cData && cData.length > 0) {
-          const testCalls = cData.map(mapOpenCall).filter((c) => c.venueName.includes('Test'));
-          if (testCalls.length > 0) setOpenCalls((prev) => mergeById(INITIAL_OPEN_CALLS, mergeById(prev, testCalls)));
-        }
-
-        const { data: aData } = await supabase.from('musician_availabilities').select('*');
-        if (aData && aData.length > 0) {
-          const testAvails = aData.map(mapAvailability).filter((a) => a.musicianName.includes('Test'));
-          if (testAvails.length > 0) setMusicianAvailabilities((prev) => mergeById(INITIAL_MUSICIAN_AVAILABILITIES, mergeById(prev, testAvails)));
-        }
-
-        const { data: sData } = await supabase.from('live_shows').select('*');
-        if (sData && sData.length > 0) {
-          const testShows = sData.map(mapLiveShow).filter((s) => s.venueName.includes('Test'));
-          if (testShows.length > 0) setLiveShows((prev) => mergeById(INITIAL_LIVE_SHOWS, mergeById(prev, testShows)));
-        }
-      } catch {
-        // Fallback to initial seed if offline or tables not yet migrated
-      }
-    }
-    syncWithSupabase();
-  }, []);
-
   const resolvedBarOwnerId = resolveBarOwnerId({
     activeBarAccountId,
     activeVenueId,
@@ -832,7 +779,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ownedVenues.find((v) => v.id === activeVenueId) ||
     ownedVenues[0] ||
     venues.find((v) => v.id === activeVenueId) ||
-    buildFallbackVenueProfile(activeVenueId, resolvedBarOwnerId, role === 'bar' ? storedUserName : undefined);
+    (venues.length > 0
+      ? buildFallbackVenueProfile(activeVenueId, resolvedBarOwnerId, role === 'bar' ? storedUserName : undefined)
+      : undefined);
   const currentPublicUser =
     publicUsers.find((u) => u.id === activePublicUserId) ||
     buildFallbackPublicUserProfile(activePublicUserId, role === 'espectador' ? storedUserName : undefined);
@@ -897,7 +846,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? (currentPublicUser?.name || 'Usuario Público 1')
       : role === 'musico'
       ? (currentMusician?.stageName || 'Músico Test 1')
-      : (currentVenue?.name || 'Bar Test 1')
+      : (currentVenue?.name || 'Anfitrión de Bar')
   );
 
   const publishOpenCall = (callData: Omit<VenueOpenCall, 'id' | 'applications' | 'createdAt' | 'status'>) => {
@@ -1398,8 +1347,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const codeNumber = Math.floor(1000 + Math.random() * 9000);
     const barTag = data.venueId === 'venue-2' ? 'BAR2' : data.venueId === 'venue-1' ? 'BAR1' : 'BAR';
     const nowIso = new Date().toISOString();
+    const normalizedCachetType = data.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
+    const normalizedBaseCachet =
+      normalizedCachetType === 'a_la_gorra' ? 0 : Math.max(0, Number(data.baseCachetARS) || 0);
     const normalizedTicketPrice =
-      data.ticketPriceARS !== undefined && Number.isFinite(Number(data.ticketPriceARS))
+      normalizedCachetType === 'a_la_gorra'
+        ? 0
+        : data.ticketPriceARS !== undefined && Number.isFinite(Number(data.ticketPriceARS))
         ? Math.max(0, Number(data.ticketPriceARS))
         : 8000;
     const normalizedCancelDays =
@@ -1411,6 +1365,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { cancelDaysBefore: _ignoredCancelDays, ...restProposalData } = data;
     const newProposal: EventProposal = {
       ...restProposalData,
+      cachetType: normalizedCachetType,
+      baseCachetARS: normalizedBaseCachet,
       ticketPriceARS: normalizedTicketPrice,
       ...(normalizedCancelDays !== undefined ? { cancelDaysBefore: normalizedCancelDays } : {}),
       id: makeUniqueId('ev'),
@@ -2497,7 +2453,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const totalARS = unitPrice * partySize;
     const isFree = unitPrice === 0;
     const resolvedEventCode =
-      event?.eventCode || `DG-BAR1-${Math.floor(1000 + Math.random() * 9000)}`;
+      event?.eventCode || `DG-BAR-${Math.floor(1000 + Math.random() * 9000)}`;
     const qrTicketCode = isFree
       ? `DeGira:Reserva:${eventId}:${resolvedEventCode}:${resolvedUserId}:${partySize}p`
       : undefined;
@@ -2507,9 +2463,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       eventId,
       eventTitle: event?.title || 'Show en Vivo',
       eventCode: resolvedEventCode,
-      venueId: event?.venueId || 'venue-1',
-      venueName: event?.venueName || 'Bar Test 1',
-      venueAddress: event?.venueAddress || 'Honduras 4800',
+      venueId: event?.venueId || '',
+      venueName: event?.venueName || 'Local DeGira',
+      venueAddress: event?.venueAddress || 'Buenos Aires',
       venueNeighborhood: event?.venueNeighborhood || 'Palermo Soho',
       eventDate: event?.date || offsetIsoDate(5),
       eventStartTime: event?.startTime || '21:00',
@@ -2564,8 +2520,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toEmail: resolvedEmail,
         userName: resolvedName,
         eventTitle: event?.title || 'Show en Vivo',
-        venueName: event?.venueName || 'Bar Test 1',
-        venueAddress: event?.venueAddress || 'Honduras 4800',
+        venueName: event?.venueName || 'Local DeGira',
+        venueAddress: event?.venueAddress || 'Buenos Aires',
         eventDate: event?.date || offsetIsoDate(5),
         eventTime: `${event?.startTime || '21:00'} hs`,
         partySize,
@@ -3049,11 +3005,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetAllData = () => {
     localStorage.clear();
+    try {
+      localStorage.setItem(BLANK_SLATE_VERSION_KEY, '1');
+      localStorage.setItem(CLOUD_PURGED_VERSION_KEY, '1');
+    } catch {
+      // ignore
+    }
     setRole('espectador');
     setActiveMusicianId('mus-1');
     setActiveVenueId('venue-1');
     setActiveBarAccountId('venue-1');
     setActivePublicUserId('user-pub-1');
+    venuesRef.current = INITIAL_VENUES;
     setVenues(INITIAL_VENUES);
     setMusicians(INITIAL_MUSICIANS);
     setPublicUsers(INITIAL_PUBLIC_USERS);
@@ -3061,25 +3024,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setMusicianAvailabilities(INITIAL_MUSICIAN_AVAILABILITIES);
     setLiveShows(INITIAL_LIVE_SHOWS);
     setReservations(INITIAL_SPECTATOR_RESERVATIONS);
-    const initialArchived = archivePastEvents(INITIAL_EVENT_PROPOSALS).events;
-    eventProposalsRef.current = initialArchived;
-    setEventProposals(initialArchived);
-    setSlotBids(INITIAL_SLOT_BIDS);
-    setPublicEventReservations(INITIAL_EVENT_RESERVATIONS);
-    setReviews360(INITIAL_REVIEWS_360);
+    eventProposalsRef.current = [];
+    setEventProposals([]);
+    slotBidsRef.current = [];
+    setSlotBids([]);
+    publicEventReservationsRef.current = [];
+    setPublicEventReservations([]);
+    reviews360Ref.current = [];
+    setReviews360([]);
+    setSpectatorBenefits([]);
     setStoredUserName('');
-    setNotifications([
-      {
-        id: 'notif-1',
-        title: '¡Nueva postulación recibida!',
-        message: 'Músico Test 1 se postuló para tu próxima fecha en Bar Test 1.',
-        timestamp: 'Hace 2 horas',
-        read: false,
-        type: 'application',
-        targetRole: 'bar',
-        targetEntityId: 'venue-1',
-      },
-    ]);
+    setNotifications([]);
+    if (firebaseUser) {
+      clearCloudWorkspace(firebaseUser.uid).catch(() => {});
+    }
   };
 
   const loginAsAccount = (account: TestAccount) => {
@@ -3164,16 +3122,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (params.role === 'bar') {
       const existing = venues.find((v) => v.id === entityId);
       resolvedDisplayName = explicitName || existing?.name || fallbackName;
-      setVenues((prev) => {
-        const found = prev.find((v) => v.id === entityId);
-        if (found) {
-          if (explicitName && found.name !== explicitName) {
-            return prev.map((v) => (v.id === entityId ? { ...v, name: explicitName } : v));
-          }
-          return prev;
+      if (existing) {
+        if (explicitName && existing.name !== explicitName) {
+          setVenues((prev) => prev.map((v) => (v.id === entityId ? { ...v, name: explicitName } : v)));
         }
-        return [...prev, buildFallbackVenueProfile(entityId, entityId, resolvedDisplayName)];
-      });
+      } else if (explicitName) {
+        setVenues((prev) => [...prev, buildFallbackVenueProfile(entityId, entityId, resolvedDisplayName)]);
+      }
       setActiveBarAccountId(entityId);
       setActiveVenueId(entityId);
     } else {
