@@ -276,7 +276,7 @@ Detalles:
 - Horario solicitado: ${params.slotTime}
 - Caché propuesto: ${cachetLabel}
 
-Entrá al Panel del Bar en "Postulaciones de Músicos" para aceptar, enviar contraoferta o rechazar.
+Entrá al Panel del Bar en "Mis Eventos" para aceptar, enviar contraoferta o rechazar.
 
 Equipo DeGira`,
     type: 'proposal_to_bar',

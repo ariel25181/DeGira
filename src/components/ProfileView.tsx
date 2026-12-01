@@ -1792,10 +1792,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               {onSelectTab && (
                                 <button
                                   type="button"
-                                  onClick={() => onSelectTab('acuerdos')}
+                                  onClick={() => onSelectTab('convocatorias')}
                                   className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px]"
                                 >
-                                  Ver negociaciones
+                                  Ver en Mis Eventos
                                 </button>
                               )}
                             </div>

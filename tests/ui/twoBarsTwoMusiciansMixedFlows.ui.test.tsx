@@ -319,10 +319,10 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }));
     });
 
-    // Bar 1 opens counteroffer inline form in AgreementsAndReviewsView & sends 50,000
+    // Bar 1 opens counteroffer inline form directly in OpenCallsView & sends 50,000
     await switchActor('ActAsBar1');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Contraproponer/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /Contraproponer/i })[0]);
     });
     const amountInputBar = document.querySelector('input[type="number"]') as HTMLInputElement;
     await act(async () => {
@@ -356,9 +356,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
     // Bar 1 now sees Aceptar Propuesta and accepts 55,000!
     await switchActor('ActAsBar1');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Aceptar Propuesta/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /Aceptar Propuesta/i })[0]);
     });
-    screen.getByText(/Acordado con: Músico Test 1 \(\$ 55\.000\)/i);
+    assert.ok(screen.getAllByText(/Acordado con: Músico Test 1 \(\$ 55\.000\)/i).length >= 1);
   });
 
   it('50. Musician 2 rejects Bar 2 counteroffer in UI -> slot frees to libre -> Musician 1 bids and wins it', async () => {
@@ -413,9 +413,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
 
     await switchActor('ActAsBar2');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Aceptar Propuesta/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /Aceptar Propuesta/i })[0]);
     });
-    screen.getByText(/Acordado con: Músico Test 1/i);
+    assert.ok(screen.getAllByText(/Acordado con: Músico Test 1/i).length >= 1);
   });
 
   it('51. 2-click inline retraction on a BLOCKED (pendiente_bar) bid works without window.confirm and frees slot for Musician 2', async () => {
@@ -543,10 +543,10 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
     await renderHarness();
     // Bar 1 accepts -> para_publicar
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Aceptar Propuesta/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /Aceptar Propuesta/i })[0]);
     });
-    screen.getByText(/Lista para Publicar/i);
-    screen.getByRole('button', { name: /Publicar en Cartelera \(Manual\)/i });
+    assert.ok(screen.getAllByText(/Lista para Publicar/i).length >= 1);
+    assert.ok(screen.getAllByRole('button', { name: /Publicar en Cartelera \(Manual\)/i }).length >= 1);
 
     // Mus 1 retracts the accepted slot
     await switchActor('ActAsMus1');
@@ -706,7 +706,7 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
 
     await renderHarness();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Contraproponer/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /Contraproponer/i })[0]);
     });
     const input = document.querySelector('input[type="number"]') as HTMLInputElement;
     await act(async () => {

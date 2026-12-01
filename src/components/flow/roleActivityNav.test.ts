@@ -52,9 +52,9 @@ test('ROLE_ACTIVITIES forward and backward sequential order for Musician', () =>
   assert.strictEqual(currentIndex, 0);
 });
 
-test('Anfitrión bar activities cover open calls, agreements, and venue profile only', () => {
+test('Anfitrión bar activities cover open calls (with inline postulations) and venue profile only', () => {
   const barActs = ROLE_ACTIVITIES.bar.map((a) => a.id);
-  assert.deepStrictEqual(barActs, ['convocatorias', 'acuerdos', 'perfil']);
+  assert.deepStrictEqual(barActs, ['convocatorias', 'perfil']);
 });
 
 test('Público general activities strictly cover catalog and profile only', () => {

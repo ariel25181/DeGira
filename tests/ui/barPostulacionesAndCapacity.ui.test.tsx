@@ -352,12 +352,8 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     screen.getByText('Correo para Bar Test 1');
     assert.strictEqual(screen.queryByText('Correo privado Músico Test 1'), null);
 
-    // Expand negotiations in OpenCallsView and accept pending bid
-    const expandBtn = screen.getByRole('button', { name: /Ver Negociaciones de Músicos/i });
-    await act(async () => {
-      fireEvent.click(expandBtn);
-    });
-
+    // Postulations & negotiations are immediately visible inside the Bar event card (no extra click needed)
+    screen.getByRole('button', { name: /Postulaciones y Negociaciones/i });
     const acceptBtn = screen.getByRole('button', { name: /Aceptar Propuesta/i });
     await act(async () => {
       fireEvent.click(acceptBtn);
@@ -476,10 +472,8 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     // Pending badge shows 1 before publishing
     assert.strictEqual(screen.getByTestId('pending-bar-bids-badge').textContent, '1');
 
-    // Expand negotiations inside OpenCallsView -> verify bid cards include target slot times
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Ver Negociaciones de Músicos \(2\)/i }));
-    });
+    // Negotiations are expanded by default inside OpenCallsView -> bid cards include target slot times immediately
+    screen.getByRole('button', { name: /Postulaciones y Negociaciones \(2\)/i });
     assert.ok(screen.getAllByText(/Horario 21:00 a 22:00 hs/i).length >= 2);
     assert.ok(screen.getAllByText(/Horario 22:15 a 23:30 hs/i).length >= 2);
 

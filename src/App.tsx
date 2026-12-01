@@ -76,7 +76,7 @@ function MainApp() {
         setActiveTab('convocatorias');
       }
     } else if (role === 'bar') {
-      if (activeTab !== 'convocatorias' && activeTab !== 'acuerdos' && activeTab !== 'perfil') {
+      if (activeTab !== 'convocatorias' && activeTab !== 'perfil') {
         setActiveTab('convocatorias');
       }
     }
@@ -509,6 +509,7 @@ function MainApp() {
             <OpenCallsView
               onOpenPublishModal={() => setIsPublishCallModalOpen(true)}
               onOpenApplyModal={handleOpenApplyModal}
+              onOpenReview360={handleOpenReview360}
               onViewVenue={handleViewVenueProfile}
               onViewMusician={handleViewMusicianProfile}
             />
@@ -626,7 +627,7 @@ function MainApp() {
         onRateItem={handleRatePendingItem}
         onGoToPendingTab={() => {
           setIsIconMenuOpen(false);
-          setActiveTab(role === 'espectador' ? 'perfil' : 'acuerdos');
+          setActiveTab(role === 'musico' ? 'acuerdos' : role === 'bar' ? 'convocatorias' : 'perfil');
         }}
       />
 

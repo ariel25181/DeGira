@@ -222,10 +222,10 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
     const prevBtn = screen.getByRole('button', { name: /Atrás/ });
     assert.strictEqual((prevBtn as HTMLButtonElement).disabled, true);
 
-    // Click Adelante -> moves to acuerdos
+    // Click Adelante -> moves directly to perfil (since Bar has 2 activities: Mis Eventos and Mi Bar & Sala)
     const nextBtn = screen.getByRole('button', { name: /Adelante/ });
     fireEvent.click(nextBtn);
-    assert.strictEqual(screen.getByTestId('current-tab').textContent, 'acuerdos');
+    assert.strictEqual(screen.getByTestId('current-tab').textContent, 'perfil');
 
     // Now Backward is enabled -> click Atrás -> moves back to convocatorias
     assert.strictEqual((prevBtn as HTMLButtonElement).disabled, false);
@@ -250,16 +250,16 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
       />
     );
 
-    // Check modal contents
+    // Check modal contents (2 focused activities for Bar; Postulaciones is integrated in Mis Eventos)
     screen.getByText('Menú de Actividades');
     screen.getByText('Modo Bar');
     screen.getByText('Mis Eventos & Estados');
-    screen.getByText('Postulaciones de Músicos');
     screen.getByText('Mi Bar & Control de Puerta');
+    assert.strictEqual(screen.queryByText('Postulaciones de Músicos'), null);
 
     // Click on an activity card
-    fireEvent.click(screen.getByText('Postulaciones de Músicos'));
-    assert.strictEqual(selected, 'acuerdos');
+    fireEvent.click(screen.getByText('Mi Bar & Control de Puerta'));
+    assert.strictEqual(selected, 'perfil');
 
     // Test actions
     fireEvent.click(screen.getByText('Tour'));

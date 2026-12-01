@@ -505,6 +505,17 @@ test('Cascading filter builders dynamically scope counts, child dropdown options
     date: '2028-11-25',
     status: 'publicada',
     targetGenres: ['Rock'],
+    slots: [
+      {
+        id: 'sc',
+        startTime: '21:00',
+        endTime: '22:00',
+        requiredMusicians: 2,
+        status: 'confirmado',
+        assignedMusicianId: 'mus-1',
+        assignedMusicianName: 'Músico Test 1',
+      },
+    ],
   });
   const evPastRateB1 = makeEvent({
     id: 'ev-b1-past',
@@ -539,10 +550,37 @@ test('Cascading filter builders dynamically scope counts, child dropdown options
     nowMs,
   });
 
-  // 1. OpenCalls Musician cascade: selecting La Subasta when selectedStatus='abiertas' auto-switches to 'cerradas'
-  const classify = (p: EventProposal) => (p.status === 'propuesta' ? 'abiertas' : 'cerradas');
+  const evUnagreedSubasta = makeEvent({
+    id: 'ev-sub-other',
+    venueId: 'venue-other',
+    venueName: 'Otro Bar',
+    date: '2028-11-28',
+    status: 'publicada',
+    slots: [
+      {
+        id: 'so',
+        startTime: '20:30',
+        endTime: '21:30',
+        requiredMusicians: 2,
+        status: 'confirmado',
+        assignedMusicianId: 'mus-2',
+        assignedMusicianName: 'Músico Test 2',
+      },
+    ],
+  });
+
+  // 1. OpenCalls Musician cascade: 3 statuses only (abiertas, cerradas agreed, a_calificar agreed);
+  // unagreed published/archived events are excluded from both status counts and venueOptions!
+  const classify = (p: EventProposal): 'abiertas' | 'cerradas' | null => {
+    if (p.date === '2026-11-28') return null; // archived past event -> only in a_calificar if agreed
+    if (p.status === 'propuesta') return 'abiertas';
+    if (p.status === 'publicada' && p.slots.some((s) => s.assignedMusicianId === 'mus-1')) {
+      return 'cerradas';
+    }
+    return null;
+  };
   const subastaCascade = buildOpenCallsMusicianCascade({
-    eventProposals: [evOpenB1, evClosedSubasta, evPastRateB1],
+    eventProposals: [evOpenB1, evClosedSubasta, evPastRateB1, evUnagreedSubasta],
     venues: sampleVenues,
     pendingReviewByEventId: byEventId,
     classifyProposal: classify,
@@ -550,6 +588,12 @@ test('Cascading filter builders dynamically scope counts, child dropdown options
     selectedStatus: 'abiertas',
     selectedEventId: 'ev-b1-open',
   });
+  assert.deepEqual(
+    subastaCascade.statusOptions.map((o) => o.value),
+    ['abiertas', 'cerradas', 'a_calificar']
+  );
+  assert.equal(subastaCascade.venueOptions.find((o) => o.value === 'todos')?.count, 3);
+  assert.equal(subastaCascade.venueOptions.some((o) => o.value === 'venue-other'), false);
   assert.equal(subastaCascade.effectiveStatus, 'cerradas');
   assert.equal(subastaCascade.effectiveEventId, 'todos');
   assert.equal(subastaCascade.statusOptions.find((o) => o.value === 'abiertas')?.count, 0);

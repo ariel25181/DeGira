@@ -963,17 +963,15 @@ export interface DropdownOption {
 }
 
 export type MusicianOpenCallStatusFilter =
-  | 'todas'
   | 'abiertas'
   | 'cerradas'
-  | 'a_calificar'
-  | 'archivados';
+  | 'a_calificar';
 
 export function buildOpenCallsMusicianCascade(params: {
   eventProposals: EventProposal[];
   venues: VenueProfile[];
   pendingReviewByEventId: Map<string, PendingReviewItem>;
-  classifyProposal: (p: EventProposal) => 'abiertas' | 'cerradas' | 'archivados';
+  classifyProposal: (p: EventProposal) => 'abiertas' | 'cerradas' | null;
   selectedVenueId: string;
   selectedStatus: MusicianOpenCallStatusFilter;
   selectedEventId: string;
@@ -995,8 +993,13 @@ export function buildOpenCallsMusicianCascade(params: {
     selectedEventId,
   } = params;
 
+  const scopedProposals = eventProposals.filter((p) => {
+    const cls = classifyProposal(p);
+    return cls === 'abiertas' || cls === 'cerradas' || pendingReviewByEventId.has(p.id);
+  });
+
   const venueMap = new Map<string, { id: string; name: string; count: number }>();
-  for (const ev of eventProposals) {
+  for (const ev of scopedProposals) {
     const matched = venues.find((v) => v.id === ev.venueId);
     const cur = venueMap.get(ev.venueId);
     if (cur) {
@@ -1015,8 +1018,8 @@ export function buildOpenCallsMusicianCascade(params: {
   const venueOptions: DropdownOption[] = [
     {
       value: 'todos',
-      label: `Todos los locales (${eventProposals.length})`,
-      count: eventProposals.length,
+      label: `Todos los locales (${scopedProposals.length})`,
+      count: scopedProposals.length,
       testId: 'musician-calls-venue-filter-todos',
     },
     ...venueList.map((v) => ({
@@ -1029,21 +1032,14 @@ export function buildOpenCallsMusicianCascade(params: {
 
   const venueScoped =
     selectedVenueId === 'todos'
-      ? eventProposals
-      : eventProposals.filter((p) => p.venueId === selectedVenueId);
+      ? scopedProposals
+      : scopedProposals.filter((p) => p.venueId === selectedVenueId);
 
   const openList = venueScoped.filter((p) => classifyProposal(p) === 'abiertas');
   const closedList = venueScoped.filter((p) => classifyProposal(p) === 'cerradas');
   const rateList = venueScoped.filter((p) => pendingReviewByEventId.has(p.id));
-  const archivedList = venueScoped.filter((p) => classifyProposal(p) === 'archivados');
 
   const statusOptions: DropdownOption[] = [
-    {
-      value: 'todas',
-      label: `Todos los estados (${venueScoped.length})`,
-      count: venueScoped.length,
-      testId: 'musician-calls-all-tab',
-    },
     {
       value: 'abiertas',
       label: `Abiertas (${openList.length})`,
@@ -1062,40 +1058,32 @@ export function buildOpenCallsMusicianCascade(params: {
       count: rateList.length,
       testId: 'musician-calls-rate-tab',
     },
-    {
-      value: 'archivados',
-      label: `Archivados / Cancelados (${archivedList.length})`,
-      count: archivedList.length,
-      testId: 'musician-calls-archived-tab',
-    },
   ];
 
   const countFor = (st: MusicianOpenCallStatusFilter) => {
-    if (st === 'todas') return venueScoped.length;
     if (st === 'abiertas') return openList.length;
     if (st === 'cerradas') return closedList.length;
-    if (st === 'a_calificar') return rateList.length;
-    return archivedList.length;
+    return rateList.length;
   };
 
-  let effectiveStatus = selectedStatus;
-  if (selectedVenueId !== 'todos' && countFor(selectedStatus) === 0 && venueScoped.length > 0) {
-    const firstNonEmpty = (['abiertas', 'cerradas', 'a_calificar', 'archivados'] as const).find(
+  let effectiveStatus: MusicianOpenCallStatusFilter =
+    selectedStatus === 'abiertas' || selectedStatus === 'cerradas' || selectedStatus === 'a_calificar'
+      ? selectedStatus
+      : 'abiertas';
+
+  if (selectedVenueId !== 'todos' && countFor(effectiveStatus) === 0 && venueScoped.length > 0) {
+    const firstNonEmpty = (['abiertas', 'cerradas', 'a_calificar'] as const).find(
       (st) => countFor(st) > 0
     );
-    effectiveStatus = firstNonEmpty || 'todas';
+    effectiveStatus = firstNonEmpty || 'abiertas';
   }
 
   const stateScoped =
-    effectiveStatus === 'todas'
-      ? venueScoped
-      : effectiveStatus === 'abiertas'
+    effectiveStatus === 'abiertas'
       ? openList
       : effectiveStatus === 'cerradas'
       ? closedList
-      : effectiveStatus === 'a_calificar'
-      ? rateList
-      : archivedList;
+      : rateList;
 
   const eventOptions: DropdownOption[] = [
     {

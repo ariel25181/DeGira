@@ -21,6 +21,7 @@ import {
   getMusicianCancellationPolicyState,
   getSlotDisplayState,
   hasEventPurchasedPaidTickets,
+  hasMusicianAgreedOnEvent,
   isBidVisibleToViewer,
   isEventArchived,
   isEventVisibleInConvocatorias,
@@ -2139,3 +2140,32 @@ test('63. applyPublishEventTransition annuls contraoferta_musico and pendiente_b
   assert.equal(pub.updatedEvent.slots[2].status, 'libre');
   assert.equal(pub.slotBids.find((b) => b.id === 'b-m1')?.status, 'aceptada');
 });
+
+test('64. hasMusicianAgreedOnEvent matches confirmed slot or accepted non-retracted bid only for that musician', () => {
+  const ev = makeProposal({
+    id: 'ev-agreed-check',
+    status: 'publicada',
+    slots: [
+      {
+        id: 's1',
+        startTime: '21:00',
+        endTime: '22:00',
+        requiredMusicians: 2,
+        status: 'confirmado',
+        assignedMusicianId: 'mus-1',
+        assignedMusicianName: 'Músico Test 1',
+      },
+      { id: 's2', startTime: '22:15', endTime: '23:15', requiredMusicians: 2, status: 'libre' },
+    ],
+  });
+  const pendingBidM2 = makeBid({ id: 'b-p2', eventId: ev.id, slotId: 's2', musicianId: 'mus-2', status: 'pendiente_bar' });
+  const retractedAccM3 = makeBid({ id: 'b-r3', eventId: ev.id, slotId: 's2', musicianId: 'mus-3', status: 'aceptada', retracted: true });
+  const acceptedBidM4 = makeBid({ id: 'b-a4', eventId: ev.id, slotId: 's2', musicianId: 'mus-4', status: 'aceptada' });
+
+  assert.equal(hasMusicianAgreedOnEvent(ev, 'mus-1', []), true);
+  assert.equal(hasMusicianAgreedOnEvent(ev, 'mus-2', [pendingBidM2]), false);
+  assert.equal(hasMusicianAgreedOnEvent(ev, 'mus-3', [retractedAccM3]), false);
+  assert.equal(hasMusicianAgreedOnEvent(ev, 'mus-4', [acceptedBidM4]), true);
+  assert.equal(hasMusicianAgreedOnEvent(ev, undefined, [acceptedBidM4]), false);
+});
+

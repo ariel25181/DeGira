@@ -2058,26 +2058,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setEventProposals(transition.eventProposals);
     }
 
+    const targetPushUrl = role === 'bar' ? '/#acuerdos' : '/#convocatorias';
     if (action === 'accept') {
       sendPushNotification({
         title: '🎸 ¡Propuesta de Fecha Aceptada!',
         body: `${role === 'bar' ? event.venueName : updatedBid.musicianName} aceptó el acuerdo para el show "${event.title}".`,
         targetRole: role === 'bar' ? 'musico' : 'bar',
-        url: '/#acuerdos',
+        url: targetPushUrl,
       });
     } else if (action === 'reject') {
       sendPushNotification({
         title: 'Fecha no concertada',
         body: `Propuesta rechazada para "${event.title}". El horario volvió a quedar disponible.`,
         targetRole: role === 'bar' ? 'musico' : 'bar',
-        url: '/#acuerdos',
+        url: targetPushUrl,
       });
     } else if (action === 'counter') {
       sendPushNotification({
         title: '💬 Nueva Contraoferta de Caché',
         body: `${role === 'bar' ? event.venueName : updatedBid.musicianName} propuso ${newCachetLabel}.`,
         targetRole: role === 'bar' ? 'musico' : 'bar',
-        url: '/#acuerdos',
+        url: targetPushUrl,
       });
     }
 

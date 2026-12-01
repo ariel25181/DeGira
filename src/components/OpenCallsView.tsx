@@ -32,6 +32,8 @@ import { CachetMode, EventProposal, EventSlot, MusicianSlotBid } from '../types/
 import { formatARS, formatCachet, formatDateBA, sanitizeNumericInput } from '../utils/bookingLogic.ts';
 import {
   getSlotDisplayState,
+  hasOpenSlotsInProposal,
+  hasMusicianAgreedOnEvent,
   isEventVisibleInConvocatorias,
   isBidVisibleToViewer,
   getEffectiveEventStatus,
@@ -61,11 +63,13 @@ import { MusicianBidModal } from './modals/MusicianBidModal.tsx';
 interface OpenCallsViewProps {
   onOpenPublishModal?: () => void;
   onOpenApplyModal?: (call: any) => void;
+  onOpenReview360?: (event: EventProposal) => void;
   onViewVenue: (venueId: string) => void;
   onViewMusician: (musicianId: string) => void;
 }
 
 export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
+  onOpenReview360,
   onViewVenue,
   onViewMusician,
 }) => {
@@ -112,8 +116,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [urgencyError, setUrgencyError] = useState<string | null>(null);
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
-  // Expandable proposal details
+  // Expandable proposal details (Bar defaults to expanded so postulations appear directly inside each event)
   const [expandedProposalId, setExpandedProposalId] = useState<string | null>(null);
+  const [collapsedBarProposalIds, setCollapsedBarProposalIds] = useState<Record<string, boolean>>({});
 
   // Cascading status & event filters for bar & musician
   const [barStatusFilter, setBarStatusFilter] = useState<'todos' | EventDisplayState>('todos');
@@ -141,6 +146,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setUrgencyEventId(null);
     setUrgencyReason('');
     setUrgencyError(null);
+    setCollapsedBarProposalIds({});
     setBarStatusFilter('todos');
     setBarEventFilter('todos');
     setMusicianVenueFilter('todos');
@@ -148,10 +154,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setMusicianEventFilter('todos');
   }, [role, currentVenue?.id, currentMusician?.id]);
 
+  const resolvedViewerMusicianId =
+    role === 'musico' ? currentMusician?.id || activeMusicianId : undefined;
+
   const { byEventId: pendingReviewByEventId } = getPendingReviewMapForActor({
     role,
     activeVenueId: currentVenue?.id,
-    activeMusicianId: currentMusician?.id,
+    activeMusicianId: resolvedViewerMusicianId,
     eventProposals,
     liveShows,
     publicEventReservations,
@@ -161,22 +170,38 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
   const classifyMusicianProposal = (
     p: EventProposal
-  ): 'abiertas' | 'cerradas' | 'archivados' => {
-    if (
-      isEventVisibleInConvocatorias({
-        proposal: p,
-        role: 'musico',
-        slotBids,
-        musicianId: currentMusician?.id,
-      })
-    ) {
+  ): 'abiertas' | 'cerradas' | null => {
+    const eff = getEffectiveEventStatus(p, nowTickMs);
+    if (eff === 'cancelada' || eff === 'archivado') {
+      return null;
+    }
+    if (eff === 'propuesta') {
       return 'abiertas';
     }
-    const eff = getEffectiveEventStatus(p, nowTickMs);
-    if (eff === 'archivado' || eff === 'cancelada') {
-      return 'archivados';
+    if (eff === 'para_publicar') {
+      if (hasOpenSlotsInProposal(p, slotBids)) {
+        return 'abiertas';
+      }
+      if (
+        resolvedViewerMusicianId &&
+        slotBids.some(
+          (b) =>
+            b.eventId === p.id &&
+            b.musicianId === resolvedViewerMusicianId &&
+            !b.retracted &&
+            b.status !== 'rechazada' &&
+            b.status !== 'aceptada'
+        )
+      ) {
+        return 'abiertas';
+      }
+      return hasMusicianAgreedOnEvent(p, resolvedViewerMusicianId, slotBids)
+        ? 'cerradas'
+        : null;
     }
-    return 'cerradas';
+    return hasMusicianAgreedOnEvent(p, resolvedViewerMusicianId, slotBids)
+      ? 'cerradas'
+      : null;
   };
 
   const musicianCascade =
@@ -237,7 +262,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   );
 
   const toggleExpand = (id: string) => {
-    setExpandedProposalId((prev) => (prev === id ? null : id));
+    if (role === 'bar') {
+      setCollapsedBarProposalIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    } else {
+      setExpandedProposalId((prev) => (prev === id ? null : id));
+    }
   };
 
   const handleOpenBidding = (event: EventProposal, slot: EventSlot) => {
@@ -464,12 +493,10 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             <p className="text-xs text-slate-500">
               {role === 'musico'
                 ? musicianCascade?.effectiveStatus === 'abiertas'
-                  ? 'Las convocatorias con horarios ya acordados o publicadas pasan a "Publicadas / Completas" y a Cartelera.'
+                  ? 'No hay convocatorias abiertas en este filtro. Las fechas publicadas donde acordaste pasan a "Publicadas / Completas".'
                   : musicianCascade?.effectiveStatus === 'a_calificar'
                   ? 'Aquí aparecerán los eventos que finalizaste con el bar y tienen calificación pendiente.'
-                  : musicianCascade?.effectiveStatus === 'archivados'
-                  ? 'Aquí aparecerán los eventos ya finalizados (archivados) o cancelados en modo solo lectura.'
-                  : 'Todavía no hay fechas publicadas o con todos sus horarios cerrados.'
+                  : 'Todavía no tenés eventos publicados o completos en los que hayas acordado.'
                 : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
                 ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
                 : 'Creá una nueva propuesta con el botón superior.'}
@@ -489,7 +516,10 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           </div>
         ) : (() => {
           const renderProposalCard = (proposal: EventProposal) => {
-            const isExpanded = expandedProposalId === proposal.id;
+            const isExpanded =
+              role === 'bar'
+                ? !collapsedBarProposalIds[proposal.id]
+                : expandedProposalId === proposal.id;
             const effectiveStatus = getEffectiveEventStatus(proposal);
             const pendingReviewItem = pendingReviewByEventId.get(proposal.id);
             const isArchived = effectiveStatus === 'archivado';
@@ -497,7 +527,6 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             const isReadOnly = isArchived || isCancelled;
             const eventLastAction = getEventLastActionInfo(proposal, slotBids);
 
-            const resolvedViewerMusicianId = role === 'musico' ? (currentMusician?.id || activeMusicianId) : undefined;
             const proposalBids = slotBids.filter(
               (b) =>
                 b.eventId === proposal.id &&
@@ -570,13 +599,26 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     {/* Status Badge */}
                     <div className="shrink-0 self-start flex flex-wrap items-center gap-1.5">
                       {pendingReviewItem && (
-                        <span
-                          data-testid={`event-pending-review-badge-${proposal.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-amber-500/20 text-amber-300 border-amber-500/50"
-                        >
-                          <Star className="w-3 h-3 fill-amber-400" />
-                          <span>A calificar</span>
-                        </span>
+                        <>
+                          <span
+                            data-testid={`event-pending-review-badge-${proposal.id}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-amber-500/20 text-amber-300 border-amber-500/50"
+                          >
+                            <Star className="w-3 h-3 fill-amber-400" />
+                            <span>A calificar</span>
+                          </span>
+                          {pendingReviewItem.availability.isAvailable && onOpenReview360 && (
+                            <button
+                              type="button"
+                              data-testid={`open-calls-rate-event-${proposal.id}`}
+                              onClick={() => onOpenReview360(proposal)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors shadow-sm"
+                            >
+                              <Star className="w-3 h-3 fill-slate-950" />
+                              <span>Calificar ahora</span>
+                            </button>
+                          )}
+                        </>
                       )}
                       <span
                         className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-black uppercase border ${
@@ -995,19 +1037,29 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     );
                   })()}
 
-                  {/* Toggle expand to see bids & negotiation */}
-                  {proposalBids.length > 0 && (
+                  {/* Toggle expand to see bids & negotiation (Bar shows expanded by default) */}
+                  {proposalBids.length > 0 ? (
                     <div className="pt-2">
                       <button
+                        type="button"
+                        data-testid={`toggle-negotiations-${proposal.id}`}
                         onClick={() => toggleExpand(proposal.id)}
                         className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
                       >
                         <Users className="w-3.5 h-3.5" />
-                        <span>Ver Negociaciones de Músicos ({proposalBids.length})</span>
+                        <span>
+                          {role === 'bar'
+                            ? `Postulaciones y Negociaciones (${proposalBids.length})`
+                            : `Ver Negociaciones de Músicos (${proposalBids.length})`}
+                        </span>
                         {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
                     </div>
-                  )}
+                  ) : role === 'bar' ? (
+                    <div className="pt-2 text-[11px] text-slate-400">
+                      Sin postulaciones de músicos para este evento por ahora.
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* Expanded Section: Slot Bids Grouped by Status under this Event */}
@@ -1082,12 +1134,24 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                     ({bid.musiciansCount} {bid.musiciansCount === 1 ? 'músico' : 'músicos'} en escenario)
                                   </span>
                                 </div>
-                                {bidSlot && (
-                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300">
-                                    <Clock className="w-3 h-3 shrink-0" />
-                                    <span>Horario {bidSlot.startTime} a {bidSlot.endTime} hs</span>
-                                  </div>
-                                )}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {bidSlot && (
+                                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+                                      <Clock className="w-3 h-3 shrink-0" />
+                                      <span>Horario {bidSlot.startTime} a {bidSlot.endTime} hs</span>
+                                    </div>
+                                  )}
+                                  {role === 'bar' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onViewMusician(bid.musicianId)}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-300 transition-colors"
+                                    >
+                                      <Eye className="w-3 h-3 shrink-0" />
+                                      <span>Ver perfil del Músico</span>
+                                    </button>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="text-right shrink-0 max-w-[46%]">

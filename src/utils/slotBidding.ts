@@ -750,6 +750,28 @@ export function hasOpenSlotsInProposal(
   });
 }
 
+export function hasMusicianAgreedOnEvent(
+  proposal: EventProposal,
+  musicianId?: string,
+  slotBids: MusicianSlotBid[] = []
+): boolean {
+  if (!musicianId) return false;
+  const assignedInSlot = proposal.slots.some(
+    (s) =>
+      s.assignedMusicianId === musicianId &&
+      s.status !== 'libre' &&
+      s.status !== 'negociando'
+  );
+  if (assignedInSlot) return true;
+  return slotBids.some(
+    (b) =>
+      b.eventId === proposal.id &&
+      b.musicianId === musicianId &&
+      !b.retracted &&
+      b.status === 'aceptada'
+  );
+}
+
 export function isEventVisibleInConvocatorias(params: {
   proposal: EventProposal;
   role: UserRole;

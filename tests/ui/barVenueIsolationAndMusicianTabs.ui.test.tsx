@@ -222,7 +222,7 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
     assert.equal(bar1AfterOptions.some((t) => t.includes('Sala Sur') || t.includes('Bar Test 2')), false);
   });
 
-  it('shows published/completed events under Publicadas / Completas tab for Musico Test 2 and preserves custom events even with legacy venue name', async () => {
+  it('shows only open events and agreed published/completed events for Musician, hiding unagreed shows and archived/cancelled options', async () => {
     localStorage.clear();
     localStorage.setItem('suena_ba_v3_role', 'musico');
     localStorage.setItem('suena_ba_v3_activeMusicianId', 'mus-2');
@@ -254,14 +254,14 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
           createdAt: '2026-11-01',
         },
         {
-          id: 'ev-cantautores',
+          id: 'ev-cantautores-m2',
           eventCode: 'DG-CANT-02',
           venueId: 'venue-la-subasta',
           venueName: 'La Subasta',
           venueNeighborhood: 'Caballito',
           venueAddress: 'Rivadavia 4900',
           venuePhoto: 'https://example.com/c.jpg',
-          title: 'Noche de Cantautores',
+          title: 'Noche de Cantautores Acordada',
           date: '2028-11-29',
           startTime: '21:00',
           endTime: '23:30',
@@ -274,15 +274,72 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
           status: 'publicada',
           slots: [
             {
-              id: 'slot-cant-1',
+              id: 'slot-cant-2',
               startTime: '21:30',
               endTime: '23:00',
               requiredMusicians: 1,
               status: 'acordado',
-              assignedMusicianId: 'mus-1',
-              assignedMusicianName: 'Músico Test 1',
+              assignedMusicianId: 'mus-2',
+              assignedMusicianName: 'Músico Test 2',
               agreedCachetARS: 65000,
             },
+          ],
+          createdAt: '2026-11-01',
+        },
+        {
+          id: 'ev-other-band-pub',
+          eventCode: 'DG-OTRO-03',
+          venueId: 'venue-2',
+          venueName: 'Bar Test 2',
+          venueNeighborhood: 'Villa Crespo',
+          venueAddress: 'Corrientes 5000',
+          venuePhoto: 'https://example.com/b.jpg',
+          title: 'Show de Otra Banda (No acordado)',
+          date: '2028-11-30',
+          startTime: '22:00',
+          endTime: '23:59',
+          totalCapacity: 90,
+          remainingCapacity: 90,
+          baseCachetARS: 80000,
+          ticketPriceARS: 9000,
+          targetGenres: ['Rock'],
+          rider: { stageSize: '6x4m', soundSystem: 'Consola', micCount: 6, backline: [], lighting: 'LED' },
+          status: 'publicada',
+          slots: [
+            {
+              id: 'slot-other-1',
+              startTime: '22:00',
+              endTime: '23:30',
+              requiredMusicians: 2,
+              status: 'confirmado',
+              assignedMusicianId: 'mus-1',
+              assignedMusicianName: 'Músico Test 1',
+              agreedCachetARS: 80000,
+            },
+          ],
+          createdAt: '2026-11-01',
+        },
+        {
+          id: 'ev-cancelled-unagreed',
+          eventCode: 'DG-CAN-04',
+          venueId: 'venue-2',
+          venueName: 'Bar Test 2',
+          venueNeighborhood: 'Villa Crespo',
+          venueAddress: 'Corrientes 5000',
+          venuePhoto: 'https://example.com/b.jpg',
+          title: 'Evento Cancelado Oculto',
+          date: '2028-12-01',
+          startTime: '21:00',
+          endTime: '23:00',
+          totalCapacity: 60,
+          remainingCapacity: 60,
+          baseCachetARS: 50000,
+          ticketPriceARS: 6000,
+          targetGenres: ['Pop'],
+          rider: { stageSize: '4x3m', soundSystem: 'Consola', micCount: 2, backline: [], lighting: 'LED' },
+          status: 'cancelada',
+          slots: [
+            { id: 'slot-can-1', startTime: '21:00', endTime: '22:00', requiredMusicians: 1, status: 'libre' },
           ],
           createdAt: '2026-11-01',
         },
@@ -301,30 +358,45 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
     const statusSelect = screen.getByTestId('musician-calls-status-select') as HTMLSelectElement;
     const openTab = screen.getByTestId('musician-calls-open-tab');
     const closedTab = screen.getByTestId('musician-calls-closed-tab');
+    const rateTab = screen.getByTestId('musician-calls-rate-tab');
+
+    // Dropdown only offers the 3 valid states; Todos los estados & Archivados / Cancelados are gone
+    assert.equal(screen.queryByTestId('musician-calls-all-tab'), null);
+    assert.equal(screen.queryByTestId('musician-calls-archived-tab'), null);
     assert.ok(openTab.textContent?.includes('Abiertas (1)'));
     assert.ok(closedTab.textContent?.includes('Publicadas / Completas (1)'));
+    assert.ok(rateTab.textContent?.includes('A calificar (0)'));
     assert.equal(statusSelect.value, 'abiertas');
+
+    // Venue dropdown only counts the 2 scoped events (1 open + 1 agreed), excluding Bar Test 2's unagreed/cancelled events
+    assert.ok(
+      screen.getByTestId('musician-calls-venue-filter-todos').textContent?.includes('Todos los locales (2)')
+    );
+    assert.equal(screen.queryByTestId('musician-calls-venue-filter-venue-2'), null);
 
     // Open tab renders NOCHE DE ARIEL (and normalizes legacy Thelonious name to Bar Test 1)
     assert.ok(screen.getByText('NOCHE DE ARIEL'));
     assert.ok(screen.getAllByText(/Bar Test 1/).length >= 1);
     assert.equal(screen.queryByText(/Thelonious/i), null);
-    assert.equal(screen.queryByText('Noche de Cantautores'), null);
+    assert.equal(screen.queryByText('Noche de Cantautores Acordada'), null);
+    assert.equal(screen.queryByText(/Show de Otra Banda/i), null);
+    assert.equal(screen.queryByText(/Evento Cancelado Oculto/i), null);
 
     // Selecting La Subasta in venue dropdown auto-switches status dropdown to 'cerradas' and scopes event dropdown
     await act(async () => {
       fireEvent.change(venueSelect, { target: { value: 'venue-la-subasta' } });
     });
     assert.equal(statusSelect.value, 'cerradas');
-    assert.ok(screen.getByText('Noche de Cantautores'));
+    assert.ok(screen.getByText('Noche de Cantautores Acordada'));
     assert.equal(screen.queryByText('NOCHE DE ARIEL'), null);
     assert.equal(screen.queryByText(/Postularme/i), null);
 
-    // Resetting venue to todos and explicitly changing status dropdown back to abiertas
+    // Resetting venue to todos and explicitly changing status dropdown to cerradas still shows only mus-2's agreed event
     await act(async () => {
       fireEvent.change(venueSelect, { target: { value: 'todos' } });
       fireEvent.change(statusSelect, { target: { value: 'cerradas' } });
     });
-    assert.ok(screen.getByText('Noche de Cantautores'));
+    assert.ok(screen.getByText('Noche de Cantautores Acordada'));
+    assert.equal(screen.queryByText(/Show de Otra Banda/i), null);
   });
 });

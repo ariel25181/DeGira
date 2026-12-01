@@ -92,9 +92,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         onNavigateToTab('convocatorias');
       }
     } else if (role === 'bar') {
-      if (item.type === 'application' || item.type === 'confirmed') {
-        onNavigateToTab('acuerdos');
-      } else if (item.type === 'review') {
+      if (item.type === 'review') {
         onNavigateToTab('perfil');
       } else {
         onNavigateToTab('convocatorias');
