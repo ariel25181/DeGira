@@ -34,7 +34,8 @@ import { useSession } from '../../context/SessionContext.tsx';
 import { useApp } from '../../context/AppContext.tsx';
 import { usePWAInstall } from '../../hooks/usePWAInstall.ts';
 import { PWAInstallGuideModal } from '../PWAInstallBanner.tsx';
-import { TOUR, TourStep } from '../../content/tour.ts';
+import { TOUR, TOUR_VIDEO_URLS, TourStep } from '../../content/tour.ts';
+import { TourVideoPlayer } from './TourVideoPlayer.tsx';
 import { UserRole } from '../../types/index.ts';
 import {
   saveActiveSession,
@@ -304,8 +305,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-950/90 backdrop-blur-md p-2.5 sm:p-4 overflow-y-auto">
+      <div
+        className={`w-full ${
+          step === 'tour' ? 'max-w-2xl my-2 sm:my-auto' : 'max-w-lg my-auto'
+        } bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200`}
+      >
 
         {/* Top Progress indicator bar with quick actions */}
         <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-slate-800/80 bg-slate-950/60">
@@ -927,56 +932,74 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
         {/* STEP 3: GUIDED TOUR FOR THE SELECTED ROLE */}
         {step === 'tour' && (
-          <div className="p-6 sm:p-7 space-y-6">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
-                <Sparkles className="w-3 h-3" />
-                Tour Guiado: {selectedRole === 'bar' ? 'Anfitrión de Bar' : selectedRole === 'musico' ? 'Músico o Banda' : 'Público General'}
-              </span>
+          <div className="p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    Tour Guiado: {selectedRole === 'bar' ? 'Anfitrión de Bar' : selectedRole === 'musico' ? 'Músico o Banda' : 'Público General'}
+                  </span>
+                </p>
+                <p className="text-xs text-slate-400">
+                  Recorrido simple pantalla por pantalla con video y voz en castellano.
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={handleFinishTour}
-                className="text-xs text-slate-400 hover:text-slate-200 font-semibold"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-slate-100 hover:bg-slate-800 font-semibold transition-colors shrink-0 whitespace-nowrap"
               >
                 Saltar tour
               </button>
             </div>
 
-            {/* Card for current step */}
-            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-inner">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-4xl shadow-md">
-                {tourSteps[tourIndex]?.emoji || '🎵'}
-              </div>
-
-              <div className="space-y-1.5">
-                <h3 className="text-lg font-black text-slate-100 tracking-tight">
-                  {tourSteps[tourIndex]?.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-sm mx-auto">
-                  {tourSteps[tourIndex]?.body}
-                </p>
-              </div>
-
-              {/* Progress dots */}
-              <div className="flex items-center justify-center gap-1.5 pt-2">
-                {tourSteps.map((_, idx) => (
+            {/* Role video switcher so users can inspect any flow anytime */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+              {(
+                [
+                  { role: 'bar', label: 'Bar / Local' },
+                  { role: 'musico', label: 'Músico' },
+                  { role: 'publico', label: 'Público' },
+                ] as const
+              ).map((item) => {
+                const active =
+                  (item.role === 'bar' && selectedRole === 'bar') ||
+                  (item.role === 'musico' && selectedRole === 'musico') ||
+                  (item.role === 'publico' && selectedRole === 'espectador');
+                return (
                   <button
-                    key={idx}
-                    onClick={() => setTourIndex(idx)}
-                    aria-label={`Ir al paso ${idx + 1}`}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      idx === tourIndex
-                        ? 'w-6 bg-amber-400'
-                        : idx < tourIndex
-                        ? 'w-2 bg-amber-500/50'
-                        : 'w-2 bg-slate-800'
+                    key={item.role}
+                    type="button"
+                    data-testid={`tour-role-switch-${item.role}`}
+                    onClick={() => {
+                      const nextRole: UserRole =
+                        item.role === 'bar' ? 'bar' : item.role === 'musico' ? 'musico' : 'espectador';
+                      setSelectedRole(nextRole);
+                      setTourIndex(0);
+                    }}
+                    className={`min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'text-slate-300 hover:text-slate-100 hover:bg-slate-900'
                     }`}
-                  />
-                ))}
-              </div>
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
 
+            {/* Interactive Screen-by-Screen Video + Spanish Voiceover Player */}
+            <TourVideoPlayer
+              videoSrc={TOUR_VIDEO_URLS[audienceKey]}
+              steps={tourSteps}
+              activeStepIndex={tourIndex}
+              onSelectStepIndex={setTourIndex}
+            />
+
             {/* Don't show tour again checkbox */}
-            <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-200 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 transition-colors select-none">
+            <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-200 px-3 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 transition-colors select-none">
               <input
                 type="checkbox"
                 data-testid="tour-hide-checkbox"
@@ -999,7 +1022,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 type="button"
                 disabled={tourIndex === 0}
                 onClick={() => setTourIndex((prev) => Math.max(0, prev - 1))}
-                className="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-xs font-bold text-slate-200 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-1.5"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-xs font-bold text-slate-200 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Anterior
@@ -1009,7 +1032,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <button
                   type="button"
                   onClick={() => setTourIndex((prev) => Math.min(tourSteps.length - 1, prev + 1))}
-                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2"
+                  className="min-h-[44px] flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2"
                 >
                   <span>Siguiente paso</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1018,9 +1041,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <button
                   type="button"
                   onClick={handleFinishTour}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-lg shadow-amber-500/30 transition-all flex items-center justify-center gap-2"
+                  className="min-h-[44px] flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-lg shadow-amber-500/30 transition-all flex items-center justify-center gap-2"
                 >
-                  <span>¡Ver menú de actividades! 🚀</span>
+                  <span>¡Listo, empezar!</span>
                   <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
                 </button>
               )}

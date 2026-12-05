@@ -97,23 +97,25 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText(/Ingreso rápido de demostración/));
     });
 
-    // Guided Tour is displayed
+    // Guided Tour is displayed with screen-by-screen video & Spanish voice controls
     screen.getByText(/Tour Guiado: Músico o Banda/);
-    screen.getByText('Bienvenido, músico');
+    screen.getByTestId('tour-video-player');
+    screen.getByTestId('tour-voice-toggle');
+    screen.getByText(/Postulate a fechas de bares/, { selector: 'h3' });
 
     // Step through the tour
     const nextBtn = screen.getByText('Siguiente paso');
     await act(async () => {
       fireEvent.click(nextBtn);
     });
-    screen.getByText('Explorá y filtrá');
+    screen.getByText(/Creá tu oportunidad para bares/, { selector: 'h3' });
 
     // Test going backward in tour
     const prevBtn = screen.getByText('Anterior');
     await act(async () => {
       fireEvent.click(prevBtn);
     });
-    screen.getByText('Bienvenido, músico');
+    screen.getByText(/Postulate a fechas de bares/, { selector: 'h3' });
 
     // Skip to finish or finish tour
     await act(async () => {

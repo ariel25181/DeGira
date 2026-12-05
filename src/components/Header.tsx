@@ -165,6 +165,21 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </button>
 
+          {/* Tour / Video explicativo button */}
+          {onRestartTour && (
+            <button
+              type="button"
+              data-testid="header-tour-btn"
+              onClick={onRestartTour}
+              aria-label="Ver tour y video explicativo"
+              title="Ver tour con video y voz en castellano"
+              className="flex items-center gap-1 px-2 h-8 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-bold transition-colors"
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Tour</span>
+            </button>
+          )}
+
           {/* Reportar bug / mejora / feedback button (Wrench) */}
           {onOpenFeedback && (
             <button
@@ -172,7 +187,7 @@ export const Header: React.FC<HeaderProps> = ({
               data-testid="header-feedback-btn"
               onClick={onOpenFeedback}
               aria-label="Reportar bug o enviar feedback"
-              title="Reportar bug, sugerir mejora o enviar feedback"
+              title="Reportar bug, sugerir mejora o dar feedback"
               className="flex items-center justify-center w-7 sm:w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 text-amber-400 hover:text-amber-300 hover:border-amber-500/50 transition-colors"
             >
               <Wrench className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
