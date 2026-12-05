@@ -13,9 +13,24 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { EventSlot, MusicGenre, NeighborhoodBA, CachetMode } from '../../types/index.ts';
+import {
+  EventSlot,
+  MusicGenre,
+  NeighborhoodBA,
+  CachetMode,
+  EconomicTerms,
+  PercentageCalculationBase,
+  PublicEntryMode,
+  RemunerationMode,
+} from '../../types/index.ts';
 import { formatCachet, offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
 import { makeUniqueId } from '../../utils/slotBidding.ts';
+import {
+  CALCULATION_BASE_LABELS,
+  formatEconomicTermsSummary,
+  sanitizeEconomicTermsForMode,
+  validateEconomicTerms,
+} from '../../utils/musicianOpportunities.ts';
 
 interface CreateEventProposalModalProps {
   isOpen: boolean;
@@ -54,7 +69,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [endTime, setEndTime] = useState('01:00');
   const [totalCapacityText, setTotalCapacityText] = useState('80');
   const [cachetType, setCachetType] = useState<CachetMode>('fijo');
+  const [remunerationMode, setRemunerationMode] = useState<RemunerationMode>('fijo');
   const [baseCachetText, setBaseCachetText] = useState('70000');
+  const [percentageRateText, setPercentageRateText] = useState('70');
+  const [calculationBase, setCalculationBase] =
+    useState<PercentageCalculationBase>('ingresos_netos_cargos');
+  const [includeHatInMixto, setIncludeHatInMixto] = useState(false);
   const [isFreeEntry, setIsFreeEntry] = useState(false);
   const [ticketPriceText, setTicketPriceText] = useState('8000');
   const [cancelDaysBeforeText, setCancelDaysBeforeText] = useState('');
@@ -99,7 +119,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setFormError(null);
     setCancelDaysBeforeText('');
     setCachetType('fijo');
+    setRemunerationMode('fijo');
     setBaseCachetText('70000');
+    setPercentageRateText('70');
+    setCalculationBase('ingresos_netos_cargos');
+    setIncludeHatInMixto(false);
     setIsFreeEntry(false);
     setTicketPriceText('8000');
   }, [isOpen, currentVenue?.id, barOwnedVenues.length]);
@@ -140,24 +164,69 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       return;
     }
 
-    const parsedBaseCachet = cachetType === 'a_la_gorra' ? 0 : Number(baseCachetText);
-    if (cachetType === 'fijo' && (!Number.isFinite(parsedBaseCachet) || parsedBaseCachet <= 0)) {
-      setFormError('Ingresá un monto de caché válido en ARS o seleccioná "A la gorra".');
+    const effectiveCachetType: CachetMode =
+      remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
+    const parsedBaseCachet =
+      remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas'
+        ? 0
+        : Number(baseCachetText);
+    if (
+      remunerationMode === 'fijo' &&
+      (!Number.isFinite(parsedBaseCachet) || parsedBaseCachet <= 0)
+    ) {
+      setFormError('Ingresá un monto de caché válido en ARS o seleccioná otra modalidad.');
       return;
     }
 
     const parsedTicketPrice =
-      cachetType === 'a_la_gorra' || isFreeEntry
+      remunerationMode === 'a_la_gorra' || isFreeEntry
         ? 0
         : ticketPriceText === ''
         ? 0
         : Number(ticketPriceText);
     if (
-      cachetType !== 'a_la_gorra' &&
+      remunerationMode !== 'a_la_gorra' &&
       !isFreeEntry &&
       (!Number.isFinite(parsedTicketPrice) || parsedTicketPrice < 0)
     ) {
       setFormError('Ingresá un precio de entrada válido (0 o mayor).');
+      return;
+    }
+
+    const publicEntryMode: PublicEntryMode =
+      remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : isFreeEntry ? 'gratuita' : 'paga';
+
+    const rawPercentage = percentageRateText.trim() === '' ? null : Number(percentageRateText);
+    const rawTerms: EconomicTerms = {
+      remunerationMode,
+      fixedCachetARS:
+        remunerationMode === 'fijo' || remunerationMode === 'mixto' ? parsedBaseCachet : 0,
+      hatEnabled: remunerationMode === 'a_la_gorra' || (remunerationMode === 'mixto' && includeHatInMixto),
+      currency: 'ARS',
+      ...((remunerationMode === 'porcentaje_entradas' || remunerationMode === 'mixto') && {
+        percentageConfig: {
+          percentage: rawPercentage,
+          isPendingNegotiation: false,
+          beneficiaryParty: 'musico',
+          calculationBase,
+          includeServiceFees: false,
+          promoTicketsPolicy: 'excluidas',
+          refundsPolicy: 'descontar_devoluciones',
+          settlementTiming: 'post_evento_24h',
+          currency: 'ARS',
+        },
+      }),
+    };
+
+    const agreedEconomicTerms = sanitizeEconomicTermsForMode(rawTerms, publicEntryMode);
+    const econValidation = validateEconomicTerms({
+      terms: agreedEconomicTerms,
+      publicEntryMode,
+      ticketPriceARS: parsedTicketPrice,
+      phase: 'confirm_agreement',
+    });
+    if (!econValidation.valid) {
+      setFormError(econValidation.reason || 'Revisá la configuración económica del evento.');
       return;
     }
 
@@ -234,7 +303,10 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       endTime,
       totalCapacity: parsedCapacity,
       baseCachetARS: parsedBaseCachet,
-      cachetType,
+      cachetType: effectiveCachetType,
+      publicEntryMode,
+      agreedEconomicTerms,
+      originType: 'bar',
       ticketPriceARS: parsedTicketPrice,
       ...(parsedCancelDays !== undefined ? { cancelDaysBefore: parsedCancelDays } : {}),
       targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Jazz'],
@@ -441,23 +513,24 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             </div>
           </div>
 
-          {/* Cachet Mode (Fijo vs A la gorra) & Capacity / Ticket Price */}
+          {/* Cachet & Percentage Modes */}
           <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5">
             <label className="block text-[11px] font-bold text-slate-300">
-              Modalidad de Caché Músico:
+              Modalidad de Remuneración al Músico:
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="create-event-cachet-fijo"
                 onClick={() => {
+                  setRemunerationMode('fijo');
                   setCachetType('fijo');
                   if (baseCachetText === '0' || baseCachetText === '') {
                     setBaseCachetText('70000');
                   }
                 }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                  cachetType === 'fijo'
+                  remunerationMode === 'fijo'
                     ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
                     : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                 }`}
@@ -466,15 +539,56 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </button>
               <button
                 type="button"
+                data-testid="create-event-cachet-porcentaje"
+                onClick={() => {
+                  setRemunerationMode('porcentaje_entradas');
+                  setCachetType('fijo');
+                  setBaseCachetText('0');
+                  if (!percentageRateText || percentageRateText === '0') {
+                    setPercentageRateText('70');
+                  }
+                }}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  remunerationMode === 'porcentaje_entradas'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                % de Entradas
+              </button>
+              <button
+                type="button"
+                data-testid="create-event-cachet-mixto"
+                onClick={() => {
+                  setRemunerationMode('mixto');
+                  setCachetType('fijo');
+                  if (baseCachetText === '0' || baseCachetText === '') {
+                    setBaseCachetText('40000');
+                  }
+                  if (!percentageRateText || percentageRateText === '0') {
+                    setPercentageRateText('40');
+                  }
+                }}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  remunerationMode === 'mixto'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                Mixto (Fijo + %)
+              </button>
+              <button
+                type="button"
                 data-testid="create-event-cachet-gorra"
                 onClick={() => {
+                  setRemunerationMode('a_la_gorra');
                   setCachetType('a_la_gorra');
                   setBaseCachetText('0');
                   setIsFreeEntry(true);
                   setTicketPriceText('0');
                 }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                  cachetType === 'a_la_gorra'
+                  remunerationMode === 'a_la_gorra'
                     ? 'bg-cyan-500 text-slate-950 border-cyan-500 shadow'
                     : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                 }`}
@@ -483,9 +597,96 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </button>
             </div>
 
-            {cachetType === 'a_la_gorra' && (
+            {remunerationMode === 'a_la_gorra' && (
               <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] text-cyan-200">
                 Evento publicado como <strong>{formatCachet(0, 'a_la_gorra')}</strong> ($ 0 caché fijo y entrada bloqueada en $ 0; el público aporta a la gorra).
+              </div>
+            )}
+
+            {(remunerationMode === 'porcentaje_entradas' || remunerationMode === 'mixto') && (
+              <div className="p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="sm:col-span-1">
+                    <label
+                      htmlFor="create-event-percentage-input"
+                      className="block text-[10px] font-semibold text-slate-400 mb-1"
+                    >
+                      % Músicos (0–100%)
+                    </label>
+                    <input
+                      id="create-event-percentage-input"
+                      data-testid="create-event-percentage-input"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={100}
+                      value={percentageRateText}
+                      onChange={(e) => setPercentageRateText(sanitizeNumericInput(e.target.value))}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-amber-300 tabular-nums outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="create-event-calc-base-select"
+                      className="block text-[10px] font-semibold text-slate-400 mb-1"
+                    >
+                      Base de Cálculo
+                    </label>
+                    <select
+                      id="create-event-calc-base-select"
+                      data-testid="create-event-calc-base-select"
+                      value={calculationBase}
+                      onChange={(e) =>
+                        setCalculationBase(e.target.value as PercentageCalculationBase)
+                      }
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    >
+                      {(
+                        Object.entries(CALCULATION_BASE_LABELS) as Array<
+                          [PercentageCalculationBase, string]
+                        >
+                      ).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                {remunerationMode === 'mixto' && (
+                  <label className="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeHatInMixto}
+                      onChange={(e) => setIncludeHatInMixto(e.target.checked)}
+                      className="rounded border-slate-700 bg-slate-950 text-amber-500"
+                    />
+                    <span>Incluir aporte opcional a la gorra además del fijo + porcentaje</span>
+                  </label>
+                )}
+                <p className="text-[11px] text-amber-300">
+                  Resumen:{' '}
+                  <strong>
+                    {formatEconomicTermsSummary({
+                      remunerationMode,
+                      fixedCachetARS:
+                        remunerationMode === 'mixto' ? Number(baseCachetText) || 0 : 0,
+                      hatEnabled: remunerationMode === 'mixto' && includeHatInMixto,
+                      percentageConfig: {
+                        percentage: Number(percentageRateText) || 0,
+                        isPendingNegotiation: false,
+                        beneficiaryParty: 'musico',
+                        calculationBase,
+                        includeServiceFees: false,
+                        promoTicketsPolicy: 'excluidas',
+                        refundsPolicy: 'descontar_devoluciones',
+                        settlementTiming: 'post_evento_24h',
+                        currency: 'ARS',
+                      },
+                      currency: 'ARS',
+                    })}
+                  </strong>
+                </p>
               </div>
             )}
 
@@ -498,16 +699,16 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 <button
                   type="button"
                   data-testid="create-event-ticket-paid"
-                  disabled={cachetType === 'a_la_gorra'}
+                  disabled={remunerationMode === 'a_la_gorra'}
                   onClick={() => {
-                    if (cachetType === 'a_la_gorra') return;
+                    if (remunerationMode === 'a_la_gorra') return;
                     setIsFreeEntry(false);
                     if (ticketPriceText === '0' || ticketPriceText === '') {
                       setTicketPriceText('8000');
                     }
                   }}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                    cachetType === 'a_la_gorra'
+                    remunerationMode === 'a_la_gorra'
                       ? 'bg-slate-900/50 text-slate-500 border-slate-800/70 opacity-45 cursor-not-allowed'
                       : !isFreeEntry
                       ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow'
@@ -524,7 +725,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     setTicketPriceText('0');
                   }}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                    isFreeEntry || cachetType === 'a_la_gorra'
+                    isFreeEntry || remunerationMode === 'a_la_gorra'
                       ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow'
                       : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                   }`}
@@ -560,32 +761,38 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   htmlFor="create-event-base-cachet-input"
                   className="block text-[10px] font-semibold text-slate-400 mb-1"
                 >
-                  Caché Músico (ARS)
+                  Caché Fijo Músico (ARS)
                 </label>
                 <input
                   id="create-event-base-cachet-input"
                   data-testid="create-event-base-cachet-input"
                   type="number"
                   inputMode="numeric"
-                  min={cachetType === 'a_la_gorra' ? 0 : 1}
-                  required={cachetType === 'fijo'}
-                  disabled={cachetType === 'a_la_gorra'}
-                  readOnly={cachetType === 'a_la_gorra'}
+                  min={remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas' ? 0 : 1}
+                  required={remunerationMode === 'fijo'}
+                  disabled={remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas'}
+                  readOnly={remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas'}
                   placeholder="Ej: 70000"
-                  value={cachetType === 'a_la_gorra' ? '0' : baseCachetText}
+                  value={
+                    remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas'
+                      ? '0'
+                      : baseCachetText
+                  }
                   onChange={(e) => {
-                    if (cachetType === 'a_la_gorra') return;
+                    if (remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas') return;
                     setBaseCachetText(sanitizeNumericInput(e.target.value));
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none ${
-                    cachetType === 'a_la_gorra'
+                    remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas'
                       ? 'bg-slate-900/50 border-slate-800 text-slate-400 cursor-not-allowed'
                       : 'bg-slate-900 border-slate-700 text-amber-400 focus:border-amber-500'
                   }`}
                 />
-                {cachetType === 'a_la_gorra' && (
+                {(remunerationMode === 'a_la_gorra' || remunerationMode === 'porcentaje_entradas') && (
                   <span className="mt-1 block text-[10px] text-cyan-300 font-semibold">
-                    Bloqueado en $ 0 (A la gorra)
+                    {remunerationMode === 'a_la_gorra'
+                      ? 'Bloqueado en $ 0 (A la gorra)'
+                      : 'Sin caché fijo ($ 0 • % de entradas)'}
                   </span>
                 )}
               </div>
@@ -603,25 +810,25 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   inputMode="numeric"
                   min={0}
                   required
-                  disabled={cachetType === 'a_la_gorra' || isFreeEntry}
-                  readOnly={cachetType === 'a_la_gorra' || isFreeEntry}
+                  disabled={remunerationMode === 'a_la_gorra' || isFreeEntry}
+                  readOnly={remunerationMode === 'a_la_gorra' || isFreeEntry}
                   placeholder="8000"
-                  value={cachetType === 'a_la_gorra' || isFreeEntry ? '0' : ticketPriceText}
+                  value={remunerationMode === 'a_la_gorra' || isFreeEntry ? '0' : ticketPriceText}
                   onChange={(e) => {
-                    if (cachetType === 'a_la_gorra' || isFreeEntry) return;
+                    if (remunerationMode === 'a_la_gorra' || isFreeEntry) return;
                     const clean = sanitizeNumericInput(e.target.value);
                     setTicketPriceText(clean);
                     if (clean === '0') setIsFreeEntry(true);
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none ${
-                    cachetType === 'a_la_gorra' || isFreeEntry
+                    remunerationMode === 'a_la_gorra' || isFreeEntry
                       ? 'bg-slate-900/50 border-slate-800 text-slate-400 cursor-not-allowed'
                       : 'bg-slate-900 border-slate-700 text-emerald-400 focus:border-amber-500'
                   }`}
                 />
-                {(cachetType === 'a_la_gorra' || isFreeEntry) && (
+                {(remunerationMode === 'a_la_gorra' || isFreeEntry) && (
                   <span className="mt-1 block text-[10px] text-emerald-300 font-semibold">
-                    {cachetType === 'a_la_gorra' ? 'Bloqueado en $ 0 (A la gorra)' : 'Bloqueado en $ 0 (Gratis)'}
+                    {remunerationMode === 'a_la_gorra' ? 'Bloqueado en $ 0 (A la gorra)' : 'Bloqueado en $ 0 (Gratis)'}
                   </span>
                 )}
               </div>

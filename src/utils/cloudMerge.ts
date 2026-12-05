@@ -1,4 +1,9 @@
-import type { EventProposal, MusicianSlotBid } from '../types/index.ts';
+import type {
+  BarOpportunityProposal,
+  EventProposal,
+  MusicianOpportunity,
+  MusicianSlotBid,
+} from '../types/index.ts';
 
 function getBidStatusRank(bid: Pick<MusicianSlotBid, 'status' | 'retracted'>): number {
   if (bid.retracted || bid.status === 'rechazada') return 5;
@@ -249,4 +254,113 @@ export function mergeEventProposalsMonotonic(
     if (da && dbStr && da !== dbStr) return dbStr.localeCompare(da);
     return b.id.localeCompare(a.id);
   });
+}
+
+function getOpportunityRank(opp: MusicianOpportunity): number {
+  switch (opp.status) {
+    case 'archivada':
+      return 9;
+    case 'cancelada':
+    case 'retirada':
+    case 'cerrada_sin_acuerdo':
+    case 'vencida':
+      return 8;
+    case 'confirmada':
+      return 7;
+    case 'propuesta_seleccionada':
+      return 5;
+    case 'en_negociacion':
+      return 4;
+    case 'con_propuestas':
+      return 3;
+    case 'publicada':
+      return 2;
+    case 'borrador':
+    default:
+      return 1;
+  }
+}
+
+export function mergeMusicianOpportunitiesMonotonic(
+  localItems: MusicianOpportunity[],
+  cloudItems: MusicianOpportunity[]
+): MusicianOpportunity[] {
+  if (cloudItems.length === 0) return localItems;
+  const byId = new Map<string, MusicianOpportunity>();
+  localItems.forEach((o) => byId.set(o.id, o));
+  cloudItems.forEach((cloudOpp) => {
+    const existing = byId.get(cloudOpp.id);
+    if (!existing) {
+      byId.set(cloudOpp.id, cloudOpp);
+      return;
+    }
+    const localRank = getOpportunityRank(existing);
+    const cloudRank = getOpportunityRank(cloudOpp);
+    const localAudit = Array.isArray(existing.auditTrail) ? existing.auditTrail.length : 0;
+    const cloudAudit = Array.isArray(cloudOpp.auditTrail) ? cloudOpp.auditTrail.length : 0;
+    if (localRank >= 7 && cloudRank < 7) return;
+    if (cloudRank >= 7 && localRank < 7) {
+      byId.set(cloudOpp.id, cloudOpp);
+      return;
+    }
+    if (cloudAudit !== localAudit) {
+      byId.set(cloudOpp.id, cloudAudit > localAudit ? cloudOpp : existing);
+      return;
+    }
+    const localUpd = existing.updatedAt || '';
+    const cloudUpd = cloudOpp.updatedAt || '';
+    byId.set(cloudOpp.id, cloudUpd >= localUpd ? { ...existing, ...cloudOpp } : existing);
+  });
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+function getBarProposalRank(prop: BarOpportunityProposal): number {
+  switch (prop.status) {
+    case 'confirmada':
+      return 8;
+    case 'rechazada':
+    case 'retirada':
+    case 'no_disponible':
+    case 'vencida':
+      return 7;
+    case 'aceptada_parcial':
+      return 5;
+    case 'contraoferta_musico':
+    case 'contraoferta_bar':
+      return 3;
+    case 'enviada':
+    default:
+      return 1;
+  }
+}
+
+export function mergeBarProposalsMonotonic(
+  localItems: BarOpportunityProposal[],
+  cloudItems: BarOpportunityProposal[]
+): BarOpportunityProposal[] {
+  if (cloudItems.length === 0) return localItems;
+  const byId = new Map<string, BarOpportunityProposal>();
+  localItems.forEach((p) => byId.set(p.id, p));
+  cloudItems.forEach((cloudProp) => {
+    const existing = byId.get(cloudProp.id);
+    if (!existing) {
+      byId.set(cloudProp.id, cloudProp);
+      return;
+    }
+    const localRank = getBarProposalRank(existing);
+    const cloudRank = getBarProposalRank(cloudProp);
+    if (localRank >= 7 && cloudRank < 7) return;
+    if (cloudRank >= 7 && localRank < 7) {
+      byId.set(cloudProp.id, cloudProp);
+      return;
+    }
+    if (cloudProp.currentVersion !== existing.currentVersion) {
+      byId.set(cloudProp.id, cloudProp.currentVersion > existing.currentVersion ? cloudProp : existing);
+      return;
+    }
+    const localUpd = existing.updatedAt || '';
+    const cloudUpd = cloudProp.updatedAt || '';
+    byId.set(cloudProp.id, cloudUpd >= localUpd ? { ...existing, ...cloudProp } : existing);
+  });
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }

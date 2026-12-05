@@ -59,6 +59,9 @@ import {
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { CreateEventProposalModal } from './modals/CreateEventProposalModal.tsx';
 import { MusicianBidModal } from './modals/MusicianBidModal.tsx';
+import { CreateMusicianOpportunityModal } from './modals/CreateMusicianOpportunityModal.tsx';
+import { MusicianOpportunitiesSection } from './opportunities/MusicianOpportunitiesSection.tsx';
+import { formatEconomicTermsSummary } from '../utils/musicianOpportunities.ts';
 
 interface OpenCallsViewProps {
   onOpenPublishModal?: () => void;
@@ -94,9 +97,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     cancelEventProposal,
     sendAdminUrgency,
     respondToSlotBid,
+    musicianOpportunities,
+    barOpportunityProposals,
   } = useApp();
 
+  const [viewMode, setViewMode] = useState<'bar_calls' | 'musician_opps'>('bar_calls');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isCreateOpportunityModalOpen, setIsCreateOpportunityModalOpen] = useState(false);
   const [biddingEvent, setBiddingEvent] = useState<EventProposal | null>(null);
   const [biddingSlot, setBiddingSlot] = useState<EventSlot | null>(null);
 
@@ -153,6 +160,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setMusicianVenueFilter('todos');
     setMusicianStatusFilter('abiertas');
     setMusicianEventFilter('todos');
+    setViewMode('bar_calls');
   }, [role, currentVenue?.id, currentMusician?.id]);
 
   const resolvedViewerMusicianId =
@@ -288,6 +296,29 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     updateEventProposal(eventId, { status: 'para_publicar' });
   };
 
+  const resolvedBarOwnerId = currentVenue?.ownerBarId || ownedVenues[0]?.ownerBarId || 'bar-1';
+  const myOwnedVenueIds = new Set(ownedVenues.map((v) => v.id));
+  const musicianOpportunitiesCount =
+    role === 'musico'
+      ? musicianOpportunities.filter((o) =>
+          currentMusician ? o.musicianId === currentMusician.id : true
+        ).length
+      : role === 'bar'
+      ? musicianOpportunities.filter((opp) => {
+          if (opp.status === 'borrador') return false;
+          const hasMyProp = barOpportunityProposals.some(
+            (p) =>
+              p.opportunityId === opp.id &&
+              (p.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(p.venueId))
+          );
+          if (hasMyProp) return true;
+          if (opp.visibility === 'todos_bares') return true;
+          if (!opp.preferredNeighborhoods || opp.preferredNeighborhoods.length === 0) return true;
+          if (ownedVenues.length === 0) return true;
+          return ownedVenues.some((v) => opp.preferredNeighborhoods!.includes(v.neighborhood));
+        }).length
+      : 0;
+
   return (
     <div className="space-y-5 pb-24">
       {/* Banner */}
@@ -374,10 +405,21 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                 </button>
               </>
             ) : role === 'musico' ? (
-              <span className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
-                <Music className="w-4 h-4" />
-                <span>Mostrando convocatorias abiertas para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
+                  <Music className="w-4 h-4" />
+                  <span>Mostrando convocatorias y oportunidades para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="open-create-opportunity-btn"
+                  onClick={() => setIsCreateOpportunityModalOpen(true)}
+                  className="min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Crear oportunidad para bares</span>
+                </button>
+              </div>
             ) : (
               <button
                 onClick={() => setRole('musico')}
@@ -390,6 +432,59 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         </div>
       </div>
 
+      {/* Bidirectional Flow Switcher (Bar → Músicos vs Músico → Bares) */}
+      {(role === 'bar' || role === 'musico') && (
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800"
+          role="tablist"
+          aria-label="Flujos de convocatoria"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'bar_calls'}
+            data-testid="convocatorias-mode-bar-calls"
+            onClick={() => setViewMode('bar_calls')}
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
+              viewMode === 'bar_calls'
+                ? 'bg-amber-500 text-slate-950 font-black'
+                : 'text-slate-300 hover:bg-slate-800/70'
+            }`}
+          >
+            <span>{role === 'bar' ? 'Mis Eventos (Bar → Músicos)' : 'Convocatorias de Bares'}</span>
+            <span className="tabular-nums text-[11px] font-mono opacity-80">
+              {role === 'bar' ? barScopedEvents.length : eventProposals.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'musician_opps'}
+            data-testid="convocatorias-mode-musician-opps"
+            onClick={() => setViewMode('musician_opps')}
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
+              viewMode === 'musician_opps'
+                ? 'bg-amber-500 text-slate-950 font-black'
+                : 'text-slate-300 hover:bg-slate-800/70'
+            }`}
+          >
+            <span className="truncate">{role === 'musico' ? 'Mis Oportunidades (Músico)' : 'Oportunidades de Músicos'}</span>
+            <span className="tabular-nums text-[11px] font-mono opacity-80 shrink-0">
+              {musicianOpportunitiesCount}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {viewMode === 'musician_opps' && (role === 'bar' || role === 'musico') ? (
+        <MusicianOpportunitiesSection
+          mode={role === 'musico' ? 'convocatorias_musico' : 'convocatorias_bar'}
+          onOpenCreateOpportunity={() => setIsCreateOpportunityModalOpen(true)}
+          onViewVenue={onViewVenue}
+          onViewMusician={onViewMusician}
+        />
+      ) : (
+      <>
       {/* Bar Cascading Dropdown Filters (Local activa -> Estado del Evento -> Evento) */}
       {role === 'bar' && barCascade && (
         <CascadingDropdownBar
@@ -666,6 +761,21 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
                   </div>
 
+                  {/* Origin indicator for musician-initiated confirmed events */}
+                  {proposal.originType === 'musico' && (
+                    <div
+                      data-testid={`event-origin-musico-${proposal.id}`}
+                      className="text-[11px] font-semibold text-cyan-300 flex flex-wrap items-center gap-2"
+                    >
+                      <span>Origen: Oportunidad de Músico</span>
+                      {proposal.acceptedEconomicVersion ? (
+                        <span className="text-slate-400 font-mono">
+                          • Acuerdo v{proposal.acceptedEconomicVersion}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+
                   {/* Date, Capacity & Global Cachet */}
                   <div className="grid grid-cols-3 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800/80 text-xs">
                     <div>
@@ -686,9 +796,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       )}
                     </div>
                     <div>
-                      <span className="text-slate-400 text-[10px] uppercase font-semibold block">Caché Base</span>
+                      <span className="text-slate-400 text-[10px] uppercase font-semibold block">Remuneración</span>
                       <strong className="text-emerald-400 font-extrabold">
-                        {formatCachet(proposal.baseCachetARS, proposal.cachetType)}
+                        {proposal.agreedEconomicTerms
+                          ? formatEconomicTermsSummary(proposal.agreedEconomicTerms)
+                          : formatCachet(proposal.baseCachetARS, proposal.cachetType)}
                       </strong>
                     </div>
                   </div>
@@ -1787,11 +1899,19 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           return visibleProposals.map(renderProposalCard);
         })()}
       </div>
+      </>
+      )}
 
       {/* Modals */}
       <CreateEventProposalModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
+      />
+
+      <CreateMusicianOpportunityModal
+        isOpen={isCreateOpportunityModalOpen}
+        onClose={() => setIsCreateOpportunityModalOpen(false)}
+        onCreated={() => setViewMode('musician_opps')}
       />
 
       <MusicianBidModal

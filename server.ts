@@ -13,6 +13,13 @@ import {
   isSameOriginDevRequest,
   runGitHubPushOnServer,
 } from './server/githubPush.ts';
+import {
+  handleConfirmBilateralProposal,
+  handleValidateCounterProposal,
+  handleValidateCreateOpportunity,
+  handleValidatePublishOpportunity,
+  handleValidateSubmitBarProposal,
+} from './server/opportunitiesApi.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -199,6 +206,13 @@ app.post('/api/gemini/analyze-receipt', async (req, res) => {
     res.status(status).json({ error: message });
   }
 });
+
+// Server-side validation & atomic confirmation endpoints for Musician Opportunities (BRD v1.1)
+app.post('/api/opportunities/validate-create', handleValidateCreateOpportunity);
+app.post('/api/opportunities/validate-publish', handleValidatePublishOpportunity);
+app.post('/api/opportunities/validate-proposal', handleValidateSubmitBarProposal);
+app.post('/api/opportunities/validate-counter', handleValidateCounterProposal);
+app.post('/api/opportunities/confirm-bilateral', handleConfirmBilateralProposal);
 
 // AI Studio / Dev-only GitHub Push endpoints (never exposed in static production builds)
 app.get('/api/dev/github-push/status', (_req, res) => {

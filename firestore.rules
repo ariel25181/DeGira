@@ -90,7 +90,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'venueId', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
           'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
-          'baseCachetARS', 'cachetType', 'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
+          'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
+          'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
+          'platformFeePercent', 'discountsARS', 'refundsARS',
+          'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
           'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
           'cancelledAt', 'lastActionAt', 'lastActionSummary', 'lastActionActor',
           'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp'
@@ -110,6 +113,15 @@ service cloud.firestore {
         && data.baseCachetARS is number && data.baseCachetARS >= 0
         && (!('cachetType' in data) || data.cachetType in ['fijo', 'a_la_gorra'])
         && (!('cachetType' in data) || data.cachetType != 'a_la_gorra' || data.baseCachetARS == 0)
+        && (!('publicEntryMode' in data) || data.publicEntryMode in ['paga', 'gratuita', 'a_la_gorra'])
+        && (!('agreedEconomicTerms' in data) || data.agreedEconomicTerms is map)
+        && (!('originType' in data) || data.originType in ['bar', 'musico'])
+        && isOptionalBoundedString(data, 'originOpportunityId', 128)
+        && isOptionalBoundedString(data, 'acceptedProposalId', 128)
+        && (!('acceptedEconomicVersion' in data) || (data.acceptedEconomicVersion is number && data.acceptedEconomicVersion >= 1))
+        && (!('platformFeePercent' in data) || (data.platformFeePercent is number && data.platformFeePercent >= 0 && data.platformFeePercent <= 100))
+        && (!('discountsARS' in data) || (data.discountsARS is number && data.discountsARS >= 0))
+        && (!('refundsARS' in data) || (data.refundsARS is number && data.refundsARS >= 0))
         && (!('ticketPriceARS' in data) || (data.ticketPriceARS is number && data.ticketPriceARS >= 0))
         && (!('cancelDaysBefore' in data) || (data.cancelDaysBefore is number && data.cancelDaysBefore >= 0 && data.cancelDaysBefore <= 365))
         && (!('targetGenres' in data) || isBoundedStringList(data.targetGenres, 12))
@@ -251,6 +263,127 @@ service cloud.firestore {
         && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
         && data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 60
         && data.createdAtTimestamp is timestamp;
+    }
+
+    function isValidMusicianOpportunity(data) {
+      return data.keys().hasAll([
+          'id', 'musicianId', 'musicianName', 'title', 'description', 'genreOrType',
+          'desiredDate', 'desiredStartTime', 'desiredEndTime', 'estimatedDurationMinutes',
+          'membersCount', 'technicalRequirements', 'estimatedCapacity', 'publicEntryMode',
+          'expectedTicketPriceARS', 'expectedEconomicTerms', 'proposalsDeadlineAt',
+          'timezone', 'visibility', 'status', 'auditTrail', 'cloudScope', 'ownerUid',
+          'createdAt', 'updatedAt', 'createdAtTimestamp', 'updatedAtTimestamp'
+        ])
+        && data.keys().hasOnly([
+          'id', 'musicianId', 'musicianName', 'musicianAvatar', 'title', 'description', 'genreOrType',
+          'desiredDate', 'desiredEndDate', 'desiredStartTime', 'desiredEndTime',
+          'estimatedDurationMinutes', 'membersCount', 'technicalRequirements', 'estimatedCapacity',
+          'publicEntryMode', 'expectedTicketPriceARS', 'expectedEconomicTerms', 'proposalsDeadlineAt',
+          'timezone', 'visibility', 'preferredNeighborhoods', 'status', 'selectedProposalId',
+          'confirmedEventId', 'withdrawalReason', 'cancellationReason', 'publishedAt', 'confirmedAt',
+          'auditTrail', 'cloudScope', 'ownerUid', 'createdAt', 'updatedAt',
+          'createdAtTimestamp', 'updatedAtTimestamp'
+        ])
+        && isValidId(data.id)
+        && data.musicianId is string && data.musicianId.size() >= 1 && data.musicianId.size() <= 128
+        && data.musicianName is string && data.musicianName.size() >= 1 && data.musicianName.size() <= 140
+        && isOptionalBoundedString(data, 'musicianAvatar', 600)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && data.genreOrType is string && data.genreOrType.size() >= 1 && data.genreOrType.size() <= 100
+        && data.desiredDate is string && data.desiredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isOptionalBoundedString(data, 'desiredEndDate', 20)
+        && data.desiredStartTime is string && data.desiredStartTime.size() >= 4 && data.desiredStartTime.size() <= 10
+        && data.desiredEndTime is string && data.desiredEndTime.size() >= 4 && data.desiredEndTime.size() <= 10
+        && data.estimatedDurationMinutes is number && data.estimatedDurationMinutes >= 15 && data.estimatedDurationMinutes <= 600
+        && data.membersCount is number && data.membersCount >= 1 && data.membersCount <= 50
+        && data.technicalRequirements is string && data.technicalRequirements.size() <= 800
+        && data.estimatedCapacity is number && data.estimatedCapacity >= 1 && data.estimatedCapacity <= 10000
+        && data.publicEntryMode in ['paga', 'gratuita', 'a_la_gorra']
+        && data.expectedTicketPriceARS is number && data.expectedTicketPriceARS >= 0
+        && (data.publicEntryMode != 'a_la_gorra' || data.expectedTicketPriceARS == 0)
+        && data.expectedEconomicTerms is map
+        && data.proposalsDeadlineAt is string && data.proposalsDeadlineAt.size() >= 4 && data.proposalsDeadlineAt.size() <= 60
+        && data.timezone is string && data.timezone.size() >= 3 && data.timezone.size() <= 80
+        && data.visibility in ['todos_bares', 'barrios_preferidos']
+        && (!('preferredNeighborhoods' in data) || isBoundedStringList(data.preferredNeighborhoods, 20))
+        && data.status in [
+          'borrador', 'publicada', 'con_propuestas', 'en_negociacion',
+          'propuesta_seleccionada', 'confirmada', 'retirada',
+          'cerrada_sin_acuerdo', 'vencida', 'cancelada', 'archivada'
+        ]
+        && isOptionalBoundedString(data, 'selectedProposalId', 128)
+        && isOptionalBoundedString(data, 'confirmedEventId', 128)
+        && isOptionalBoundedString(data, 'withdrawalReason', 400)
+        && isOptionalBoundedString(data, 'cancellationReason', 400)
+        && isOptionalBoundedString(data, 'publishedAt', 60)
+        && isOptionalBoundedString(data, 'confirmedAt', 60)
+        && data.auditTrail is list && data.auditTrail.size() >= 1 && data.auditTrail.size() <= 100 && data.auditTrail[0] is map
+        && data.cloudScope in ['public', 'private']
+        && (data.status != 'borrador' || data.cloudScope == 'private')
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 60
+        && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 60
+        && data.createdAtTimestamp is timestamp
+        && data.updatedAtTimestamp is timestamp;
+    }
+
+    function isValidBarOpportunityProposal(data) {
+      return data.keys().hasAll([
+          'id', 'opportunityId', 'barOwnerId', 'venueId', 'venueName',
+          'venueNeighborhood', 'venueCapacity', 'proposedDate', 'proposedStartTime',
+          'proposedEndTime', 'publicEntryMode', 'ticketPriceARS', 'economicTerms',
+          'additionalConditions', 'expiresAt', 'timezone', 'currentVersion', 'status',
+          'versions', 'cloudScope', 'ownerUid', 'createdAt', 'updatedAt',
+          'createdAtTimestamp', 'updatedAtTimestamp'
+        ])
+        && data.keys().hasOnly([
+          'id', 'opportunityId', 'barOwnerId', 'barOwnerName', 'venueId', 'venueName',
+          'venueAddress', 'venueNeighborhood', 'venueCapacity', 'proposedDate', 'proposedStartTime',
+          'proposedEndTime', 'publicEntryMode', 'ticketPriceARS', 'economicTerms',
+          'additionalConditions', 'expiresAt', 'timezone', 'currentVersion', 'status',
+          'acceptedByMusicianVersion', 'acceptedByBarVersion', 'rejectedBy',
+          'rejectionReason', 'withdrawalReason', 'unavailableReason', 'versions',
+          'cloudScope', 'ownerUid', 'createdAt', 'updatedAt',
+          'createdAtTimestamp', 'updatedAtTimestamp'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.opportunityId)
+        && data.barOwnerId is string && data.barOwnerId.size() >= 1 && data.barOwnerId.size() <= 128
+        && isOptionalBoundedString(data, 'barOwnerName', 140)
+        && isValidId(data.venueId)
+        && data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 140
+        && isOptionalBoundedString(data, 'venueAddress', 200)
+        && data.venueNeighborhood is string && data.venueNeighborhood.size() >= 1 && data.venueNeighborhood.size() <= 80
+        && data.venueCapacity is number && data.venueCapacity >= 1 && data.venueCapacity <= 10000
+        && data.proposedDate is string && data.proposedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.proposedStartTime is string && data.proposedStartTime.size() >= 4 && data.proposedStartTime.size() <= 10
+        && data.proposedEndTime is string && data.proposedEndTime.size() >= 4 && data.proposedEndTime.size() <= 10
+        && data.publicEntryMode in ['paga', 'gratuita', 'a_la_gorra']
+        && data.ticketPriceARS is number && data.ticketPriceARS >= 0
+        && (data.publicEntryMode != 'a_la_gorra' || data.ticketPriceARS == 0)
+        && data.economicTerms is map
+        && data.additionalConditions is string && data.additionalConditions.size() <= 800
+        && data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 60
+        && data.timezone is string && data.timezone.size() >= 3 && data.timezone.size() <= 80
+        && data.currentVersion is number && data.currentVersion >= 1 && data.currentVersion <= 50
+        && data.status in [
+          'enviada', 'contraoferta_musico', 'contraoferta_bar', 'aceptada_parcial',
+          'confirmada', 'rechazada', 'retirada', 'no_disponible', 'vencida'
+        ]
+        && (!('acceptedByMusicianVersion' in data) || (data.acceptedByMusicianVersion is number && data.acceptedByMusicianVersion >= 1))
+        && (!('acceptedByBarVersion' in data) || (data.acceptedByBarVersion is number && data.acceptedByBarVersion >= 1))
+        && (!('rejectedBy' in data) || data.rejectedBy in ['bar', 'musico'])
+        && isOptionalBoundedString(data, 'rejectionReason', 400)
+        && isOptionalBoundedString(data, 'withdrawalReason', 400)
+        && isOptionalBoundedString(data, 'unavailableReason', 400)
+        && data.versions is list && data.versions.size() >= 1 && data.versions.size() <= 50 && data.versions[0] is map
+        && data.cloudScope == 'public'
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 60
+        && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 60
+        && data.createdAtTimestamp is timestamp
+        && data.updatedAtTimestamp is timestamp;
     }
 
     // --- Collection Rules ---
@@ -547,6 +680,137 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || existing().createdAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+        );
+    }
+
+    // Musician Opportunities (drafts private to owner musician; published visible to signed-in bars/musicians)
+    match /musicianOpportunities/{opportunityId} {
+      allow get: if isSignedIn()
+        && isValidId(opportunityId)
+        && (
+          resource == null
+          || existing().cloudScope == 'public'
+          || existing().ownerUid == request.auth.uid
+          || isDemoMusicianId(existing().musicianId)
+        );
+      allow list: if isSignedIn()
+        && (
+          existing().cloudScope == 'public'
+          || existing().ownerUid == request.auth.uid
+          || isDemoMusicianId(existing().musicianId)
+        );
+      allow create: if isSignedIn()
+        && isValidId(opportunityId)
+        && isValidMusicianOpportunity(incoming())
+        && incoming().id == opportunityId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status in ['borrador', 'publicada']
+        && incoming().createdAtTimestamp == request.time
+        && incoming().updatedAtTimestamp == request.time;
+      allow update: if isSignedIn()
+        && isValidId(opportunityId)
+        && isValidMusicianOpportunity(incoming())
+        && incoming().id == existing().id
+        && incoming().musicianId == existing().musicianId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtTimestamp == existing().createdAtTimestamp
+        && incoming().updatedAtTimestamp == request.time
+        && (
+          // Action 1: Owner musician updates draft, publishes, selects proposal, confirms, withdraws, or closes
+          (
+            (existing().ownerUid == request.auth.uid || isDemoMusicianId(existing().musicianId))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'genreOrType', 'desiredDate', 'desiredEndDate',
+              'desiredStartTime', 'desiredEndTime', 'estimatedDurationMinutes', 'membersCount',
+              'technicalRequirements', 'estimatedCapacity', 'publicEntryMode',
+              'expectedTicketPriceARS', 'expectedEconomicTerms', 'proposalsDeadlineAt',
+              'visibility', 'preferredNeighborhoods', 'status', 'cloudScope',
+              'selectedProposalId', 'confirmedEventId', 'withdrawalReason',
+              'cancellationReason', 'publishedAt', 'confirmedAt', 'auditTrail',
+              'updatedAt', 'updatedAtTimestamp'
+            ])
+          )
+          ||
+          // Action 2: Proposing Bar transitions published opportunity state/audit when sending/confirming proposal (cannot edit musician fields)
+          (
+            existing().status in ['publicada', 'con_propuestas', 'en_negociacion', 'propuesta_seleccionada']
+            && incoming().status in ['con_propuestas', 'en_negociacion', 'propuesta_seleccionada', 'confirmada', 'vencida']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'selectedProposalId', 'confirmedEventId', 'confirmedAt',
+              'auditTrail', 'updatedAt', 'updatedAtTimestamp'
+            ])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(opportunityId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || isDemoMusicianId(existing().musicianId)
+        );
+    }
+
+    // Bar Opportunity Proposals (versioned offers & counter-offers)
+    match /barOpportunityProposals/{proposalId} {
+      allow get: if isSignedIn() && isValidId(proposalId) && (resource == null || existing().cloudScope == 'public');
+      allow list: if isSignedIn() && existing().cloudScope == 'public';
+      allow create: if isSignedIn()
+        && isValidId(proposalId)
+        && isValidBarOpportunityProposal(incoming())
+        && incoming().id == proposalId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'enviada'
+        && incoming().currentVersion == 1
+        && incoming().createdAtTimestamp == request.time
+        && incoming().updatedAtTimestamp == request.time
+        && exists(/databases/$(database)/documents/musicianOpportunities/$(incoming().opportunityId))
+        && exists(/databases/$(database)/documents/venues/$(incoming().venueId))
+        && get(/databases/$(database)/documents/musicianOpportunities/$(incoming().opportunityId)).data.status in ['publicada', 'con_propuestas', 'en_negociacion'];
+      allow update: if isSignedIn()
+        && isValidId(proposalId)
+        && isValidBarOpportunityProposal(incoming())
+        && incoming().id == existing().id
+        && incoming().opportunityId == existing().opportunityId
+        && incoming().barOwnerId == existing().barOwnerId
+        && incoming().venueId == existing().venueId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtTimestamp == existing().createdAtTimestamp
+        && incoming().updatedAtTimestamp == request.time
+        && incoming().versions.size() >= existing().versions.size()
+        && (
+          // Action 1: Owner Bar counters, withdraws, rejects, marks unavailable, or confirms
+          (
+            (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'proposedDate', 'proposedStartTime', 'proposedEndTime', 'publicEntryMode',
+              'ticketPriceARS', 'economicTerms', 'additionalConditions', 'expiresAt',
+              'currentVersion', 'status', 'acceptedByBarVersion', 'acceptedByMusicianVersion',
+              'rejectedBy', 'rejectionReason', 'withdrawalReason', 'unavailableReason',
+              'versions', 'updatedAt', 'updatedAtTimestamp'
+            ])
+          )
+          ||
+          // Action 2: Opportunity Musician counters, accepts, rejects, or marks unavailable
+          (
+            (
+              get(/databases/$(database)/documents/musicianOpportunities/$(existing().opportunityId)).data.ownerUid == request.auth.uid
+              || isDemoMusicianId(get(/databases/$(database)/documents/musicianOpportunities/$(existing().opportunityId)).data.musicianId)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'proposedDate', 'proposedStartTime', 'proposedEndTime', 'publicEntryMode',
+              'ticketPriceARS', 'economicTerms', 'additionalConditions', 'expiresAt',
+              'currentVersion', 'status', 'acceptedByMusicianVersion', 'acceptedByBarVersion',
+              'rejectedBy', 'rejectionReason', 'unavailableReason',
+              'versions', 'updatedAt', 'updatedAtTimestamp'
+            ])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(proposalId)
+        && (
+          existing().ownerUid == request.auth.uid
+          || isDemoVenueId(existing().venueId)
         );
     }
   }

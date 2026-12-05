@@ -43,6 +43,7 @@ import {
   type MusicianBidFilterState,
 } from '../utils/eventHierarchy.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
+import { MusicianOpportunitiesSection } from './opportunities/MusicianOpportunitiesSection.tsx';
 import type { CachetMode, EventProposal } from '../types/index.ts';
 
 interface AgreementsAndReviewsViewProps {
@@ -61,7 +62,12 @@ interface AgreementsAndReviewsViewProps {
   onViewMusician: (musicianId: string) => void;
 }
 
-type AgreementsSubTab = 'bar_bids' | 'pending_reviews' | 'upcoming' | 'applications';
+type AgreementsSubTab =
+  | 'bar_bids'
+  | 'pending_reviews'
+  | 'upcoming'
+  | 'applications'
+  | 'opportunity_proposals';
 
 export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> = ({
   onOpenReviewModal,
@@ -72,6 +78,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   const {
     role,
     venues,
+    ownedVenues,
     currentMusician,
     currentVenue,
     activeMusicianId,
@@ -82,6 +89,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     publicEventReservations,
     reviews360,
     slotBids,
+    musicianOpportunities,
+    barOpportunityProposals,
     sendMusicianProposalReminder,
     retractMusicianSlotBid,
     sendAdminUrgency,
@@ -348,6 +357,33 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
   const musicianFilteredVenueGroups = musicianCascade ? musicianCascade.filteredVenueGroups : [];
 
+  const resolvedBarOwnerId = currentVenue?.ownerBarId || ownedVenues[0]?.ownerBarId || 'bar-1';
+  const myOwnedVenueIds = new Set(ownedVenues.map((v) => v.id));
+  const actionableOppsCount = isBar
+    ? barOpportunityProposals.filter((p) => {
+        if (p.barOwnerId !== resolvedBarOwnerId && !myOwnedVenueIds.has(p.venueId)) return false;
+        const opp = musicianOpportunities.find((o) => o.id === p.opportunityId);
+        if (!opp || opp.status === 'confirmada') return false;
+        if (p.status === 'contraoferta_musico') return true;
+        return (
+          p.status === 'aceptada_parcial' &&
+          p.acceptedByMusicianVersion === p.currentVersion &&
+          p.acceptedByBarVersion !== p.currentVersion
+        );
+      }).length
+    : barOpportunityProposals.filter((p) => {
+        const opp = musicianOpportunities.find((o) => o.id === p.opportunityId);
+        if (!opp) return false;
+        if (currentMusician && opp.musicianId !== currentMusician.id) return false;
+        if (opp.status === 'confirmada') return false;
+        if (p.status === 'enviada' || p.status === 'contraoferta_bar') return true;
+        return (
+          p.status === 'aceptada_parcial' &&
+          p.acceptedByBarVersion === p.currentVersion &&
+          p.acceptedByMusicianVersion !== p.currentVersion
+        );
+      }).length;
+
   return (
     <div className="space-y-5 pb-24">
       {/* Banner */}
@@ -437,6 +473,32 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            data-testid="agreements-tab-opportunities"
+            onClick={() => setActiveSubTab('opportunity_proposals')}
+            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+              activeSubTab === 'opportunity_proposals'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
+                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+            }`}
+          >
+            <Handshake className="w-3.5 h-3.5 shrink-0" />
+            <span>Oportunidades</span>
+            {actionableOppsCount > 0 && (
+              <span
+                data-testid="agreements-opportunities-badge"
+                className={`px-1.5 h-4 rounded text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'opportunity_proposals'
+                    ? 'bg-slate-950 text-amber-400'
+                    : 'bg-cyan-400 text-slate-950'
+                }`}
+              >
+                {actionableOppsCount}
+              </span>
+            )}
+          </button>
         </div>
       ) : (
         <div className="flex flex-wrap sm:flex-nowrap gap-1 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs">
@@ -499,6 +561,32 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 }`}
               >
                 {pendingMusicianCounterCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="agreements-tab-opportunities"
+            onClick={() => setActiveSubTab('opportunity_proposals')}
+            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+              activeSubTab === 'opportunity_proposals'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
+                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+            }`}
+          >
+            <Handshake className="w-3.5 h-3.5 shrink-0" />
+            <span>Oportunidades</span>
+            {actionableOppsCount > 0 && (
+              <span
+                data-testid="agreements-opportunities-badge"
+                className={`px-1.5 h-4 rounded text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'opportunity_proposals'
+                    ? 'bg-slate-950 text-amber-400'
+                    : 'bg-cyan-400 text-slate-950'
+                }`}
+              >
+                {actionableOppsCount}
               </span>
             )}
           </button>
@@ -2051,6 +2139,14 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             </div>
           )}
         </div>
+      )}
+
+      {activeSubTab === 'opportunity_proposals' && (
+        <MusicianOpportunitiesSection
+          mode="acuerdos"
+          onViewVenue={onViewVenue}
+          onViewMusician={onViewMusician}
+        />
       )}
     </div>
   );

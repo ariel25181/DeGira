@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -27,6 +28,9 @@ import {
   EventRider,
   MusicianMusicLinks,
   MusicianInputChannel,
+  MusicianOpportunity,
+  BarOpportunityProposal,
+  EconomicTerms,
 } from '../types/index.ts';
 import { offsetIsoDate } from '../utils/bookingLogic.ts';
 import {
@@ -60,6 +64,50 @@ function clampStringArray(arr: unknown, maxItems: number, maxLen = 200): string[
     .map((s) => s.slice(0, maxLen));
 }
 
+function sanitizeEconomicTerms(terms?: EconomicTerms): Record<string, any> | undefined {
+  if (!terms) return undefined;
+  const pct = terms.percentageConfig;
+  const cleanPct = pct
+    ? stripUndefined({
+        percentage: pct.percentage ?? null,
+        isPendingNegotiation: Boolean(pct.isPendingNegotiation),
+        beneficiaryParty: clampString(pct.beneficiaryParty || 'musico', 80, 'musico'),
+        additionalShares: Array.isArray(pct.additionalShares)
+          ? pct.additionalShares.slice(0, 10).map((s) =>
+              stripUndefined({
+                beneficiaryParty: clampString(s.beneficiaryParty, 80),
+                beneficiaryLabel: s.beneficiaryLabel ? clampString(s.beneficiaryLabel, 100) : undefined,
+                percentage: Number(s.percentage) || 0,
+              })
+            )
+          : undefined,
+        calculationBase: pct.calculationBase,
+        customCalculationBaseNote: pct.customCalculationBaseNote
+          ? clampString(pct.customCalculationBaseNote, 240)
+          : undefined,
+        includeServiceFees: Boolean(pct.includeServiceFees),
+        promoTicketsPolicy: pct.promoTicketsPolicy || 'excluidas',
+        refundsPolicy: pct.refundsPolicy || 'descontar_devoluciones',
+        settlementTiming: pct.settlementTiming || 'post_evento_24h',
+        currency: pct.currency === 'USD' ? 'USD' : 'ARS',
+        minGuaranteedARS:
+          pct.minGuaranteedARS !== undefined ? Math.max(0, Number(pct.minGuaranteedARS) || 0) : undefined,
+        maxCapARS: pct.maxCapARS !== undefined ? Math.max(0, Number(pct.maxCapARS) || 0) : undefined,
+        notes: pct.notes ? clampString(pct.notes, 400) : undefined,
+      })
+    : undefined;
+
+  return stripUndefined({
+    remunerationMode: terms.remunerationMode || 'fijo',
+    fixedCachetARS:
+      terms.fixedCachetARS !== undefined ? Math.max(0, Number(terms.fixedCachetARS) || 0) : undefined,
+    hatEnabled: terms.hatEnabled !== undefined ? Boolean(terms.hatEnabled) : undefined,
+    percentageConfig: cleanPct,
+    currency: terms.currency === 'USD' ? 'USD' : 'ARS',
+    notes: terms.notes ? clampString(terms.notes, 400) : undefined,
+  });
+}
+
 function sanitizeSlots(slots: EventSlot[]): Record<string, any>[] {
   return slots.slice(0, 20).map((s) =>
     stripUndefined({
@@ -75,6 +123,7 @@ function sanitizeSlots(slots: EventSlot[]): Record<string, any>[] {
         s.agreedCachetType === 'a_la_gorra' || s.agreedCachetType === 'fijo'
           ? s.agreedCachetType
           : undefined,
+      agreedEconomicTerms: sanitizeEconomicTerms(s.agreedEconomicTerms),
       status: s.status || 'libre',
     })
   );
@@ -155,6 +204,17 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     remainingCapacity: Math.max(0, Math.min(Number(ev.totalCapacity) || 80, Number(ev.remainingCapacity) ?? Number(ev.totalCapacity) ?? 80)),
     baseCachetARS: ev.cachetType === 'a_la_gorra' ? 0 : Math.max(0, Number(ev.baseCachetARS) || 0),
     cachetType: ev.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo',
+    publicEntryMode: ev.publicEntryMode,
+    agreedEconomicTerms: sanitizeEconomicTerms(ev.agreedEconomicTerms),
+    originType: ev.originType,
+    originOpportunityId: ev.originOpportunityId ? clampString(ev.originOpportunityId, 128) : undefined,
+    acceptedProposalId: ev.acceptedProposalId ? clampString(ev.acceptedProposalId, 128) : undefined,
+    acceptedEconomicVersion:
+      ev.acceptedEconomicVersion !== undefined ? Math.max(1, Number(ev.acceptedEconomicVersion) || 1) : undefined,
+    platformFeePercent:
+      ev.platformFeePercent !== undefined ? Math.max(0, Math.min(100, Number(ev.platformFeePercent) || 0)) : undefined,
+    discountsARS: ev.discountsARS !== undefined ? Math.max(0, Number(ev.discountsARS) || 0) : undefined,
+    refundsARS: ev.refundsARS !== undefined ? Math.max(0, Number(ev.refundsARS) || 0) : undefined,
     ticketPriceARS: ev.ticketPriceARS !== undefined ? Math.max(0, Number(ev.ticketPriceARS) || 0) : undefined,
     cancelDaysBefore:
       ev.cancelDaysBefore !== undefined && Number.isFinite(Number(ev.cancelDaysBefore))
@@ -185,6 +245,147 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     visibility: 'public',
     ownerUid: uid,
     createdAt: clampString(ev.createdAt, 60, new Date().toISOString()),
+    createdAtTimestamp: serverTimestamp(),
+    updatedAtTimestamp: serverTimestamp(),
+  });
+}
+
+function sanitizeAuditTrail(trail: MusicianOpportunity['auditTrail']): Record<string, any>[] {
+  return (trail || []).slice(-100).map((entry) =>
+    stripUndefined({
+      id: clampString(entry.id, 128, `audit-${Date.now()}`),
+      timestamp: clampString(entry.timestamp, 60, new Date().toISOString()),
+      actorRole: entry.actorRole,
+      actorId: clampString(entry.actorId, 128),
+      actorName: clampString(entry.actorName, 140),
+      action: clampString(entry.action, 240),
+      previousStatus: entry.previousStatus,
+      newStatus: entry.newStatus,
+      previousCachetARS: entry.previousCachetARS,
+      newCachetARS: entry.newCachetARS,
+      previousPercentage: entry.previousPercentage,
+      newPercentage: entry.newPercentage,
+      previousCalculationBase: entry.previousCalculationBase,
+      newCalculationBase: entry.newCalculationBase,
+      proposalId: entry.proposalId ? clampString(entry.proposalId, 128) : undefined,
+      proposalVersion: entry.proposalVersion,
+      venueId: entry.venueId ? clampString(entry.venueId, 128) : undefined,
+      reason: entry.reason ? clampString(entry.reason, 400) : undefined,
+    })
+  );
+}
+
+function sanitizeMusicianOpportunityPayload(opp: MusicianOpportunity, uid: string): Record<string, any> {
+  const safeEntryMode = opp.publicEntryMode || 'paga';
+  const safeTicketPrice =
+    safeEntryMode === 'a_la_gorra' || safeEntryMode === 'gratuita'
+      ? 0
+      : Math.max(0, Number(opp.expectedTicketPriceARS) || 0);
+  return stripUndefined({
+    id: clampString(opp.id, 128),
+    musicianId: clampString(opp.musicianId, 128),
+    musicianName: clampString(opp.musicianName, 140, 'Músico DeGira'),
+    musicianAvatar: opp.musicianAvatar ? clampString(opp.musicianAvatar, 600) : undefined,
+    title: clampString(opp.title, 160, 'Oportunidad de Show'),
+    description: clampString(opp.description, 1500, 'Presentación en vivo'),
+    genreOrType: clampString(opp.genreOrType, 100, 'Música en vivo'),
+    desiredDate: /^\d{4}-\d{2}-\d{2}$/.test(opp.desiredDate) ? opp.desiredDate : offsetIsoDate(7),
+    desiredEndDate:
+      opp.desiredEndDate && /^\d{4}-\d{2}-\d{2}$/.test(opp.desiredEndDate)
+        ? opp.desiredEndDate
+        : undefined,
+    desiredStartTime: clampString(opp.desiredStartTime, 10, '21:00'),
+    desiredEndTime: clampString(opp.desiredEndTime, 10, '23:00'),
+    estimatedDurationMinutes: Math.max(15, Math.min(600, Number(opp.estimatedDurationMinutes) || 90)),
+    membersCount: Math.max(1, Math.min(50, Number(opp.membersCount) || 1)),
+    technicalRequirements: clampString(opp.technicalRequirements, 800, 'A coordinar con sala'),
+    estimatedCapacity: Math.max(1, Math.min(10000, Number(opp.estimatedCapacity) || 60)),
+    publicEntryMode: safeEntryMode,
+    expectedTicketPriceARS: safeTicketPrice,
+    expectedEconomicTerms: sanitizeEconomicTerms(opp.expectedEconomicTerms) || { remunerationMode: 'a_definir' },
+    proposalsDeadlineAt: clampString(opp.proposalsDeadlineAt, 60),
+    timezone: clampString(opp.timezone, 80, 'America/Argentina/Buenos_Aires'),
+    visibility: opp.visibility === 'barrios_preferidos' ? 'barrios_preferidos' : 'todos_bares',
+    preferredNeighborhoods: opp.preferredNeighborhoods ? clampStringArray(opp.preferredNeighborhoods, 20, 80) : undefined,
+    status: opp.status || 'borrador',
+    selectedProposalId: opp.selectedProposalId ? clampString(opp.selectedProposalId, 128) : undefined,
+    confirmedEventId: opp.confirmedEventId ? clampString(opp.confirmedEventId, 128) : undefined,
+    withdrawalReason: opp.withdrawalReason ? clampString(opp.withdrawalReason, 400) : undefined,
+    cancellationReason: opp.cancellationReason ? clampString(opp.cancellationReason, 400) : undefined,
+    publishedAt: opp.publishedAt ? clampString(opp.publishedAt, 60) : undefined,
+    confirmedAt: opp.confirmedAt ? clampString(opp.confirmedAt, 60) : undefined,
+    auditTrail: sanitizeAuditTrail(opp.auditTrail),
+    cloudScope: opp.status === 'borrador' ? 'private' : 'public',
+    ownerUid: uid,
+    createdAt: clampString(opp.createdAt, 60, new Date().toISOString()),
+    updatedAt: clampString(opp.updatedAt, 60, new Date().toISOString()),
+    createdAtTimestamp: serverTimestamp(),
+    updatedAtTimestamp: serverTimestamp(),
+  });
+}
+
+function sanitizeBarProposalVersions(versions: BarOpportunityProposal['versions']): Record<string, any>[] {
+  return (versions || []).slice(0, 50).map((v) =>
+    stripUndefined({
+      version: Math.max(1, Number(v.version) || 1),
+      actor: v.actor,
+      actorId: clampString(v.actorId, 128),
+      actorName: clampString(v.actorName, 140),
+      proposedDate: v.proposedDate,
+      proposedStartTime: clampString(v.proposedStartTime, 10),
+      proposedEndTime: clampString(v.proposedEndTime, 10),
+      publicEntryMode: v.publicEntryMode,
+      ticketPriceARS:
+        v.publicEntryMode === 'a_la_gorra' || v.publicEntryMode === 'gratuita'
+          ? 0
+          : Math.max(0, Number(v.ticketPriceARS) || 0),
+      economicTerms: sanitizeEconomicTerms(v.economicTerms) || { remunerationMode: 'fijo', fixedCachetARS: 0 },
+      additionalConditions: clampString(v.additionalConditions, 800),
+      expiresAt: clampString(v.expiresAt, 60),
+      note: clampString(v.note, 400),
+      createdAt: clampString(v.createdAt, 60),
+    })
+  );
+}
+
+function sanitizeBarOpportunityProposalPayload(prop: BarOpportunityProposal, uid: string): Record<string, any> {
+  const safeEntryMode = prop.publicEntryMode || 'paga';
+  const safeTicketPrice =
+    safeEntryMode === 'a_la_gorra' || safeEntryMode === 'gratuita'
+      ? 0
+      : Math.max(0, Number(prop.ticketPriceARS) || 0);
+  return stripUndefined({
+    id: clampString(prop.id, 128),
+    opportunityId: clampString(prop.opportunityId, 128),
+    barOwnerId: clampString(prop.barOwnerId, 128),
+    barOwnerName: prop.barOwnerName ? clampString(prop.barOwnerName, 140) : undefined,
+    venueId: clampString(prop.venueId, 128),
+    venueName: clampString(prop.venueName, 140),
+    venueAddress: prop.venueAddress ? clampString(prop.venueAddress, 200) : undefined,
+    venueNeighborhood: clampString(prop.venueNeighborhood, 80, 'Palermo Soho'),
+    venueCapacity: Math.max(1, Math.min(10000, Number(prop.venueCapacity) || 60)),
+    proposedDate: /^\d{4}-\d{2}-\d{2}$/.test(prop.proposedDate) ? prop.proposedDate : offsetIsoDate(7),
+    proposedStartTime: clampString(prop.proposedStartTime, 10, '21:00'),
+    proposedEndTime: clampString(prop.proposedEndTime, 10, '23:00'),
+    publicEntryMode: safeEntryMode,
+    ticketPriceARS: safeTicketPrice,
+    economicTerms: sanitizeEconomicTerms(prop.economicTerms) || { remunerationMode: 'fijo', fixedCachetARS: 0 },
+    additionalConditions: clampString(prop.additionalConditions, 800),
+    expiresAt: clampString(prop.expiresAt, 60),
+    timezone: clampString(prop.timezone, 80, 'America/Argentina/Buenos_Aires'),
+    currentVersion: Math.max(1, Math.min(50, Number(prop.currentVersion) || 1)),
+    status: prop.status || 'enviada',
+    acceptedByMusicianVersion: prop.acceptedByMusicianVersion,
+    acceptedByBarVersion: prop.acceptedByBarVersion,
+    rejectedBy: prop.rejectedBy,
+    rejectionReason: prop.rejectionReason ? clampString(prop.rejectionReason, 400) : undefined,
+    withdrawalReason: prop.withdrawalReason ? clampString(prop.withdrawalReason, 400) : undefined,
+    unavailableReason: prop.unavailableReason ? clampString(prop.unavailableReason, 400) : undefined,
+    versions: sanitizeBarProposalVersions(prop.versions),
+    cloudScope: 'public',
+    ownerUid: uid,
+    createdAt: clampString(prop.createdAt, 60, new Date().toISOString()),
+    updatedAt: clampString(prop.updatedAt, 60, new Date().toISOString()),
     createdAtTimestamp: serverTimestamp(),
     updatedAtTimestamp: serverTimestamp(),
   });
@@ -639,6 +840,121 @@ export async function syncReview360Create(
   }
 }
 
+export async function syncMusicianOpportunityCreate(
+  opp: MusicianOpportunity,
+  uid: string
+): Promise<void> {
+  const path = `musicianOpportunities/${opp.id}`;
+  try {
+    await setDoc(doc(db, 'musicianOpportunities', opp.id), sanitizeMusicianOpportunityPayload(opp, uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function syncMusicianOpportunityUpdate(
+  opp: MusicianOpportunity,
+  uid: string,
+  isActorBar = false
+): Promise<void> {
+  const path = `musicianOpportunities/${opp.id}`;
+  try {
+    const ref = doc(db, 'musicianOpportunities', opp.id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, sanitizeMusicianOpportunityPayload(opp, uid));
+      return;
+    }
+    if (isActorBar) {
+      await updateDoc(
+        ref,
+        stripUndefined({
+          status: opp.status,
+          selectedProposalId: opp.selectedProposalId ? clampString(opp.selectedProposalId, 128) : undefined,
+          confirmedEventId: opp.confirmedEventId ? clampString(opp.confirmedEventId, 128) : undefined,
+          confirmedAt: opp.confirmedAt ? clampString(opp.confirmedAt, 60) : undefined,
+          auditTrail: sanitizeAuditTrail(opp.auditTrail),
+          updatedAt: clampString(opp.updatedAt, 60, new Date().toISOString()),
+          updatedAtTimestamp: serverTimestamp(),
+        })
+      );
+      return;
+    }
+
+    const fullPayload = sanitizeMusicianOpportunityPayload(opp, uid);
+    delete fullPayload.id;
+    delete fullPayload.musicianId;
+    delete fullPayload.ownerUid;
+    delete fullPayload.createdAt;
+    delete fullPayload.createdAtTimestamp;
+    delete fullPayload.musicianAvatar;
+    delete fullPayload.musicianName;
+    delete fullPayload.timezone;
+    await updateDoc(ref, fullPayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncBarOpportunityProposalCreate(
+  prop: BarOpportunityProposal,
+  uid: string
+): Promise<void> {
+  const path = `barOpportunityProposals/${prop.id}`;
+  try {
+    await setDoc(doc(db, 'barOpportunityProposals', prop.id), sanitizeBarOpportunityProposalPayload(prop, uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function syncBarOpportunityProposalUpdate(
+  prop: BarOpportunityProposal,
+  uid: string
+): Promise<void> {
+  const path = `barOpportunityProposals/${prop.id}`;
+  try {
+    const ref = doc(db, 'barOpportunityProposals', prop.id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, sanitizeBarOpportunityProposalPayload(prop, uid));
+      return;
+    }
+    const safeTicketPrice =
+      prop.publicEntryMode === 'a_la_gorra' || prop.publicEntryMode === 'gratuita'
+        ? 0
+        : Math.max(0, Number(prop.ticketPriceARS) || 0);
+    await updateDoc(
+      ref,
+      stripUndefined({
+        proposedDate: prop.proposedDate,
+        proposedStartTime: clampString(prop.proposedStartTime, 10),
+        proposedEndTime: clampString(prop.proposedEndTime, 10),
+        publicEntryMode: prop.publicEntryMode,
+        ticketPriceARS: safeTicketPrice,
+        economicTerms: sanitizeEconomicTerms(prop.economicTerms),
+        additionalConditions: clampString(prop.additionalConditions, 800),
+        expiresAt: clampString(prop.expiresAt, 60),
+        currentVersion: prop.currentVersion,
+        status: prop.status,
+        acceptedByMusicianVersion:
+          prop.acceptedByMusicianVersion !== undefined ? prop.acceptedByMusicianVersion : deleteField(),
+        acceptedByBarVersion:
+          prop.acceptedByBarVersion !== undefined ? prop.acceptedByBarVersion : deleteField(),
+        rejectedBy: prop.rejectedBy,
+        rejectionReason: prop.rejectionReason ? clampString(prop.rejectionReason, 400) : undefined,
+        withdrawalReason: prop.withdrawalReason ? clampString(prop.withdrawalReason, 400) : undefined,
+        unavailableReason: prop.unavailableReason ? clampString(prop.unavailableReason, 400) : undefined,
+        versions: sanitizeBarProposalVersions(prop.versions),
+        updatedAt: clampString(prop.updatedAt, 60, new Date().toISOString()),
+        updatedAtTimestamp: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export interface CloudSubscriptionsCallbacks {
   uid: string;
   onVenues: (venues: VenueProfile[]) => void;
@@ -646,6 +962,8 @@ export interface CloudSubscriptionsCallbacks {
   onSlotBids: (bids: MusicianSlotBid[]) => void;
   onReservations: (reservations: PublicEventReservation[]) => void;
   onReviews360: (reviews: EventReview360[]) => void;
+  onMusicianOpportunities?: (opportunities: MusicianOpportunity[]) => void;
+  onBarOpportunityProposals?: (proposals: BarOpportunityProposal[]) => void;
 }
 
 export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): () => void {
@@ -743,6 +1061,53 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
     )
   );
 
+  // 6. Musician Opportunities (public + user/demo private drafts)
+  if (callbacks.onMusicianOpportunities) {
+    const oppMap = new Map<string, MusicianOpportunity>();
+    const emitOpps = () => {
+      callbacks.onMusicianOpportunities?.(Array.from(oppMap.values()));
+    };
+    const oppQueries = [
+      query(collection(db, 'musicianOpportunities'), where('cloudScope', '==', 'public')),
+      query(collection(db, 'musicianOpportunities'), where('ownerUid', '==', callbacks.uid)),
+      query(collection(db, 'musicianOpportunities'), where('musicianId', 'in', ['mus-1', 'mus-2'])),
+    ];
+    oppQueries.forEach((q) => {
+      unsubs.push(
+        onSnapshot(
+          q,
+          (snap) => {
+            snap.docChanges().forEach((change) => {
+              if (change.type === 'removed' || isPreBlankSlateDoc(change.doc.data())) {
+                oppMap.delete(change.doc.id);
+              } else {
+                oppMap.set(change.doc.id, change.doc.data() as MusicianOpportunity);
+              }
+            });
+            emitOpps();
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'musicianOpportunities')
+        )
+      );
+    });
+  }
+
+  // 7. Bar Opportunity Proposals (cloudScope == 'public')
+  if (callbacks.onBarOpportunityProposals) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'barOpportunityProposals'), where('cloudScope', '==', 'public')),
+        (snap) => {
+          const items = snap.docs
+            .filter((d) => !isPreBlankSlateDoc(d.data()))
+            .map((d) => d.data() as BarOpportunityProposal);
+          callbacks.onBarOpportunityProposals?.(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, 'barOpportunityProposals')
+      )
+    );
+  }
+
   return () => {
     unsubs.forEach((u) => u());
   };
@@ -822,6 +1187,14 @@ export async function clearCloudWorkspace(uid: string): Promise<void> {
       isOwnerOrLegacy
     ),
     deleteMatchingDocsFromQuery(
+      query(collection(db, 'musicianOpportunities'), where('ownerUid', '==', uid)),
+      () => true
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'barOpportunityProposals'), where('ownerUid', '==', uid)),
+      () => true
+    ),
+    deleteMatchingDocsFromQuery(
       query(collection(db, 'publicEventReservations'), where('ownerUid', '==', uid)),
       () => true
     ),
@@ -863,8 +1236,18 @@ export async function pushLocalCustomItemsToCloud(params: {
   eventProposals: EventProposal[];
   slotBids: MusicianSlotBid[];
   reviews360: EventReview360[];
+  musicianOpportunities?: MusicianOpportunity[];
+  barOpportunityProposals?: BarOpportunityProposal[];
 }): Promise<void> {
-  const { uid, venues, eventProposals, slotBids, reviews360 } = params;
+  const {
+    uid,
+    venues,
+    eventProposals,
+    slotBids,
+    reviews360,
+    musicianOpportunities = [],
+    barOpportunityProposals = [],
+  } = params;
 
   for (const venue of venues) {
     await syncVenueCreate(venue, uid);
@@ -889,6 +1272,22 @@ export async function pushLocalCustomItemsToCloud(params: {
     if (!snap.exists()) {
       const parentEvent = eventProposals.find((e) => e.id === rev.eventId);
       await syncReview360Create(rev, parentEvent, uid);
+    }
+  }
+
+  for (const opp of musicianOpportunities) {
+    const ref = doc(db, 'musicianOpportunities', opp.id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await syncMusicianOpportunityCreate(opp, uid);
+    }
+  }
+
+  for (const prop of barOpportunityProposals) {
+    const ref = doc(db, 'barOpportunityProposals', prop.id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await syncBarOpportunityProposalCreate(prop, uid);
     }
   }
 }

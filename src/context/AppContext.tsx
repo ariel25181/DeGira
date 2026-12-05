@@ -37,6 +37,11 @@ import {
   MusicianInputChannel,
   SpectatorBenefit,
   CachetMode,
+  MusicianOpportunity,
+  BarOpportunityProposal,
+  EconomicTerms,
+  PublicEntryMode,
+  OpportunityVisibility,
 } from '../types/index.ts';
 import { calculateNewRating, calculateNewBreakdown, formatCachet, offsetIsoDate } from '../utils/bookingLogic.ts';
 import {
@@ -63,6 +68,23 @@ import {
   makeUniqueId,
 } from '../utils/slotBidding.ts';
 import {
+  acceptProposalVersionTransition,
+  closeOpportunityWithoutAgreementTransition,
+  computeExtendedBorderaux,
+  counterBarProposalTransition,
+  createMusicianOpportunityState,
+  expireStaleOpportunitiesAndProposals,
+  formatEconomicTermsSummary,
+  parseIsoWithDefaultOffsetMs,
+  publishMusicianOpportunityTransition,
+  rejectBarProposalTransition,
+  sanitizeEconomicTermsForMode,
+  submitBarProposalTransition,
+  withdrawBarProposalTransition,
+  withdrawMusicianOpportunityTransition,
+  type CreateOpportunityInput,
+} from '../utils/musicianOpportunities.ts';
+import {
   auth,
   testFirestoreConnection,
   connectWithGoogle,
@@ -88,6 +110,10 @@ import {
   syncReservationSpectatorUpdate,
   syncReservationBarUpdate,
   syncReview360Create,
+  syncMusicianOpportunityCreate,
+  syncMusicianOpportunityUpdate,
+  syncBarOpportunityProposalCreate,
+  syncBarOpportunityProposalUpdate,
 } from '../services/firestoreSync.ts';
 import {
   sendQrTicketEmail,
@@ -106,7 +132,12 @@ import {
 import { sendPushNotification } from '../lib/push.ts';
 import { clearActiveSession, saveActiveSession } from '../lib/degiraSession.ts';
 import { TestAccount } from '../data/testAccounts.ts';
-import { mergeSlotBidsMonotonic, mergeEventProposalsMonotonic } from '../utils/cloudMerge.ts';
+import {
+  mergeSlotBidsMonotonic,
+  mergeEventProposalsMonotonic,
+  mergeMusicianOpportunitiesMonotonic,
+  mergeBarProposalsMonotonic,
+} from '../utils/cloudMerge.ts';
 import {
   resolveVenueEmail,
   resolveMusicianEmail,
@@ -167,6 +198,8 @@ interface AppContextType {
   slotBids: MusicianSlotBid[];
   publicEventReservations: PublicEventReservation[];
   reviews360: EventReview360[];
+  musicianOpportunities: MusicianOpportunity[];
+  barOpportunityProposals: BarOpportunityProposal[];
 
   currentMusician: MusicianProfile | undefined;
   currentVenue: VenueProfile | undefined;
@@ -246,6 +279,45 @@ interface AppContextType {
   submitReview360: (reviewData: Omit<EventReview360, 'id' | 'createdAt'>) => void;
   spectatorBenefits: SpectatorBenefit[];
   addSpectatorBenefit: (benefit: SpectatorBenefit) => void;
+
+  // Oportunidades creadas por Músicos y Propuestas de Bares (BRD v1.1)
+  createMusicianOpportunity: (
+    input: Omit<CreateOpportunityInput, 'musicianId' | 'musicianName' | 'musicianAvatar' | 'ownerUid'>
+  ) => { ok: boolean; opportunity?: MusicianOpportunity; message?: string };
+  publishMusicianOpportunity: (opportunityId: string) => { ok: boolean; message?: string };
+  withdrawMusicianOpportunity: (opportunityId: string, reason?: string) => { ok: boolean; message?: string };
+  closeOpportunityWithoutAgreement: (opportunityId: string, reason?: string) => { ok: boolean; message?: string };
+  submitBarOpportunityProposal: (params: {
+    opportunityId: string;
+    venueId: string;
+    proposedDate: string;
+    proposedStartTime: string;
+    proposedEndTime: string;
+    publicEntryMode: PublicEntryMode;
+    ticketPriceARS: number;
+    economicTerms: EconomicTerms;
+    additionalConditions: string;
+    expiresAt: string;
+    note?: string;
+  }) => { ok: boolean; proposal?: BarOpportunityProposal; message?: string };
+  counterBarOpportunityProposal: (params: {
+    proposalId: string;
+    proposedDate: string;
+    proposedStartTime: string;
+    proposedEndTime: string;
+    publicEntryMode: PublicEntryMode;
+    ticketPriceARS: number;
+    economicTerms: EconomicTerms;
+    additionalConditions: string;
+    expiresAt?: string;
+    note: string;
+  }) => { ok: boolean; proposal?: BarOpportunityProposal; message?: string };
+  rejectBarOpportunityProposal: (proposalId: string, reason?: string) => { ok: boolean; message?: string };
+  withdrawBarOpportunityProposal: (proposalId: string, reason?: string) => { ok: boolean; message?: string };
+  acceptBarOpportunityProposalVersion: (
+    proposalId: string,
+    targetVersion: number
+  ) => { ok: boolean; bilaterallyConfirmed?: boolean; createdEvent?: EventProposal; message?: string };
 
   // Session & Authentication & Cloud Sync
   loginTriggerCount: number;
@@ -474,6 +546,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [];
   });
 
+  const [musicianOpportunities, setMusicianOpportunities] = useState<MusicianOpportunity[]>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}musicianOpportunities`);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+    }
+    return [];
+  });
+
+  const [barOpportunityProposals, setBarOpportunityProposals] = useState<BarOpportunityProposal[]>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}barProposals`);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+    }
+    return [];
+  });
+
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
     const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}notifications`);
     if (saved) {
@@ -494,6 +588,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const slotBidsRef = useRef<MusicianSlotBid[]>(slotBids);
   const publicEventReservationsRef = useRef<PublicEventReservation[]>(publicEventReservations);
   const reviews360Ref = useRef<EventReview360[]>(reviews360);
+  const musicianOpportunitiesRef = useRef<MusicianOpportunity[]>(musicianOpportunities);
+  const barOpportunityProposalsRef = useRef<BarOpportunityProposal[]>(barOpportunityProposals);
   const sentCancelAlertsRef = useRef<Set<string>>(
     (() => {
       try {
@@ -533,6 +629,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reviews360Ref.current = reviews360;
     localStorage.setItem(`${STORAGE_KEY_PREFIX}reviews360`, JSON.stringify(reviews360));
   }, [reviews360]);
+
+  useEffect(() => {
+    musicianOpportunitiesRef.current = musicianOpportunities;
+    localStorage.setItem(`${STORAGE_KEY_PREFIX}musicianOpportunities`, JSON.stringify(musicianOpportunities));
+  }, [musicianOpportunities]);
+
+  useEffect(() => {
+    barOpportunityProposalsRef.current = barOpportunityProposals;
+    localStorage.setItem(`${STORAGE_KEY_PREFIX}barProposals`, JSON.stringify(barOpportunityProposals));
+  }, [barOpportunityProposals]);
 
   useEffect(() => {
     localStorage.setItem(`${STORAGE_KEY_PREFIX}spectatorBenefits`, JSON.stringify(spectatorBenefits));
@@ -575,6 +681,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             eventProposals: eventProposalsRef.current,
             slotBids: slotBidsRef.current,
             reviews360: reviews360Ref.current,
+            musicianOpportunities: musicianOpportunitiesRef.current,
+            barOpportunityProposals: barOpportunityProposalsRef.current,
           });
         } catch (err) {
           console.error('Error subiendo borradores locales a la nube:', err);
@@ -589,59 +697,91 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
               setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
             },
-              onEventProposals: (cloudEvents) => {
-                const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
-                const merged = mergeEventProposalsMonotonic(
-                  eventProposalsRef.current,
-                  normalizedCloud,
-                  slotBidsRef.current
-                );
-                const { events: nextEvents, archivedEvents } = archivePastEvents(merged);
-                eventProposalsRef.current = nextEvents;
-                setEventProposals(nextEvents);
-                if (archivedEvents.length > 0) {
-                  archivedEvents.forEach((archivedEv) => {
-                    syncEventProposalBarUpdate(
-                      archivedEv.id,
-                      {
-                        status: 'archivado',
-                        lastActionAt: archivedEv.lastActionAt,
-                        lastActionActor: archivedEv.lastActionActor,
-                        lastActionSummary: archivedEv.lastActionSummary,
-                      },
-                      archivedEv,
-                      user.uid
-                    ).catch(() => {});
-                  });
-                }
-                setCloudSyncStatus('connected');
-              },
-              onSlotBids: (cloudBids) => {
-                const nextBids = mergeSlotBidsMonotonic(slotBidsRef.current, cloudBids);
-                slotBidsRef.current = nextBids;
-                setSlotBids(nextBids);
-                const reconciledEvents = mergeEventProposalsMonotonic(
-                  eventProposalsRef.current,
-                  eventProposalsRef.current,
-                  nextBids
-                );
-                const { events: nextEvents } = archivePastEvents(reconciledEvents);
-                eventProposalsRef.current = nextEvents;
-                setEventProposals(nextEvents);
-              },
-              onReservations: (cloudRes) => {
-                setPublicEventReservations((prev) => mergeByIdWithCloudPriority(prev, cloudRes));
-              },
-              onReviews360: (cloudRevs) => {
-                setReviews360((prev) => mergeByIdWithCloudPriority(prev, cloudRevs));
-              },
-            });
-            setCloudSyncStatus('connected');
-          } catch (err) {
-            setCloudSyncStatus('error');
-            setCloudSyncError(err instanceof Error ? err.message : 'Error de sincronización');
-          }
-        });
+            onEventProposals: (cloudEvents) => {
+              const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
+              const merged = mergeEventProposalsMonotonic(
+                eventProposalsRef.current,
+                normalizedCloud,
+                slotBidsRef.current
+              );
+              const { events: nextEvents, archivedEvents } = archivePastEvents(merged);
+              eventProposalsRef.current = nextEvents;
+              setEventProposals(nextEvents);
+              if (archivedEvents.length > 0) {
+                archivedEvents.forEach((archivedEv) => {
+                  syncEventProposalBarUpdate(
+                    archivedEv.id,
+                    {
+                      status: 'archivado',
+                      lastActionAt: archivedEv.lastActionAt,
+                      lastActionActor: archivedEv.lastActionActor,
+                      lastActionSummary: archivedEv.lastActionSummary,
+                    },
+                    archivedEv,
+                    user.uid
+                  ).catch(() => {});
+                });
+              }
+              setCloudSyncStatus('connected');
+            },
+            onSlotBids: (cloudBids) => {
+              const nextBids = mergeSlotBidsMonotonic(slotBidsRef.current, cloudBids);
+              slotBidsRef.current = nextBids;
+              setSlotBids(nextBids);
+              const reconciledEvents = mergeEventProposalsMonotonic(
+                eventProposalsRef.current,
+                eventProposalsRef.current,
+                nextBids
+              );
+              const { events: nextEvents } = archivePastEvents(reconciledEvents);
+              eventProposalsRef.current = nextEvents;
+              setEventProposals(nextEvents);
+            },
+            onReservations: (cloudRes) => {
+              setPublicEventReservations((prev) => mergeByIdWithCloudPriority(prev, cloudRes));
+            },
+            onReviews360: (cloudRevs) => {
+              setReviews360((prev) => mergeByIdWithCloudPriority(prev, cloudRevs));
+            },
+            onMusicianOpportunities: (cloudOpps) => {
+              const mergedOpps = mergeMusicianOpportunitiesMonotonic(
+                musicianOpportunitiesRef.current,
+                cloudOpps
+              );
+              const expired = expireStaleOpportunitiesAndProposals({
+                opportunities: mergedOpps,
+                proposals: barOpportunityProposalsRef.current,
+              });
+              musicianOpportunitiesRef.current = expired.opportunities;
+              setMusicianOpportunities(expired.opportunities);
+              if (expired.changed) {
+                barOpportunityProposalsRef.current = expired.proposals;
+                setBarOpportunityProposals(expired.proposals);
+              }
+            },
+            onBarOpportunityProposals: (cloudProps) => {
+              const mergedProps = mergeBarProposalsMonotonic(
+                barOpportunityProposalsRef.current,
+                cloudProps
+              );
+              const expired = expireStaleOpportunitiesAndProposals({
+                opportunities: musicianOpportunitiesRef.current,
+                proposals: mergedProps,
+              });
+              barOpportunityProposalsRef.current = expired.proposals;
+              setBarOpportunityProposals(expired.proposals);
+              if (expired.changed) {
+                musicianOpportunitiesRef.current = expired.opportunities;
+                setMusicianOpportunities(expired.opportunities);
+              }
+            },
+          });
+          setCloudSyncStatus('connected');
+        } catch (err) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(err instanceof Error ? err.message : 'Error de sincronización');
+        }
+      });
     });
 
     return () => {
@@ -1347,11 +1487,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const codeNumber = Math.floor(1000 + Math.random() * 9000);
     const barTag = data.venueId === 'venue-2' ? 'BAR2' : data.venueId === 'venue-1' ? 'BAR1' : 'BAR';
     const nowIso = new Date().toISOString();
-    const normalizedCachetType = data.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
+    const publicEntryMode: PublicEntryMode =
+      data.publicEntryMode ||
+      (data.cachetType === 'a_la_gorra' ? 'a_la_gorra' : data.ticketPriceARS === 0 ? 'gratuita' : 'paga');
+    const sanitizedEconomicTerms = data.agreedEconomicTerms
+      ? sanitizeEconomicTermsForMode(data.agreedEconomicTerms, publicEntryMode)
+      : undefined;
+    const normalizedCachetType: CachetMode =
+      data.cachetType === 'a_la_gorra' || sanitizedEconomicTerms?.remunerationMode === 'a_la_gorra'
+        ? 'a_la_gorra'
+        : 'fijo';
     const normalizedBaseCachet =
-      normalizedCachetType === 'a_la_gorra' ? 0 : Math.max(0, Number(data.baseCachetARS) || 0);
-    const normalizedTicketPrice =
       normalizedCachetType === 'a_la_gorra'
+        ? 0
+        : Math.max(0, Number(sanitizedEconomicTerms?.fixedCachetARS ?? data.baseCachetARS) || 0);
+    const normalizedTicketPrice =
+      publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita'
         ? 0
         : data.ticketPriceARS !== undefined && Number.isFinite(Number(data.ticketPriceARS))
         ? Math.max(0, Number(data.ticketPriceARS))
@@ -1367,6 +1518,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...restProposalData,
       cachetType: normalizedCachetType,
       baseCachetARS: normalizedBaseCachet,
+      publicEntryMode,
+      ...(sanitizedEconomicTerms ? { agreedEconomicTerms: sanitizedEconomicTerms } : {}),
+      originType: data.originType || 'bar',
       ticketPriceARS: normalizedTicketPrice,
       ...(normalizedCancelDays !== undefined ? { cancelDaysBefore: normalizedCancelDays } : {}),
       id: makeUniqueId('ev'),
@@ -1661,6 +1815,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const liquidateMusicianCachet = (proposalId: string) => {
     const target = eventProposalsRef.current.find((ev) => ev.id === proposalId);
+    if (target) {
+      const borderaux = computeExtendedBorderaux(target, publicEventReservationsRef.current);
+      if (!borderaux.canLiquidate) {
+        setNotifications((prev) => [
+          {
+            id: makeUniqueId('notif-liq-blocked'),
+            title: '⚠️ Liquidación bloqueada',
+            message: borderaux.liquidationBlockReason || 'El evento no cumple las condiciones económicas para liquidarse.',
+            timestamp: 'Recién',
+            read: false,
+            type: 'system',
+            targetRole: 'bar',
+            targetEntityId: target.venueId || currentVenue?.id,
+          },
+          ...prev,
+        ]);
+        return;
+      }
+    }
     const cachetPaidAt = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
     const nowIso = new Date().toISOString();
     const actorName = currentVenue?.name || target?.venueName || 'Bar';
@@ -3003,6 +3176,789 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ]);
   };
 
+  const fireServerOpportunityVerification = (endpoint: string, payload: Record<string, any>) => {
+    const hasLiveBackend =
+      typeof window !== 'undefined' &&
+      window.location.href !== 'http://localhost/' &&
+      window.location.protocol.startsWith('http');
+    if (!hasLiveBackend || typeof fetch !== 'function') return;
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  };
+
+  const createMusicianOpportunity = (
+    input: Omit<CreateOpportunityInput, 'musicianId' | 'musicianName' | 'musicianAvatar' | 'ownerUid'>
+  ): { ok: boolean; opportunity?: MusicianOpportunity; message?: string } => {
+    if (role !== 'musico' || !currentMusician) {
+      return { ok: false, message: 'Cambiá al perfil de Músico para crear una oportunidad.' };
+    }
+    const fullInput: CreateOpportunityInput = {
+      ...input,
+      musicianId: currentMusician.id,
+      musicianName: currentMusician.stageName,
+      musicianAvatar: currentMusician.avatarUrl,
+      ...(firebaseUser ? { ownerUid: firebaseUser.uid } : {}),
+    };
+    const res = createMusicianOpportunityState({
+      input: fullInput,
+      actorMusicianId: currentMusician.id,
+    });
+    if (!res.ok || !res.opportunity) {
+      return { ok: false, message: res.reason || 'No se pudo crear la oportunidad.' };
+    }
+    const createdOpp = res.opportunity;
+    const nextOpps = [createdOpp, ...musicianOpportunitiesRef.current];
+    musicianOpportunitiesRef.current = nextOpps;
+    setMusicianOpportunities(nextOpps);
+
+    fireServerOpportunityVerification('/api/opportunities/validate-create', {
+      input: fullInput,
+      actorMusicianId: currentMusician.id,
+    });
+
+    if (firebaseUser) {
+      syncMusicianOpportunityCreate(createdOpp, firebaseUser.uid).catch(() =>
+        setCloudSyncStatus('error')
+      );
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-opp-create'),
+        title: createdOpp.status === 'publicada' ? '🎤 Oportunidad publicada para bares' : '📝 Borrador de oportunidad guardado',
+        message:
+          createdOpp.status === 'publicada'
+            ? `"${createdOpp.title}" (${createdOpp.desiredDate}) ya puede recibir propuestas de bares habilitados. No aparece en Cartelera.`
+            : `"${createdOpp.title}" se guardó como borrador privado.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'application',
+        targetRole: 'musico',
+        targetEntityId: currentMusician.id,
+      },
+      ...prev,
+    ]);
+
+    if (createdOpp.status === 'publicada') {
+      sendPushNotification({
+        title: '🎤 Nueva oportunidad musical disponible',
+        body: `${currentMusician.stageName} busca bar para "${createdOpp.title}" (${createdOpp.desiredDate}).`,
+        targetRole: 'bar',
+        url: '/#convocatorias',
+      });
+    }
+
+    return { ok: true, opportunity: createdOpp };
+  };
+
+  const publishMusicianOpportunity = (opportunityId: string): { ok: boolean; message?: string } => {
+    if (role !== 'musico' || !currentMusician) {
+      return { ok: false, message: 'Solo el músico creador puede publicar esta oportunidad.' };
+    }
+    const target = musicianOpportunitiesRef.current.find((o) => o.id === opportunityId);
+    if (!target) return { ok: false, message: 'Oportunidad no encontrada.' };
+
+    const res = publishMusicianOpportunityTransition({
+      opportunity: target,
+      actorMusicianId: currentMusician.id,
+      actorName: currentMusician.stageName,
+    });
+    if (!res.ok || !res.updatedOpportunity) {
+      return { ok: false, message: res.reason };
+    }
+
+    const updatedOpp = res.updatedOpportunity;
+    const nextOpps = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opportunityId ? updatedOpp : o
+    );
+    musicianOpportunitiesRef.current = nextOpps;
+    setMusicianOpportunities(nextOpps);
+
+    fireServerOpportunityVerification('/api/opportunities/validate-publish', {
+      opportunity: target,
+      actorMusicianId: currentMusician.id,
+      actorName: currentMusician.stageName,
+    });
+
+    if (firebaseUser) {
+      syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, false).catch(() =>
+        setCloudSyncStatus('error')
+      );
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-opp-pub'),
+        title: '📣 Oportunidad publicada para bares',
+        message: `"${updatedOpp.title}" ya está visible para bares. Aún no es un evento confirmado ni figura en Cartelera.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'application',
+        targetRole: 'musico',
+        targetEntityId: currentMusician.id,
+      },
+      ...prev,
+    ]);
+
+    return { ok: true };
+  };
+
+  const withdrawMusicianOpportunity = (
+    opportunityId: string,
+    reason?: string
+  ): { ok: boolean; message?: string } => {
+    if (role !== 'musico' || !currentMusician) {
+      return { ok: false, message: 'Solo el músico creador puede retirar esta oportunidad.' };
+    }
+    const target = musicianOpportunitiesRef.current.find((o) => o.id === opportunityId);
+    if (!target) return { ok: false, message: 'Oportunidad no encontrada.' };
+
+    const res = withdrawMusicianOpportunityTransition({
+      opportunity: target,
+      proposals: barOpportunityProposalsRef.current,
+      actorMusicianId: currentMusician.id,
+      actorName: currentMusician.stageName,
+      reason,
+    });
+    if (!res.ok || !res.updatedOpportunity || !res.updatedProposals) {
+      return { ok: false, message: res.reason };
+    }
+
+    const updatedOpp = res.updatedOpportunity;
+    const nextOpps = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opportunityId ? updatedOpp : o
+    );
+    musicianOpportunitiesRef.current = nextOpps;
+    setMusicianOpportunities(nextOpps);
+
+    const changedProps = res.updatedProposals.filter(
+      (p, idx) => p !== barOpportunityProposalsRef.current[idx]
+    );
+    barOpportunityProposalsRef.current = res.updatedProposals;
+    setBarOpportunityProposals(res.updatedProposals);
+
+    if (firebaseUser) {
+      syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, false).catch(() =>
+        setCloudSyncStatus('error')
+      );
+      changedProps.forEach((p) => {
+        syncBarOpportunityProposalUpdate(p, firebaseUser.uid).catch(() => {});
+      });
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-opp-ret'),
+        title: '↩️ Oportunidad retirada',
+        message: `Retiraste "${updatedOpp.title}". Se conservará su historial sin admitir nuevas propuestas.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'musico',
+        targetEntityId: currentMusician.id,
+      },
+      ...changedProps.map((p) => ({
+        id: makeUniqueId('notif-bar-opp-ret'),
+        title: '↩️ Oportunidad retirada por el músico',
+        message: `${updatedOpp.musicianName} retiró "${updatedOpp.title}". Tu propuesta quedó cerrada sin disponibilidad.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system' as const,
+        targetRole: 'bar' as const,
+        targetEntityId: p.venueId,
+      })),
+      ...prev,
+    ]);
+
+    return { ok: true };
+  };
+
+  const closeOpportunityWithoutAgreement = (
+    opportunityId: string,
+    reason?: string
+  ): { ok: boolean; message?: string } => {
+    if (role !== 'musico' || !currentMusician) {
+      return { ok: false, message: 'Solo el músico creador puede cerrar esta oportunidad.' };
+    }
+    const target = musicianOpportunitiesRef.current.find((o) => o.id === opportunityId);
+    if (!target) return { ok: false, message: 'Oportunidad no encontrada.' };
+
+    const res = closeOpportunityWithoutAgreementTransition({
+      opportunity: target,
+      proposals: barOpportunityProposalsRef.current,
+      actorMusicianId: currentMusician.id,
+      actorName: currentMusician.stageName,
+      reason,
+    });
+    if (!res.ok || !res.updatedOpportunity || !res.updatedProposals) {
+      return { ok: false, message: res.reason };
+    }
+
+    const updatedOpp = res.updatedOpportunity;
+    const nextOpps = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opportunityId ? updatedOpp : o
+    );
+    musicianOpportunitiesRef.current = nextOpps;
+    setMusicianOpportunities(nextOpps);
+
+    const changedProps = res.updatedProposals.filter(
+      (p, idx) => p !== barOpportunityProposalsRef.current[idx]
+    );
+    barOpportunityProposalsRef.current = res.updatedProposals;
+    setBarOpportunityProposals(res.updatedProposals);
+
+    if (firebaseUser) {
+      syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, false).catch(() =>
+        setCloudSyncStatus('error')
+      );
+      changedProps.forEach((p) => {
+        syncBarOpportunityProposalUpdate(p, firebaseUser.uid).catch(() => {});
+      });
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-opp-close'),
+        title: '🔒 Oportunidad cerrada sin acuerdo',
+        message: `Cerraste "${updatedOpp.title}" conservando la trazabilidad histórica.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'musico',
+        targetEntityId: currentMusician.id,
+      },
+      ...prev,
+    ]);
+
+    return { ok: true };
+  };
+
+  const submitBarOpportunityProposal = (params: {
+    opportunityId: string;
+    venueId: string;
+    proposedDate: string;
+    proposedStartTime: string;
+    proposedEndTime: string;
+    publicEntryMode: PublicEntryMode;
+    ticketPriceARS: number;
+    economicTerms: EconomicTerms;
+    additionalConditions: string;
+    expiresAt: string;
+    note?: string;
+  }): { ok: boolean; proposal?: BarOpportunityProposal; message?: string } => {
+    if (role !== 'bar') {
+      return { ok: false, message: 'Solo una cuenta de Bar puede enviar propuestas.' };
+    }
+    const opp = musicianOpportunitiesRef.current.find((o) => o.id === params.opportunityId);
+    if (!opp) return { ok: false, message: 'Oportunidad no encontrada.' };
+
+    const targetVenue = ownedVenues.find((v) => v.id === params.venueId);
+    if (!targetVenue) {
+      return { ok: false, message: 'Debés elegir un local propio habilitado.' };
+    }
+
+    const ownedIds = new Set(ownedVenues.map((v) => v.id));
+    const res = submitBarProposalTransition({
+      opportunity: opp,
+      venue: targetVenue,
+      barOwnerId: resolvedBarOwnerId,
+      barOwnerName: targetVenue.name,
+      ...(firebaseUser ? { ownerUid: firebaseUser.uid } : {}),
+      ownedVenueIds: ownedIds,
+      proposedDate: params.proposedDate,
+      proposedStartTime: params.proposedStartTime,
+      proposedEndTime: params.proposedEndTime,
+      publicEntryMode: params.publicEntryMode,
+      ticketPriceARS: params.ticketPriceARS,
+      economicTerms: params.economicTerms,
+      additionalConditions: params.additionalConditions,
+      expiresAt: params.expiresAt,
+      note: params.note,
+      eventProposals: eventProposalsRef.current,
+    });
+
+    if (!res.ok || !res.proposal || !res.updatedOpportunity) {
+      return { ok: false, message: res.reason };
+    }
+
+    const createdProposal = res.proposal;
+    const updatedOpp = res.updatedOpportunity;
+
+    const nextProps = [createdProposal, ...barOpportunityProposalsRef.current];
+    barOpportunityProposalsRef.current = nextProps;
+    setBarOpportunityProposals(nextProps);
+
+    const nextOpps = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opp.id ? updatedOpp : o
+    );
+    musicianOpportunitiesRef.current = nextOpps;
+    setMusicianOpportunities(nextOpps);
+
+    fireServerOpportunityVerification('/api/opportunities/validate-proposal', {
+      opportunity: opp,
+      venue: targetVenue,
+      barOwnerId: resolvedBarOwnerId,
+      barOwnerName: targetVenue.name,
+      ownedVenueIds: Array.from(ownedIds),
+      proposedDate: params.proposedDate,
+      proposedStartTime: params.proposedStartTime,
+      proposedEndTime: params.proposedEndTime,
+      publicEntryMode: params.publicEntryMode,
+      ticketPriceARS: params.ticketPriceARS,
+      economicTerms: params.economicTerms,
+      additionalConditions: params.additionalConditions,
+      expiresAt: params.expiresAt,
+      note: params.note,
+      eventProposals: eventProposalsRef.current,
+    });
+
+    if (firebaseUser) {
+      syncBarOpportunityProposalCreate(createdProposal, firebaseUser.uid)
+        .then(() => syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, true))
+        .catch(() => setCloudSyncStatus('error'));
+    }
+
+    const econSummary = formatEconomicTermsSummary(createdProposal.economicTerms);
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-bprop-mus'),
+        title: '🏢 ¡Propuesta de bar recibida!',
+        message: `${targetVenue.name} envió una propuesta (${createdProposal.proposedDate} · ${econSummary}) para tu oportunidad "${opp.title}".`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'offer',
+        targetRole: 'musico',
+        targetEntityId: opp.musicianId,
+      },
+      {
+        id: makeUniqueId('notif-bprop-bar'),
+        title: '📤 Propuesta enviada al músico',
+        message: `Enviaste una propuesta de ${targetVenue.name} para "${opp.title}" (${econSummary}).`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'application',
+        targetRole: 'bar',
+        targetEntityId: targetVenue.id,
+      },
+      ...prev,
+    ]);
+
+    sendPushNotification({
+      title: '🏢 Nueva propuesta de bar',
+      body: `${targetVenue.name} quiere organizar "${opp.title}" (${econSummary}).`,
+      targetRole: 'musico',
+      url: '/#convocatorias',
+    });
+
+    return { ok: true, proposal: createdProposal };
+  };
+
+  const counterBarOpportunityProposal = (params: {
+    proposalId: string;
+    proposedDate: string;
+    proposedStartTime: string;
+    proposedEndTime: string;
+    publicEntryMode: PublicEntryMode;
+    ticketPriceARS: number;
+    economicTerms: EconomicTerms;
+    additionalConditions: string;
+    expiresAt?: string;
+    note: string;
+  }): { ok: boolean; proposal?: BarOpportunityProposal; message?: string } => {
+    const proposal = barOpportunityProposalsRef.current.find((p) => p.id === params.proposalId);
+    if (!proposal) return { ok: false, message: 'Propuesta no encontrada.' };
+    const opp = musicianOpportunitiesRef.current.find((o) => o.id === proposal.opportunityId);
+    if (!opp) return { ok: false, message: 'Oportunidad asociada no encontrada.' };
+
+    if (role !== 'bar' && role !== 'musico') {
+      return { ok: false, message: 'Solo músicos o bares pueden contraofertar.' };
+    }
+    const actor: 'bar' | 'musico' = role;
+    const actorId = actor === 'musico' ? currentMusician?.id || '' : resolvedBarOwnerId;
+    const actorName = actor === 'musico' ? currentMusician?.stageName || 'Músico' : proposal.venueName;
+
+    const res = counterBarProposalTransition({
+      opportunity: opp,
+      proposal,
+      actor,
+      actorId,
+      actorName,
+      proposedDate: params.proposedDate,
+      proposedStartTime: params.proposedStartTime,
+      proposedEndTime: params.proposedEndTime,
+      publicEntryMode: params.publicEntryMode,
+      ticketPriceARS: params.ticketPriceARS,
+      economicTerms: params.economicTerms,
+      additionalConditions: params.additionalConditions,
+      expiresAt: params.expiresAt,
+      note: params.note,
+      eventProposals: eventProposalsRef.current,
+    });
+
+    if (!res.ok || !res.updatedProposal || !res.updatedOpportunity) {
+      return { ok: false, message: res.reason };
+    }
+
+    const updatedProp = res.updatedProposal;
+    const updatedOpp = res.updatedOpportunity;
+
+    const nextProps = barOpportunityProposalsRef.current.map((p) =>
+      p.id === proposal.id ? updatedProp : p
+    );
+    barOpportunityProposalsRef.current = nextProps;
+    setBarOpportunityProposals(nextProps);
+
+    const nextOpps = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opp.id ? updatedOpp : o
+    );
+    musicianOpportunitiesRef.current = nextOpps;
+    setMusicianOpportunities(nextOpps);
+
+    fireServerOpportunityVerification('/api/opportunities/validate-counter', {
+      opportunity: opp,
+      proposal,
+      actor,
+      actorId,
+      actorName,
+      proposedDate: params.proposedDate,
+      proposedStartTime: params.proposedStartTime,
+      proposedEndTime: params.proposedEndTime,
+      publicEntryMode: params.publicEntryMode,
+      ticketPriceARS: params.ticketPriceARS,
+      economicTerms: params.economicTerms,
+      additionalConditions: params.additionalConditions,
+      expiresAt: params.expiresAt,
+      note: params.note,
+      eventProposals: eventProposalsRef.current,
+    });
+
+    if (firebaseUser) {
+      syncBarOpportunityProposalUpdate(updatedProp, firebaseUser.uid)
+        .then(() => syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, actor === 'bar'))
+        .catch(() => setCloudSyncStatus('error'));
+    }
+
+    const econSummary = formatEconomicTermsSummary(updatedProp.economicTerms);
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-counter-target'),
+        title: `💬 Contraoferta v${updatedProp.currentVersion}`,
+        message: `${actorName} envió contraoferta v${updatedProp.currentVersion} (${updatedProp.proposedDate} · ${econSummary}) en "${opp.title}".`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'offer',
+        targetRole: actor === 'musico' ? 'bar' : 'musico',
+        targetEntityId: actor === 'musico' ? updatedProp.venueId : opp.musicianId,
+      },
+      ...prev,
+    ]);
+
+    sendPushNotification({
+      title: `💬 Contraoferta v${updatedProp.currentVersion}`,
+      body: `${actorName} actualizó condiciones en "${opp.title}" (${econSummary}).`,
+      targetRole: actor === 'musico' ? 'bar' : 'musico',
+      url: '/#acuerdos',
+    });
+
+    return { ok: true, proposal: updatedProp };
+  };
+
+  const rejectBarOpportunityProposal = (
+    proposalId: string,
+    reason?: string
+  ): { ok: boolean; message?: string } => {
+    const proposal = barOpportunityProposalsRef.current.find((p) => p.id === proposalId);
+    if (!proposal) return { ok: false, message: 'Propuesta no encontrada.' };
+    const opp = musicianOpportunitiesRef.current.find((o) => o.id === proposal.opportunityId);
+    if (!opp) return { ok: false, message: 'Oportunidad asociada no encontrada.' };
+    if (role !== 'bar' && role !== 'musico') {
+      return { ok: false, message: 'Sin permiso para rechazar.' };
+    }
+    const actor: 'bar' | 'musico' = role;
+    const actorId = actor === 'musico' ? currentMusician?.id || '' : resolvedBarOwnerId;
+    const actorName = actor === 'musico' ? currentMusician?.stageName || 'Músico' : proposal.venueName;
+
+    const res = rejectBarProposalTransition({
+      opportunity: opp,
+      proposal,
+      actor,
+      actorId,
+      actorName,
+      reason,
+    });
+    if (!res.ok || !res.updatedProposal || !res.updatedOpportunity) {
+      return { ok: false, message: res.reason };
+    }
+
+    const updatedProp = res.updatedProposal;
+    const updatedOpp = res.updatedOpportunity;
+    barOpportunityProposalsRef.current = barOpportunityProposalsRef.current.map((p) =>
+      p.id === proposalId ? updatedProp : p
+    );
+    setBarOpportunityProposals(barOpportunityProposalsRef.current);
+
+    musicianOpportunitiesRef.current = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opp.id ? updatedOpp : o
+    );
+    setMusicianOpportunities(musicianOpportunitiesRef.current);
+
+    if (firebaseUser) {
+      syncBarOpportunityProposalUpdate(updatedProp, firebaseUser.uid)
+        .then(() => syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, actor === 'bar'))
+        .catch(() => setCloudSyncStatus('error'));
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-rej-prop'),
+        title: '❌ Propuesta rechazada',
+        message: `${actorName} rechazó la propuesta v${updatedProp.currentVersion} para "${opp.title}".`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: actor === 'musico' ? 'bar' : 'musico',
+        targetEntityId: actor === 'musico' ? updatedProp.venueId : opp.musicianId,
+      },
+      ...prev,
+    ]);
+
+    return { ok: true };
+  };
+
+  const withdrawBarOpportunityProposal = (
+    proposalId: string,
+    reason?: string
+  ): { ok: boolean; message?: string } => {
+    if (role !== 'bar') {
+      return { ok: false, message: 'Solo el bar emisor puede retirar su propuesta.' };
+    }
+    const proposal = barOpportunityProposalsRef.current.find((p) => p.id === proposalId);
+    if (!proposal) return { ok: false, message: 'Propuesta no encontrada.' };
+    const opp = musicianOpportunitiesRef.current.find((o) => o.id === proposal.opportunityId);
+    if (!opp) return { ok: false, message: 'Oportunidad asociada no encontrada.' };
+
+    const res = withdrawBarProposalTransition({
+      opportunity: opp,
+      proposal,
+      barOwnerId: resolvedBarOwnerId,
+      actorName: proposal.venueName,
+      reason,
+    });
+    if (!res.ok || !res.updatedProposal || !res.updatedOpportunity) {
+      return { ok: false, message: res.reason };
+    }
+
+    const updatedProp = res.updatedProposal;
+    const updatedOpp = res.updatedOpportunity;
+    barOpportunityProposalsRef.current = barOpportunityProposalsRef.current.map((p) =>
+      p.id === proposalId ? updatedProp : p
+    );
+    setBarOpportunityProposals(barOpportunityProposalsRef.current);
+
+    musicianOpportunitiesRef.current = musicianOpportunitiesRef.current.map((o) =>
+      o.id === opp.id ? updatedOpp : o
+    );
+    setMusicianOpportunities(musicianOpportunitiesRef.current);
+
+    if (firebaseUser) {
+      syncBarOpportunityProposalUpdate(updatedProp, firebaseUser.uid)
+        .then(() => syncMusicianOpportunityUpdate(updatedOpp, firebaseUser.uid, true))
+        .catch(() => setCloudSyncStatus('error'));
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-wd-prop'),
+        title: '↩️ Propuesta retirada por el bar',
+        message: `${proposal.venueName} retiró su propuesta para "${opp.title}".`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'musico',
+        targetEntityId: opp.musicianId,
+      },
+      ...prev,
+    ]);
+
+    return { ok: true };
+  };
+
+  const acceptBarOpportunityProposalVersion = (
+    proposalId: string,
+    targetVersion: number
+  ): { ok: boolean; bilaterallyConfirmed?: boolean; createdEvent?: EventProposal; message?: string } => {
+    const proposal = barOpportunityProposalsRef.current.find((p) => p.id === proposalId);
+    if (!proposal) return { ok: false, message: 'Propuesta no encontrada.' };
+    const opp = musicianOpportunitiesRef.current.find((o) => o.id === proposal.opportunityId);
+    if (!opp) return { ok: false, message: 'Oportunidad asociada no encontrada.' };
+    if (role !== 'bar' && role !== 'musico') {
+      return { ok: false, message: 'Solo el músico o el bar pueden aceptar condiciones.' };
+    }
+
+    const actor: 'bar' | 'musico' = role;
+    const actorId = actor === 'musico' ? currentMusician?.id || '' : resolvedBarOwnerId;
+    const actorName = actor === 'musico' ? currentMusician?.stageName || 'Músico' : proposal.venueName;
+    const targetVenue =
+      venuesRef.current.find((v) => v.id === proposal.venueId) ||
+      buildFallbackVenueProfile(proposal.venueId, proposal.barOwnerId, proposal.venueName);
+    const allForOpp = barOpportunityProposalsRef.current.filter((p) => p.opportunityId === opp.id);
+
+    const res = acceptProposalVersionTransition({
+      opportunity: opp,
+      proposal,
+      allProposalsForOpportunity: allForOpp,
+      actor,
+      actorId,
+      actorName,
+      targetVersion,
+      venue: targetVenue,
+      eventProposals: eventProposalsRef.current,
+    });
+
+    if (!res.ok) {
+      if (res.updatedProposal) {
+        barOpportunityProposalsRef.current = barOpportunityProposalsRef.current.map((p) =>
+          p.id === proposalId ? res.updatedProposal! : p
+        );
+        setBarOpportunityProposals(barOpportunityProposalsRef.current);
+        if (firebaseUser) {
+          syncBarOpportunityProposalUpdate(res.updatedProposal, firebaseUser.uid).catch(() => {});
+        }
+      }
+      return { ok: false, message: res.reason };
+    }
+
+    fireServerOpportunityVerification('/api/opportunities/confirm-bilateral', {
+      opportunity: opp,
+      proposal,
+      allProposalsForOpportunity: allForOpp,
+      actor,
+      actorId,
+      actorName,
+      targetVersion,
+      venue: targetVenue,
+      eventProposals: eventProposalsRef.current,
+    });
+
+    if (!res.bilaterallyConfirmed && res.updatedOpportunity && res.updatedProposal) {
+      const partialProp = res.updatedProposal;
+      const selectedOpp = res.updatedOpportunity;
+      barOpportunityProposalsRef.current = barOpportunityProposalsRef.current.map((p) =>
+        p.id === proposalId ? partialProp : p
+      );
+      setBarOpportunityProposals(barOpportunityProposalsRef.current);
+
+      musicianOpportunitiesRef.current = musicianOpportunitiesRef.current.map((o) =>
+        o.id === opp.id ? selectedOpp : o
+      );
+      setMusicianOpportunities(musicianOpportunitiesRef.current);
+
+      if (firebaseUser) {
+        syncBarOpportunityProposalUpdate(partialProp, firebaseUser.uid)
+          .then(() => syncMusicianOpportunityUpdate(selectedOpp, firebaseUser.uid, actor === 'bar'))
+          .catch(() => setCloudSyncStatus('error'));
+      }
+
+      setNotifications((prev) => [
+        {
+          id: makeUniqueId('notif-partial-acc'),
+          title: '🤝 Aceptación parcial registrada',
+          message: `${actorName} aceptó la versión v${targetVersion} en "${opp.title}". Falta la confirmación final de la contraparte.`,
+          timestamp: 'Recién',
+          read: false,
+          type: 'offer',
+          targetRole: actor === 'musico' ? 'bar' : 'musico',
+          targetEntityId: actor === 'musico' ? partialProp.venueId : opp.musicianId,
+        },
+        ...prev,
+      ]);
+
+      return { ok: true, bilaterallyConfirmed: false };
+    }
+
+    if (
+      res.bilaterallyConfirmed &&
+      res.updatedOpportunity &&
+      res.updatedProposal &&
+      res.createdEvent
+    ) {
+      const confirmedOpp = res.updatedOpportunity;
+      const confirmedProp = res.updatedProposal;
+      const competingMap = new Map(
+        (res.updatedCompetingProposals || [confirmedProp]).map((p) => [p.id, p])
+      );
+      const createdEv = res.createdEvent;
+
+      barOpportunityProposalsRef.current = barOpportunityProposalsRef.current.map((p) =>
+        competingMap.get(p.id) || p
+      );
+      setBarOpportunityProposals(barOpportunityProposalsRef.current);
+
+      musicianOpportunitiesRef.current = musicianOpportunitiesRef.current.map((o) =>
+        o.id === opp.id ? confirmedOpp : o
+      );
+      setMusicianOpportunities(musicianOpportunitiesRef.current);
+
+      eventProposalsRef.current = [createdEv, ...eventProposalsRef.current];
+      setEventProposals(eventProposalsRef.current);
+
+      if (firebaseUser) {
+        syncEventProposalCreate(createdEv, firebaseUser.uid)
+          .then(() =>
+            Promise.all(
+              Array.from(competingMap.values()).map((p) =>
+                syncBarOpportunityProposalUpdate(p, firebaseUser.uid)
+              )
+            )
+          )
+          .then(() => syncMusicianOpportunityUpdate(confirmedOpp, firebaseUser.uid, actor === 'bar'))
+          .catch(() => setCloudSyncStatus('error'));
+      }
+
+      const econSummary = formatEconomicTermsSummary(confirmedProp.economicTerms);
+
+      setNotifications((prev) => [
+        {
+          id: makeUniqueId('notif-bilateral-bar'),
+          title: '🎉 ¡Evento Confirmado — Listo para Publicar!',
+          message: `Acuerdo bilateral v${targetVersion} con ${opp.musicianName} para "${createdEv.title}" (${createdEv.date}, ${econSummary}). Publicalo desde Mis Eventos para abrir la Cartelera.`,
+          timestamp: 'Recién',
+          read: false,
+          type: 'confirmed',
+          targetRole: 'bar',
+          targetEntityId: targetVenue.id,
+        },
+        {
+          id: makeUniqueId('notif-bilateral-mus'),
+          title: '🎉 ¡Fecha Confirmada Bilateralmente!',
+          message: `Se confirmó tu show "${createdEv.title}" con ${targetVenue.name} para el ${createdEv.date} (${econSummary}). El bar ya puede publicarlo en Cartelera.`,
+          timestamp: 'Recién',
+          read: false,
+          type: 'confirmed',
+          targetRole: 'musico',
+          targetEntityId: opp.musicianId,
+        },
+        ...prev,
+      ]);
+
+      sendPushNotification({
+        title: '🎉 ¡Acuerdo Bilateral Confirmado!',
+        body: `"${createdEv.title}" en ${targetVenue.name} quedó confirmado (${econSummary}).`,
+        targetRole: actor === 'musico' ? 'bar' : 'musico',
+        url: '/#convocatorias',
+      });
+
+      return { ok: true, bilaterallyConfirmed: true, createdEvent: createdEv };
+    }
+
+    return { ok: false, message: 'No se pudo completar la confirmación.' };
+  };
+
   const resetAllData = () => {
     localStorage.clear();
     try {
@@ -3032,6 +3988,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPublicEventReservations([]);
     reviews360Ref.current = [];
     setReviews360([]);
+    musicianOpportunitiesRef.current = [];
+    setMusicianOpportunities([]);
+    barOpportunityProposalsRef.current = [];
+    setBarOpportunityProposals([]);
     setSpectatorBenefits([]);
     setStoredUserName('');
     setNotifications([]);
@@ -3444,6 +4404,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
 
+      // Vencimiento automático de oportunidades de músicos y propuestas de bares + alertas de vencimiento próximo (<24h)
+      const oppMaint = expireStaleOpportunitiesAndProposals({
+        opportunities: musicianOpportunitiesRef.current,
+        proposals: barOpportunityProposalsRef.current,
+        nowMs: now,
+      });
+      if (oppMaint.changed) {
+        const prevOppsMap = new Map(musicianOpportunitiesRef.current.map((o) => [o.id, o]));
+        const prevPropsMap = new Map(barOpportunityProposalsRef.current.map((p) => [p.id, p]));
+        musicianOpportunitiesRef.current = oppMaint.opportunities;
+        setMusicianOpportunities(oppMaint.opportunities);
+        barOpportunityProposalsRef.current = oppMaint.proposals;
+        setBarOpportunityProposals(oppMaint.proposals);
+
+        oppMaint.opportunities.forEach((o) => {
+          const prevO = prevOppsMap.get(o.id);
+          if (prevO && prevO.status !== 'vencida' && o.status === 'vencida') {
+            pushDeduplicatedAlert(`opp:exp:${o.id}`, {
+              title: '⌛ Oportunidad vencida',
+              message: `Venció el plazo de recepción de propuestas para "${o.title}".`,
+              timestamp: 'Recién',
+              read: false,
+              type: 'system',
+              targetRole: 'musico',
+              targetEntityId: o.musicianId,
+            });
+            if (firebaseUser) {
+              syncMusicianOpportunityUpdate(o, firebaseUser.uid, false).catch(() => {});
+            }
+          }
+        });
+        oppMaint.proposals.forEach((p) => {
+          const prevP = prevPropsMap.get(p.id);
+          if (prevP && prevP.status !== 'vencida' && p.status === 'vencida') {
+            if (firebaseUser) {
+              syncBarOpportunityProposalUpdate(p, firebaseUser.uid).catch(() => {});
+            }
+          }
+        });
+      }
+
+      oppMaint.opportunities.forEach((o) => {
+        if (
+          o.status === 'publicada' ||
+          o.status === 'con_propuestas' ||
+          o.status === 'en_negociacion'
+        ) {
+          const dlMs = parseIsoWithDefaultOffsetMs(o.proposalsDeadlineAt);
+          const diffMs = dlMs - now;
+          if (Number.isFinite(diffMs) && diffMs > 0 && diffMs <= 24 * 60 * 60 * 1000) {
+            pushDeduplicatedAlert(`opp:soon:${o.id}`, {
+              title: '⏳ Oportunidad próxima a vencer',
+              message: `Quedan menos de 24 horas para recibir propuestas en "${o.title}".`,
+              timestamp: 'Recién',
+              read: false,
+              type: 'system',
+              targetRole: 'musico',
+              targetEntityId: o.musicianId,
+            });
+          }
+        }
+      });
+
       if (alertsCacheDirty) {
         try {
           localStorage.setItem(
@@ -3462,7 +4485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     runLifecycleMaintenance();
     const interval = setInterval(runLifecycleMaintenance, 30000);
     return () => clearInterval(interval);
-  }, [eventProposals, slotBids, firebaseUser]);
+  }, [eventProposals, slotBids, musicianOpportunities, barOpportunityProposals, firebaseUser]);
 
   const logout = () => {
     clearActiveSession();
@@ -3494,6 +4517,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         slotBids,
         publicEventReservations,
         reviews360,
+        musicianOpportunities,
+        barOpportunityProposals,
         spectatorBenefits,
         addSpectatorBenefit,
         currentMusician,
@@ -3541,6 +4566,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         joinEventWaitlist,
         triggerOneHourPostEventFeedback,
         submitReview360,
+        createMusicianOpportunity,
+        publishMusicianOpportunity,
+        withdrawMusicianOpportunity,
+        closeOpportunityWithoutAgreement,
+        submitBarOpportunityProposal,
+        counterBarOpportunityProposal,
+        rejectBarOpportunityProposal,
+        withdrawBarOpportunityProposal,
+        acceptBarOpportunityProposalVersion,
         loginTriggerCount,
         markUserLoggedIn,
         loginAsAccount,

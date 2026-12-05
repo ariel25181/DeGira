@@ -59,6 +59,10 @@ import {
   type MusicianBidFilterState,
   type SpectatorResFilterState,
 } from '../utils/eventHierarchy.ts';
+import {
+  computeExtendedBorderaux,
+  formatEconomicTermsSummary,
+} from '../utils/musicianOpportunities.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { MusicGenre, NeighborhoodBA, PublicEventReservation, MusicianInputChannel, MusicianMusicLinks, EventProposal } from '../types/index.ts';
 import { UploadReceiptModal } from './modals/UploadReceiptModal.tsx';
@@ -2582,25 +2586,48 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 p.status !== 'cancelada'
               );
               const borderauxSummaries = venueEvents.map((p) =>
-                computeEventBorderaux(p, publicEventReservations)
+                computeExtendedBorderaux(p, publicEventReservations)
               );
               const totalGross = borderauxSummaries.reduce((acc, b) => acc + b.grossRevenueARS, 0);
-              const totalCachets = borderauxSummaries.reduce((acc, b) => acc + b.agreedCachetARS, 0);
-              const totalNet = totalGross - totalCachets;
+              const totalNetRecaudado = borderauxSummaries.reduce((acc, b) => acc + b.netRevenueARS, 0);
+              const totalMusicianPay = borderauxSummaries.reduce(
+                (acc, b) => acc + b.totalMusicianRemunerationARS,
+                0
+              );
+              const totalNet = totalNetRecaudado - totalMusicianPay;
 
               return (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800">
-                    <span className="text-[11px] text-slate-400 block font-medium">Recaudación Bruta Entradas</span>
-                    <strong className="text-lg text-emerald-400 font-extrabold">{formatARS(totalGross)}</strong>
+                    <span className="text-[11px] text-slate-400 block font-medium">
+                      Recaudación Neta Entradas
+                    </span>
+                    <strong className="text-lg text-emerald-400 font-extrabold tabular-nums">
+                      {formatARS(totalNetRecaudado)}
+                    </strong>
+                    {totalGross !== totalNetRecaudado && (
+                      <span className="block text-[10px] text-slate-400 tabular-nums mt-0.5">
+                        Bruto: {formatARS(totalGross)}
+                      </span>
+                    )}
                   </div>
                   <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800">
-                    <span className="text-[11px] text-slate-400 block font-medium">Cachet Pactado a Músicos</span>
-                    <strong className="text-lg text-amber-400 font-extrabold">{formatARS(totalCachets)}</strong>
+                    <span className="text-[11px] text-slate-400 block font-medium">
+                      Remuneración Pactada a Músicos
+                    </span>
+                    <strong className="text-lg text-amber-400 font-extrabold tabular-nums">
+                      {formatARS(totalMusicianPay)}
+                    </strong>
                   </div>
                   <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800">
-                    <span className="text-[11px] text-slate-400 block font-medium">Margen Neto de Sala</span>
-                    <strong className={`text-lg font-extrabold ${totalNet >= 0 ? 'text-cyan-400' : 'text-red-400'}`}>
+                    <span className="text-[11px] text-slate-400 block font-medium">
+                      Margen Neto de Sala
+                    </span>
+                    <strong
+                      className={`text-lg font-extrabold tabular-nums ${
+                        totalNet >= 0 ? 'text-cyan-400' : 'text-red-400'
+                      }`}
+                    >
                       {formatARS(totalNet)}
                     </strong>
                   </div>
@@ -2622,58 +2649,83 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 const isArchived = effectiveStatus === 'archivado';
                 const isCancelled = effectiveStatus === 'cancelada';
                 const lastActionInfo = getEventLastActionInfo(p, slotBids);
-                const eventBorderaux = computeEventBorderaux(p, publicEventReservations);
+                const extBorderaux = computeExtendedBorderaux(p, publicEventReservations);
                 const cachetInfo = getEventAgreedCachetTotal(p);
-                const attendees = eventBorderaux.attendees;
-                const ticketPrice = eventBorderaux.ticketPriceARS;
-                const grossRevenue = eventBorderaux.grossRevenueARS;
-                const netMargin = eventBorderaux.netMarginARS;
-                const cachetDisplayLabel =
-                  cachetInfo.modeLabel === 'a_la_gorra'
-                    ? '🎩 A la gorra'
-                    : cachetInfo.modeLabel === 'mixto'
-                    ? `${formatARS(cachetInfo.totalFixedARS)} + 🎩 Gorra`
-                    : formatCachet(cachetInfo.totalFixedARS, 'fijo');
-                const musicianNames = p.slots.map((s) => s.assignedMusicianName).filter(Boolean).join(', ') || 'Artista Convocado';
+                const attendees = extBorderaux.attendees;
+                const ticketPrice = extBorderaux.ticketPriceARS;
+                const grossRevenue = extBorderaux.grossRevenueARS;
+                const netRevenue = extBorderaux.netRevenueARS;
+                const netMargin = extBorderaux.barNetMarginARS;
+                const cachetDisplayLabel = p.agreedEconomicTerms
+                  ? formatEconomicTermsSummary(p.agreedEconomicTerms)
+                  : cachetInfo.modeLabel === 'a_la_gorra'
+                  ? '🎩 A la gorra'
+                  : cachetInfo.modeLabel === 'mixto'
+                  ? `${formatARS(cachetInfo.totalFixedARS)} + 🎩 Gorra`
+                  : formatCachet(cachetInfo.totalFixedARS, 'fijo');
+                const musicianNames =
+                  p.slots.map((s) => s.assignedMusicianName).filter(Boolean).join(', ') ||
+                  'Artista Convocado';
 
                 return (
                   <div
                     key={p.id}
                     data-testid={`borderaux-event-${p.id}`}
                     className={`p-4 sm:p-5 bg-slate-900 border rounded-2xl space-y-3.5 ${
-                      isCancelled ? 'border-rose-500/30 opacity-75' : isArchived ? 'border-slate-700' : 'border-slate-800'
+                      isCancelled
+                        ? 'border-rose-500/30 opacity-75'
+                        : isArchived
+                        ? 'border-slate-700'
+                        : 'border-slate-800'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-base font-bold text-slate-100">{p.title}</h4>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-amber-400 font-bold">
-                            {formatDateBA(p.date)}
+                          <span className="text-[11px] font-semibold text-amber-400 tabular-nums">
+                            • {formatDateBA(p.date)}
                           </span>
                           {(isArchived || isCancelled) && (
                             <span
-                              className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border ${
-                                isCancelled
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                  : 'bg-slate-800 text-slate-300 border-slate-700'
+                              className={`text-[10px] font-bold uppercase ${
+                                isCancelled ? 'text-rose-300' : 'text-slate-400'
                               }`}
                             >
-                              {isCancelled ? 'Cancelado' : 'Archivado • Solo lectura'}
+                              • {isCancelled ? 'Cancelado' : 'Archivado'}
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-slate-400 mt-0.5">
                           Músico asignado: <strong className="text-slate-200">{musicianNames}</strong>
+                          <span className="text-slate-500"> • </span>
+                          <span
+                            data-testid={`borderaux-origin-${p.id}`}
+                            className={
+                              extBorderaux.originType === 'musico'
+                                ? 'text-cyan-300 font-semibold'
+                                : 'text-slate-300 font-semibold'
+                            }
+                          >
+                            {extBorderaux.originType === 'musico'
+                              ? `Origen: Músico (Oportunidad${
+                                  extBorderaux.acceptedEconomicVersion
+                                    ? ` • v${extBorderaux.acceptedEconomicVersion}`
+                                    : ''
+                                })`
+                              : 'Origen: Evento de Bar'}
+                          </span>
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           Último cambio: <span className="text-slate-300 font-semibold">{lastActionInfo.formattedTime}</span> • {lastActionInfo.summary}
                         </p>
                       </div>
 
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 block uppercase font-medium">Precio Entrada</span>
-                        <span className="text-sm font-black text-amber-400">
+                      <div className="text-left sm:text-right">
+                        <span className="text-[10px] text-slate-400 block uppercase font-medium">
+                          Precio Entrada
+                        </span>
+                        <span className="text-sm font-black text-amber-400 tabular-nums">
                           {ticketPrice === 0 ? 'Gratis ($ 0)' : `${formatARS(ticketPrice)} / pers`}
                         </span>
                       </div>
@@ -2682,25 +2734,57 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Cupo Disponible</span>
-                        <strong className={`font-bold ${p.remainingCapacity === 0 ? 'text-rose-400' : 'text-amber-300'}`}>
+                        <strong
+                          className={`font-bold tabular-nums ${
+                            p.remainingCapacity === 0 ? 'text-rose-400' : 'text-amber-300'
+                          }`}
+                        >
                           {p.remainingCapacity} / {p.totalCapacity} pers.
                         </strong>
                       </div>
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Público Confirmado</span>
-                        <strong className="text-slate-100 font-bold">{attendees} personas</strong>
+                        <strong className="text-slate-100 font-bold tabular-nums">
+                          {attendees} personas
+                        </strong>
                       </div>
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
-                        <span className="text-[10px] text-slate-400 block">Recaudación Bruta</span>
-                        <strong className="text-emerald-400 font-bold">{formatARS(grossRevenue)}</strong>
+                        <span className="text-[10px] text-slate-400 block">Recaudación Bruta / Neta</span>
+                        <strong className="text-emerald-400 font-bold tabular-nums">
+                          {formatARS(grossRevenue)}
+                        </strong>
+                        {(extBorderaux.discountsARS > 0 || extBorderaux.platformFeesARS > 0) && (
+                          <span className="block text-[10px] text-slate-400 tabular-nums">
+                            Neto: {formatARS(netRevenue)}
+                          </span>
+                        )}
                       </div>
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
-                        <span className="text-[10px] text-slate-400 block">Cachet Músico</span>
-                        <strong className="text-amber-400 font-bold">{cachetDisplayLabel}</strong>
+                        <span className="text-[10px] text-slate-400 block">Remuneración Músico</span>
+                        <strong className="text-amber-400 font-bold tabular-nums">
+                          {extBorderaux.percentageRate === null && !p.agreedEconomicTerms
+                            ? cachetDisplayLabel
+                            : formatARS(extBorderaux.totalMusicianRemunerationARS)}
+                        </strong>
+                        {(extBorderaux.percentageRate !== null || p.agreedEconomicTerms) && (
+                          <span className="block text-[10px] text-slate-400">
+                            {cachetDisplayLabel}
+                            {extBorderaux.percentageRate !== null &&
+                            extBorderaux.percentageCalculationBaseLabel
+                              ? ` (${extBorderaux.percentageRate}% ${extBorderaux.percentageCalculationBaseLabel} = ${formatARS(
+                                  extBorderaux.percentageAmountARS
+                                )})`
+                              : ''}
+                          </span>
+                        )}
                       </div>
                       <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Margen Neto Bar</span>
-                        <strong className={`font-bold ${netMargin >= 0 ? 'text-cyan-400' : 'text-red-400'}`}>
+                        <strong
+                          className={`font-bold tabular-nums ${
+                            netMargin >= 0 ? 'text-cyan-400' : 'text-red-400'
+                          }`}
+                        >
                           {formatARS(netMargin)}
                         </strong>
                       </div>
@@ -2718,6 +2802,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <CheckCircle className="w-4 h-4" />
                             <span>Cachet liquidado el {formatDateBA(p.cachetPaidAt || new Date().toISOString())}</span>
                           </span>
+                        ) : !extBorderaux.canLiquidate ? (
+                          <span
+                            data-testid={`borderaux-liquidation-blocked-${p.id}`}
+                            className="inline-flex items-center gap-1.5 text-rose-300 font-semibold"
+                          >
+                            <Lock className="w-4 h-4 shrink-0" />
+                            <span>
+                              {extBorderaux.liquidationBlockReason ||
+                                'Liquidación bloqueada hasta confirmar reglas económicas.'}
+                            </span>
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-amber-400 font-semibold">
                             <Clock className="w-4 h-4" />
@@ -2728,11 +2823,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                       {!isCancelled && !p.cachetPaid && (
                         <button
+                          type="button"
+                          disabled={!extBorderaux.canLiquidate}
+                          data-testid={`liquidate-cachet-btn-${p.id}`}
                           onClick={() => liquidateMusicianCachet(p.id)}
-                          className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 self-start sm:self-auto"
+                          className={`min-h-[44px] px-4 py-2 rounded-xl font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 self-start sm:self-auto ${
+                            extBorderaux.canLiquidate
+                              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                              : 'bg-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                          }`}
                         >
                           <DollarSign className="w-4 h-4 stroke-[3]" />
-                          <span>Liquidar Cachet al Músico ({cachetDisplayLabel})</span>
+                          <span className="tabular-nums">
+                            Liquidar al Músico ({formatARS(extBorderaux.totalMusicianRemunerationARS)})
+                          </span>
                         </button>
                       )}
                     </div>

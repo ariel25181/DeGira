@@ -227,6 +227,187 @@ export interface PublicUserProfile {
 
 export type CachetMode = 'fijo' | 'a_la_gorra';
 
+export type PublicEntryMode = 'paga' | 'gratuita' | 'a_la_gorra';
+
+export type RemunerationMode =
+  | 'fijo'
+  | 'a_la_gorra'
+  | 'porcentaje_entradas'
+  | 'mixto'
+  | 'a_definir';
+
+export type PercentageCalculationBase =
+  | 'ingresos_brutos'
+  | 'ingresos_netos_descuentos'
+  | 'ingresos_netos_cargos'
+  | 'ingresos_cobrados'
+  | 'otra_base_acordada';
+
+export interface TicketPercentageShare {
+  beneficiaryParty: string;
+  beneficiaryLabel?: string;
+  percentage: number;
+}
+
+export interface TicketPercentageConfig {
+  percentage: number | null;
+  isPendingNegotiation?: boolean;
+  beneficiaryParty: string;
+  additionalShares?: TicketPercentageShare[];
+  calculationBase?: PercentageCalculationBase;
+  customCalculationBaseNote?: string;
+  includeServiceFees: boolean;
+  promoTicketsPolicy: 'excluidas' | 'incluidas_valor_nominal' | 'incluidas_con_descuento';
+  refundsPolicy: 'descontar_devoluciones' | 'no_descontar_post_cierre';
+  settlementTiming: 'al_cierre_puerta' | 'post_evento_24h' | 'post_evento_7d';
+  currency: 'ARS' | 'USD';
+  minGuaranteedARS?: number;
+  maxCapARS?: number;
+  notes?: string;
+}
+
+export interface EconomicTerms {
+  remunerationMode: RemunerationMode;
+  fixedCachetARS?: number;
+  hatEnabled?: boolean;
+  percentageConfig?: TicketPercentageConfig;
+  currency?: 'ARS' | 'USD';
+  notes?: string;
+}
+
+export type MusicianOpportunityStatus =
+  | 'borrador'
+  | 'publicada'
+  | 'con_propuestas'
+  | 'en_negociacion'
+  | 'propuesta_seleccionada'
+  | 'confirmada'
+  | 'retirada'
+  | 'cerrada_sin_acuerdo'
+  | 'vencida'
+  | 'cancelada'
+  | 'archivada';
+
+export type OpportunityVisibility = 'todos_bares' | 'barrios_preferidos';
+
+export interface OpportunityAuditEntry {
+  id: string;
+  timestamp: string;
+  actorRole: UserRole | 'sistema';
+  actorId: string;
+  actorName: string;
+  action: string;
+  previousStatus?: string;
+  newStatus?: string;
+  previousCachetARS?: number;
+  newCachetARS?: number;
+  previousPercentage?: number | null;
+  newPercentage?: number | null;
+  previousCalculationBase?: string;
+  newCalculationBase?: string;
+  proposalId?: string;
+  proposalVersion?: number;
+  venueId?: string;
+  reason?: string;
+}
+
+export interface MusicianOpportunity {
+  id: string;
+  musicianId: string;
+  musicianName: string;
+  musicianAvatar?: string;
+  ownerUid?: string;
+  title: string;
+  description: string;
+  genreOrType: string;
+  desiredDate: string;
+  desiredEndDate?: string;
+  desiredStartTime: string;
+  desiredEndTime: string;
+  estimatedDurationMinutes: number;
+  membersCount: number;
+  technicalRequirements: string;
+  estimatedCapacity: number;
+  publicEntryMode: PublicEntryMode;
+  expectedTicketPriceARS: number;
+  expectedEconomicTerms: EconomicTerms;
+  proposalsDeadlineAt: string;
+  timezone: string;
+  visibility: OpportunityVisibility;
+  preferredNeighborhoods?: NeighborhoodBA[];
+  status: MusicianOpportunityStatus;
+  selectedProposalId?: string;
+  confirmedEventId?: string;
+  withdrawalReason?: string;
+  cancellationReason?: string;
+  publishedAt?: string;
+  confirmedAt?: string;
+  auditTrail: OpportunityAuditEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BarProposalStatus =
+  | 'enviada'
+  | 'contraoferta_musico'
+  | 'contraoferta_bar'
+  | 'aceptada_parcial'
+  | 'confirmada'
+  | 'rechazada'
+  | 'retirada'
+  | 'no_disponible'
+  | 'vencida';
+
+export interface BarProposalVersion {
+  version: number;
+  actor: 'bar' | 'musico';
+  actorId: string;
+  actorName: string;
+  proposedDate: string;
+  proposedStartTime: string;
+  proposedEndTime: string;
+  publicEntryMode: PublicEntryMode;
+  ticketPriceARS: number;
+  economicTerms: EconomicTerms;
+  additionalConditions: string;
+  expiresAt: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface BarOpportunityProposal {
+  id: string;
+  opportunityId: string;
+  barOwnerId: string;
+  barOwnerName?: string;
+  ownerUid?: string;
+  venueId: string;
+  venueName: string;
+  venueAddress?: string;
+  venueNeighborhood: NeighborhoodBA;
+  venueCapacity: number;
+  proposedDate: string;
+  proposedStartTime: string;
+  proposedEndTime: string;
+  publicEntryMode: PublicEntryMode;
+  ticketPriceARS: number;
+  economicTerms: EconomicTerms;
+  additionalConditions: string;
+  expiresAt: string;
+  timezone: string;
+  currentVersion: number;
+  status: BarProposalStatus;
+  acceptedByMusicianVersion?: number;
+  acceptedByBarVersion?: number;
+  rejectedBy?: 'bar' | 'musico';
+  rejectionReason?: string;
+  withdrawalReason?: string;
+  unavailableReason?: string;
+  versions: BarProposalVersion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type EventStatus = 'propuesta' | 'cancelada' | 'para_publicar' | 'publicada' | 'agotada' | 'archivado';
 
 export interface EventSlot {
@@ -239,6 +420,7 @@ export interface EventSlot {
   assignedMusicianName?: string;
   agreedCachetARS?: number;
   agreedCachetType?: CachetMode;
+  agreedEconomicTerms?: EconomicTerms;
   status: 'libre' | 'negociando' | 'confirmado';
 }
 
@@ -265,6 +447,15 @@ export interface EventProposal {
   remainingCapacity: number; // Disponibilidad remanente
   baseCachetARS: number;
   cachetType?: CachetMode; // 'fijo' (default) o 'a_la_gorra'
+  publicEntryMode?: PublicEntryMode;
+  agreedEconomicTerms?: EconomicTerms;
+  originType?: 'bar' | 'musico';
+  originOpportunityId?: string;
+  acceptedProposalId?: string;
+  acceptedEconomicVersion?: number;
+  platformFeePercent?: number;
+  discountsARS?: number;
+  refundsARS?: number;
   ticketPriceARS?: number; // Precio de entrada/reserva (default 4500 o similar)
   targetGenres: MusicGenre[];
   slots: EventSlot[];
