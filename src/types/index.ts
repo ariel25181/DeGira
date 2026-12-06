@@ -311,11 +311,29 @@ export interface OpportunityAuditEntry {
   reason?: string;
 }
 
+export interface ProposedDateSlotOption {
+  id: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface ProposedDateOption {
+  id: string;
+  date: string; // YYYY-MM-DD
+  slots: ProposedDateSlotOption[];
+}
+
+export interface MusicianRatingSnapshot {
+  rating: number;
+  reviewCount: number;
+}
+
 export interface MusicianOpportunity {
   id: string;
   musicianId: string;
   musicianName: string;
   musicianAvatar?: string;
+  musicianRatingSnapshot?: MusicianRatingSnapshot;
   ownerUid?: string;
   title: string;
   description: string;
@@ -324,6 +342,8 @@ export interface MusicianOpportunity {
   desiredEndDate?: string;
   desiredStartTime: string;
   desiredEndTime: string;
+  proposedDates?: ProposedDateOption[];
+  demoLinks?: string[];
   estimatedDurationMinutes: number;
   membersCount: number;
   technicalRequirements: string;
@@ -372,6 +392,7 @@ export interface BarProposalVersion {
   additionalConditions: string;
   expiresAt: string;
   note: string;
+  barDecision?: 'aceptar_todo' | 'contraofertar_pago';
   createdAt: string;
 }
 

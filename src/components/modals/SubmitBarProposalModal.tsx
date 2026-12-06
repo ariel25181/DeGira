@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { X, Building2, AlertTriangle, Send } from 'lucide-react';
+import {
+  X,
+  Building2,
+  AlertTriangle,
+  Send,
+  Star,
+  ExternalLink,
+  Calendar,
+  Check,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
   BarOpportunityProposal,
@@ -23,6 +32,7 @@ interface SubmitBarProposalModalProps {
   existingProposal?: BarOpportunityProposal | null;
   mode: 'create' | 'counter';
   onSubmitted?: () => void;
+  onViewMusician?: (musicianId: string) => void;
 }
 
 export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
@@ -32,6 +42,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
   existingProposal,
   mode,
   onSubmitted,
+  onViewMusician,
 }) => {
   const {
     role,
@@ -46,6 +57,8 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
   const [proposedDate, setProposedDate] = useState<string>('');
   const [proposedStartTime, setProposedStartTime] = useState<string>('21:00');
   const [proposedEndTime, setProposedEndTime] = useState<string>('23:00');
+  const [barDecision, setBarDecision] = useState<'aceptar_todo' | 'contraofertar_pago'>('aceptar_todo');
+
   const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('paga');
   const [ticketPriceARS, setTicketPriceARS] = useState<number>(8000);
   const [economicTerms, setEconomicTerms] = useState<EconomicTerms>({
@@ -54,7 +67,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       percentage: 70,
       isPendingNegotiation: false,
       beneficiaryParty: 'musico',
-      calculationBase: 'ingresos_netos_cargos',
+      calculationBase: 'ingresos_brutos',
       includeServiceFees: false,
       promoTicketsPolicy: 'excluidas',
       refundsPolicy: 'descontar_devoluciones',
@@ -63,11 +76,14 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     },
     currency: 'ARS',
   });
-  const [additionalConditions, setAdditionalConditions] = useState<string>('');
-  const [expiryDate, setExpiryDate] = useState<string>(() => offsetIsoDate(4));
-  const [expiryTime, setExpiryTime] = useState<string>('23:59');
   const [note, setNote] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
+
+  const oppRequiresConcretePayment = Boolean(
+    opportunity &&
+      (opportunity.expectedEconomicTerms.remunerationMode === 'a_definir' ||
+        opportunity.expectedEconomicTerms.percentageConfig?.isPendingNegotiation)
+  );
 
   useEffect(() => {
     if (!isOpen || !opportunity) return;
@@ -79,41 +95,57 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       setProposedStartTime(existingProposal.proposedStartTime);
       setProposedEndTime(existingProposal.proposedEndTime);
       setPublicEntryMode(existingProposal.publicEntryMode);
-      setTicketPriceARS(existingProposal.ticketPriceARS);
+      setTicketPriceARS(
+        existingProposal.publicEntryMode === 'paga'
+          ? Math.max(8000, existingProposal.ticketPriceARS || 8000)
+          : 0
+      );
       setEconomicTerms(
         sanitizeEconomicTermsForMode(existingProposal.economicTerms, existingProposal.publicEntryMode)
       );
-      setAdditionalConditions(existingProposal.additionalConditions || '');
-      const expPart = existingProposal.expiresAt.slice(0, 10) || offsetIsoDate(4);
-      setExpiryDate(expPart);
-      setExpiryTime(existingProposal.expiresAt.slice(11, 16) || '23:59');
       setNote('');
       return;
     }
 
-    const defaultVenueId = currentVenue?.id && ownedVenues.some((v) => v.id === currentVenue.id)
-      ? currentVenue.id
-      : ownedVenues[0]?.id || '';
+    const defaultVenueId =
+      currentVenue?.id && ownedVenues.some((v) => v.id === currentVenue.id)
+        ? currentVenue.id
+        : ownedVenues[0]?.id || '';
     setSelectedVenueId(defaultVenueId);
-    setProposedDate(opportunity.desiredDate);
-    setProposedStartTime(opportunity.desiredStartTime);
-    setProposedEndTime(opportunity.desiredEndTime);
-    setPublicEntryMode(opportunity.publicEntryMode);
-    setTicketPriceARS(opportunity.expectedTicketPriceARS);
+
+    const firstDate = opportunity.proposedDates?.[0];
+    const firstSlot = firstDate?.slots?.[0];
+    setProposedDate(firstDate?.date || opportunity.desiredDate);
+    setProposedStartTime(firstSlot?.startTime || opportunity.desiredStartTime);
+    setProposedEndTime(firstSlot?.endTime || opportunity.desiredEndTime);
+
+    const defaultEntry = opportunity.publicEntryMode;
+    setPublicEntryMode(defaultEntry);
+    setTicketPriceARS(
+      defaultEntry === 'paga'
+        ? Math.max(8000, opportunity.expectedTicketPriceARS || 8000)
+        : 0
+    );
 
     const oppTerms = opportunity.expectedEconomicTerms;
+    const mustCounter =
+      oppTerms.remunerationMode === 'a_definir' ||
+      Boolean(oppTerms.percentageConfig?.isPendingNegotiation);
+    setBarDecision(mustCounter ? 'contraofertar_pago' : 'aceptar_todo');
+
     let initialTerms: EconomicTerms;
     if (oppTerms.remunerationMode === 'a_definir') {
       initialTerms = {
-        remunerationMode: opportunity.publicEntryMode === 'a_la_gorra' ? 'a_la_gorra' : 'porcentaje_entradas',
-        ...(opportunity.publicEntryMode === 'a_la_gorra'
+        remunerationMode:
+          defaultEntry === 'a_la_gorra' ? 'a_la_gorra' : 'porcentaje_entradas',
+        ...(defaultEntry === 'a_la_gorra'
           ? { fixedCachetARS: 0, hatEnabled: true }
           : {
               percentageConfig: {
                 percentage: 70,
                 isPendingNegotiation: false,
                 beneficiaryParty: 'musico',
-                calculationBase: 'ingresos_netos_cargos',
+                calculationBase: 'ingresos_brutos',
                 includeServiceFees: false,
                 promoTicketsPolicy: 'excluidas',
                 refundsPolicy: 'descontar_devoluciones',
@@ -130,33 +162,31 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           ...oppTerms.percentageConfig,
           isPendingNegotiation: false,
           percentage: 70,
-          calculationBase: oppTerms.percentageConfig.calculationBase || 'ingresos_netos_cargos',
+          calculationBase: oppTerms.percentageConfig.calculationBase || 'ingresos_brutos',
         },
       };
     } else {
-      initialTerms = sanitizeEconomicTermsForMode(oppTerms, opportunity.publicEntryMode);
+      initialTerms = sanitizeEconomicTermsForMode(oppTerms, defaultEntry);
     }
 
     setEconomicTerms(initialTerms);
-    setAdditionalConditions('Prueba de sonido 19:30 hs, backline de sala disponible.');
-    const oppDeadline = opportunity.proposalsDeadlineAt.slice(0, 10) || offsetIsoDate(4);
-    setExpiryDate(oppDeadline);
-    setExpiryTime(opportunity.proposalsDeadlineAt.slice(11, 16) || '23:59');
     setNote('');
   }, [isOpen, opportunity, existingProposal, mode, currentVenue?.id, ownedVenues]);
 
   if (!isOpen || !opportunity) return null;
 
-  const activeVenueId = mode === 'counter' && existingProposal ? existingProposal.venueId : selectedVenueId;
-  const venueConflict = activeVenueId && proposedDate
-    ? detectVenueScheduleConflict({
-        venueId: activeVenueId,
-        date: proposedDate,
-        startTime: proposedStartTime,
-        endTime: proposedEndTime,
-        eventProposals,
-      })
-    : null;
+  const activeVenueId =
+    mode === 'counter' && existingProposal ? existingProposal.venueId : selectedVenueId;
+  const venueConflict =
+    activeVenueId && proposedDate
+      ? detectVenueScheduleConflict({
+          venueId: activeVenueId,
+          date: proposedDate,
+          startTime: proposedStartTime,
+          endTime: proposedEndTime,
+          eventProposals,
+        })
+      : null;
   const musicianConflict = proposedDate
     ? detectMusicianScheduleConflict({
         musicianId: opportunity.musicianId,
@@ -168,6 +198,22 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     : null;
 
   const noOwnedVenues = mode === 'create' && ownedVenues.length === 0;
+  const dateOptions =
+    opportunity.proposedDates && opportunity.proposedDates.length > 0
+      ? opportunity.proposedDates
+      : [
+          {
+            id: 'legacy-date',
+            date: opportunity.desiredDate,
+            slots: [
+              {
+                id: 'legacy-slot',
+                startTime: opportunity.desiredStartTime,
+                endTime: opportunity.desiredEndTime,
+              },
+            ],
+          },
+        ];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,20 +224,37 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       return;
     }
 
-    const expiresAt = `${expiryDate}T${expiryTime || '23:59'}:00-03:00`;
+    const effectiveExpiresAt = `${proposedDate || offsetIsoDate(4)}T23:59:00-03:00`;
 
     if (mode === 'create') {
+      const effectiveTerms =
+        barDecision === 'aceptar_todo'
+          ? sanitizeEconomicTermsForMode(
+              opportunity.expectedEconomicTerms,
+              opportunity.publicEntryMode
+            )
+          : economicTerms;
+      const effectiveEntry =
+        barDecision === 'aceptar_todo' ? opportunity.publicEntryMode : publicEntryMode;
+      const effectivePrice =
+        effectiveEntry === 'paga'
+          ? barDecision === 'aceptar_todo'
+            ? Math.max(8000, opportunity.expectedTicketPriceARS || 8000)
+            : ticketPriceARS
+          : 0;
+
       const res = submitBarOpportunityProposal({
         opportunityId: opportunity.id,
         venueId: selectedVenueId,
         proposedDate,
         proposedStartTime,
         proposedEndTime,
-        publicEntryMode,
-        ticketPriceARS,
-        economicTerms,
-        additionalConditions,
-        expiresAt,
+        publicEntryMode: effectiveEntry,
+        ticketPriceARS: effectivePrice,
+        economicTerms: effectiveTerms,
+        additionalConditions: '',
+        expiresAt: effectiveExpiresAt,
+        barDecision,
         note: note.trim() || undefined,
       });
       if (!res.ok) {
@@ -206,14 +269,19 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     if (existingProposal) {
       const res = counterBarOpportunityProposal({
         proposalId: existingProposal.id,
-        proposedDate,
-        proposedStartTime,
-        proposedEndTime,
-        publicEntryMode,
-        ticketPriceARS,
+        proposedDate: existingProposal.proposedDate,
+        proposedStartTime: existingProposal.proposedStartTime,
+        proposedEndTime: existingProposal.proposedEndTime,
+        publicEntryMode: role === 'bar' ? publicEntryMode : existingProposal.publicEntryMode,
+        ticketPriceARS:
+          role === 'bar'
+            ? ticketPriceARS
+            : existingProposal.publicEntryMode === 'paga'
+            ? Math.max(8000, existingProposal.ticketPriceARS || 8000)
+            : 0,
         economicTerms,
-        additionalConditions,
-        expiresAt,
+        additionalConditions: existingProposal.additionalConditions || '',
+        expiresAt: existingProposal.expiresAt || effectiveExpiresAt,
         note: note.trim() || `Contraoferta v${existingProposal.currentVersion + 1}`,
       });
       if (!res.ok) {
@@ -242,8 +310,8 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
             <div className="min-w-0">
               <h2 id="submit-bar-proposal-title" className="text-base font-bold text-slate-100 truncate">
                 {mode === 'counter' && existingProposal
-                  ? `Enviar contraoferta v${existingProposal.currentVersion + 1}`
-                  : 'Enviar propuesta formal de bar'}
+                  ? `Contraproponer modalidad de pago (v${existingProposal.currentVersion + 1})`
+                  : 'Responder oportunidad del músico'}
               </h2>
               <p className="text-xs text-slate-400 truncate">
                 {opportunity.title} · {opportunity.musicianName}
@@ -260,102 +328,197 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[78vh] overflow-y-auto">
-          {/* Opportunity reference summary */}
-          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-            <div className="font-semibold text-slate-200">
-              Pedido original del músico ({formatDateBA(opportunity.desiredDate)} · {opportunity.desiredStartTime} a {opportunity.desiredEndTime} hs)
+        <form
+          onSubmit={handleSubmit}
+          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto"
+        >
+          {/* Opportunity reference summary (profile + rating + equipment + demos + expected payment) */}
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onViewMusician?.(opportunity.musicianId)}
+                  className="font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1"
+                >
+                  <span>{opportunity.musicianName}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </button>
+                {opportunity.musicianRatingSnapshot && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 tabular-nums">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                    <span>
+                      {opportunity.musicianRatingSnapshot.reviewCount > 0
+                        ? `${opportunity.musicianRatingSnapshot.rating.toFixed(1)} (${opportunity.musicianRatingSnapshot.reviewCount})`
+                        : 'Sin reseñas aún'}
+                    </span>
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-semibold text-emerald-400">
+                Pago propuesto: {formatEconomicTermsSummary(opportunity.expectedEconomicTerms)}
+              </span>
             </div>
-            <p className="text-[11px] text-slate-400">
-              {formatEconomicTermsSummary(opportunity.expectedEconomicTerms)} · {opportunity.membersCount}{' '}
-              {opportunity.membersCount === 1 ? 'integrante' : 'integrantes'} · Cap. est. {opportunity.estimatedCapacity} pers.
-            </p>
+
+            <div className="text-[11px] text-slate-400">
+              {opportunity.membersCount} {opportunity.membersCount === 1 ? 'músico' : 'músicos'} · Equipamiento:{' '}
+              <span className="text-slate-300">{opportunity.technicalRequirements}</span>
+            </div>
+
+            {opportunity.demoLinks && opportunity.demoLinks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="text-slate-400">Demos:</span>
+                {opportunity.demoLinks.map((url, idx) => (
+                  <a
+                    key={idx}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cyan-300 hover:text-cyan-200 underline inline-flex items-center gap-1"
+                  >
+                    <span>Demo {idx + 1}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Mandatory owned venue selection */}
           {mode === 'create' ? (
-            noOwnedVenues ? (
-              <div
-                data-testid="bar-no-owned-venues-warning"
-                className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/40 text-rose-200 space-y-1.5"
-              >
-                <div className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>No tenés un local registrado en tu cuenta</span>
-                </div>
-                <p className="text-[11px] text-rose-300/90">
-                  Todo bar debe asociar un local concreto propio antes de enviar una propuesta formal. Registrá primero tu local desde &quot;Crear Local y Proponer Fecha&quot;.
-                </p>
-              </div>
-            ) : (
-              <div>
-                <label htmlFor="proposal-venue-select" className="block text-xs font-semibold text-slate-200 mb-1">
-                  Local propuesto (obligatorio)
-                </label>
-                <select
-                  id="proposal-venue-select"
-                  data-testid="proposal-venue-select"
-                  value={selectedVenueId}
-                  onChange={(e) => setSelectedVenueId(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+            <>
+              {/* Venue Selector */}
+              {noOwnedVenues ? (
+                <div
+                  data-testid="bar-no-owned-venues-warning"
+                  className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/40 text-rose-200 space-y-1.5"
                 >
-                  {ownedVenues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} · {v.neighborhood} (Cap: {v.capacity} pers.)
-                    </option>
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>No tenés un local registrado en tu cuenta</span>
+                  </div>
+                  <p className="text-[11px] text-rose-300/90">
+                    Todo bar debe asociar un local concreto propio antes de enviar una propuesta.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="proposal-venue-select" className="block text-xs font-semibold text-slate-200 mb-1">
+                    Local propuesto
+                  </label>
+                  <select
+                    id="proposal-venue-select"
+                    data-testid="proposal-venue-select"
+                    value={selectedVenueId}
+                    onChange={(e) => setSelectedVenueId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                  >
+                    {ownedVenues.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} · {v.neighborhood} (Cap: {v.capacity} pers.)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Choose 1 date & 1 time slot from Musician's proposed options */}
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Elegí una fecha y un horario propuestos por el músico</span>
+                </span>
+                <div className="space-y-2">
+                  {dateOptions.map((dOpt) => (
+                    <div
+                      key={dOpt.id}
+                      className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
+                    >
+                      <div className="font-semibold text-slate-200">{formatDateBA(dOpt.date)}</div>
+                      <div className="flex flex-wrap gap-2">
+                        {dOpt.slots.map((slot) => {
+                          const selected =
+                            proposedDate === dOpt.date &&
+                            proposedStartTime === slot.startTime &&
+                            proposedEndTime === slot.endTime;
+                          return (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              data-testid={`proposal-pick-${dOpt.date}-${slot.startTime}`}
+                              onClick={() => {
+                                setProposedDate(dOpt.date);
+                                setProposedStartTime(slot.startTime);
+                                setProposedEndTime(slot.endTime);
+                              }}
+                              className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 tabular-nums transition-colors ${
+                                selected
+                                  ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                                  : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                              }`}
+                            >
+                              {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                              <span>
+                                {slot.startTime} a {slot.endTime} hs
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   ))}
-                </select>
+                </div>
               </div>
-            )
+
+              {/* Decision: Accept payment mode vs Counter-offer payment mode */}
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-200">
+                  Decisión sobre modalidad de pago
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={oppRequiresConcretePayment}
+                    data-testid="bar-decision-accept-all"
+                    onClick={() => setBarDecision('aceptar_todo')}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-colors ${
+                      oppRequiresConcretePayment
+                        ? 'bg-slate-900/40 border-slate-800 text-slate-600 cursor-not-allowed'
+                        : barDecision === 'aceptar_todo'
+                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200 font-bold'
+                        : 'bg-slate-950 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    Aceptar fecha, horario y pago ({formatEconomicTermsSummary(opportunity.expectedEconomicTerms)})
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bar-decision-counter-pay"
+                    onClick={() => setBarDecision('contraofertar_pago')}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-colors ${
+                      barDecision === 'contraofertar_pago'
+                        ? 'bg-amber-500/20 border-amber-500 text-amber-200 font-bold'
+                        : 'bg-slate-950 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    Contraproponer modalidad de pago
+                  </button>
+                </div>
+              </div>
+            </>
           ) : existingProposal ? (
-            <div className="text-xs text-slate-300">
-              Local acordado: <strong className="text-amber-300">{existingProposal.venueName}</strong> ({existingProposal.venueNeighborhood}, Cap. {existingProposal.venueCapacity})
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 text-xs">
+              <div>
+                Local: <strong className="text-amber-300">{existingProposal.venueName}</strong> ({existingProposal.venueNeighborhood})
+              </div>
+              <div>
+                Fecha y horario elegidos:{' '}
+                <strong className="text-slate-100">
+                  {formatDateBA(existingProposal.proposedDate)} · {existingProposal.proposedStartTime} a{' '}
+                  {existingProposal.proposedEndTime} hs
+                </strong>
+              </div>
             </div>
           ) : null}
-
-          {/* Schedule fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label htmlFor="proposal-date-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Fecha propuesta
-              </label>
-              <input
-                id="proposal-date-input"
-                data-testid="proposal-date-input"
-                type="date"
-                required
-                value={proposedDate}
-                onChange={(e) => setProposedDate(e.target.value)}
-                className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="proposal-start-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Inicio
-              </label>
-              <input
-                id="proposal-start-time"
-                type="time"
-                required
-                value={proposedStartTime}
-                onChange={(e) => setProposedStartTime(e.target.value)}
-                className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="proposal-end-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Cierre
-              </label>
-              <input
-                id="proposal-end-time"
-                type="time"
-                required
-                value={proposedEndTime}
-                onChange={(e) => setProposedEndTime(e.target.value)}
-                className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-          </div>
 
           {/* Live Schedule Conflict Warnings */}
           {(venueConflict || musicianConflict) && (
@@ -366,91 +529,56 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>
                 {venueConflict
-                  ? `Conflicto de agenda en el local: "${venueConflict.title}" ocupa esa franja (${venueConflict.date} ${venueConflict.startTime}–${venueConflict.endTime}).`
+                  ? `Conflicto de agenda en tu local: "${venueConflict.title}" ocupa esa franja (${venueConflict.date} ${venueConflict.startTime}–${venueConflict.endTime}).`
                   : `El músico ya tiene un show confirmado ("${musicianConflict?.title}") en esa franja horaria.`}
               </span>
             </div>
           )}
 
-          {/* Economic Terms */}
-          <EconomicTermsEditor
-            publicEntryMode={publicEntryMode}
-            onChangePublicEntryMode={setPublicEntryMode}
-            ticketPriceARS={ticketPriceARS}
-            onChangeTicketPriceARS={setTicketPriceARS}
-            economicTerms={economicTerms}
-            onChangeEconomicTerms={setEconomicTerms}
-            allowPendingMode={false}
-            allowPendingPercentageNegotiation={false}
-            testIdPrefix="prop-econ"
-          />
+          {/* Economic Terms Editor (shown when countering payment or in counter mode) */}
+          {(mode === 'counter' || barDecision === 'contraofertar_pago') && (
+            <EconomicTermsEditor
+              publicEntryMode={publicEntryMode}
+              onChangePublicEntryMode={setPublicEntryMode}
+              ticketPriceARS={ticketPriceARS}
+              onChangeTicketPriceARS={setTicketPriceARS}
+              economicTerms={economicTerms}
+              onChangeEconomicTerms={setEconomicTerms}
+              allowPendingMode={false}
+              allowPendingPercentageNegotiation={false}
+              simplified={true}
+              showEntryModeSection={role === 'bar'}
+              testIdPrefix="prop-econ"
+            />
+          )}
 
-          {/* Additional Conditions & Expiry */}
-          <div className="space-y-3">
-            <div>
-              <label htmlFor="proposal-conditions" className="block text-xs font-semibold text-slate-200 mb-1">
-                Condiciones adicionales (hospitalidad, prueba de sonido, rider)
-              </label>
-              <textarea
-                id="proposal-conditions"
-                rows={2}
-                value={additionalConditions}
-                onChange={(e) => setAdditionalConditions(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label htmlFor="proposal-expiry-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Vencimiento de propuesta (fecha)
-                </label>
-                <input
-                  id="proposal-expiry-date"
-                  type="date"
-                  required
-                  value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="proposal-expiry-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Hora vencimiento
-                </label>
-                <input
-                  id="proposal-expiry-time"
-                  type="time"
-                  required
-                  value={expiryTime}
-                  onChange={(e) => setExpiryTime(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="proposal-note" className="block text-xs font-semibold text-slate-200 mb-1">
-                {mode === 'counter' ? 'Mensaje / motivo de la contraoferta' : 'Nota para el músico (opcional)'}
-              </label>
-              <input
-                id="proposal-note"
-                data-testid="proposal-note-input"
-                type="text"
-                required={mode === 'counter'}
-                placeholder={
-                  mode === 'counter'
-                    ? role === 'musico'
-                      ? 'Ej: Aceptamos el local, proponemos ajustar % al 75%...'
-                      : 'Ej: Podemos mejorar el caché fijo y mantener prueba a las 19:00'
-                    : 'Ej: Nos interesa muchísimo la fecha para nuestro ciclo de viernes'
-                }
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
+          <div>
+            <label htmlFor="proposal-note" className="block text-xs font-semibold text-slate-200 mb-1">
+              {mode === 'counter' ? 'Mensaje de contraoferta' : 'Nota opcional'}
+            </label>
+            <input
+              id="proposal-note"
+              data-testid="proposal-note-input"
+              type="text"
+              required={mode === 'counter'}
+              placeholder={
+                mode === 'counter'
+                  ? role === 'musico'
+                    ? 'Ej: Acepto la fecha y el bar, propongo ajustar el pago...'
+                    : 'Ej: Podemos ofrecer esta alternativa de pago'
+                  : 'Ej: Nos encantaría recibirlos en esta fecha'
+              }
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+            />
           </div>
+
+          <p className="text-[11px] text-cyan-200 bg-cyan-950/25 border border-cyan-500/30 rounded-lg px-3 py-2">
+            {role === 'bar'
+              ? 'Al enviar, la propuesta vuelve al músico creador para que revise y apruebe definitivamente o contraproponga.'
+              : 'Al contraproponer, el bar podrá aceptar o ajustar el pago, y luego vos tendrás la aprobación final del evento.'}
+          </p>
 
           {formError && (
             <div
@@ -481,7 +609,11 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
             >
               <Send className="w-4 h-4" />
               <span>
-                {mode === 'counter' ? 'Enviar contraoferta' : 'Enviar propuesta formal'}
+                {mode === 'counter'
+                  ? 'Enviar contraoferta'
+                  : barDecision === 'aceptar_todo'
+                  ? 'Aceptar fecha y pago (enviar al músico)'
+                  : 'Enviar fecha + contraoferta de pago'}
               </span>
             </button>
           </div>

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BLANK_SLATE_CUTOFF_MS,
+  VENUES_BLANK_SLATE_CUTOFF_MS,
   resolveTimestampMillis,
   isPreBlankSlateDoc,
+  isPreVenueBlankSlateDoc,
 } from './blankSlate.ts';
 import {
   INITIAL_VENUES,
@@ -44,7 +46,7 @@ test('resolveTimestampMillis handles Firestore-like objects, numbers, Dates, and
   assert.equal(resolveTimestampMillis({ seconds: 1700000000 }), 1700000000000);
 });
 
-test('isPreBlankSlateDoc filters docs created/updated before cutoff and keeps optimistic/new docs', () => {
+test('isPreBlankSlateDoc filters docs created/updated before cutoff and keeps optimistic/new docs, while venues stay preserved', () => {
   assert.equal(isPreBlankSlateDoc(undefined), false);
   assert.equal(isPreBlankSlateDoc({ title: 'Optimistic write without server timestamp' }), false);
   assert.equal(
@@ -61,6 +63,14 @@ test('isPreBlankSlateDoc filters docs created/updated before cutoff and keeps op
   );
   assert.equal(
     isPreBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => BLANK_SLATE_CUTOFF_MS + 1000 } }),
+    false
+  );
+
+  // Venue created on Dec 5 (after VENUES_BLANK_SLATE_CUTOFF_MS, before BLANK_SLATE_CUTOFF_MS) is preserved
+  const dec5Ms = Date.parse('2026-12-05T18:00:00.000Z');
+  assert.equal(dec5Ms > VENUES_BLANK_SLATE_CUTOFF_MS, true);
+  assert.equal(
+    isPreVenueBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => dec5Ms } }),
     false
   );
 });

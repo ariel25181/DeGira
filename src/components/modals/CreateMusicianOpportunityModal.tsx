@@ -1,10 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Info, Send, Save } from 'lucide-react';
+import {
+  X,
+  Sparkles,
+  Plus,
+  Trash2,
+  Star,
+  ExternalLink,
+  Link2,
+  Calendar,
+  Clock,
+  Send,
+  Save,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
   EconomicTerms,
-  NeighborhoodBA,
-  OpportunityVisibility,
+  ProposedDateOption,
   PublicEntryMode,
 } from '../../types/index.ts';
 import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
@@ -14,58 +25,46 @@ interface CreateMusicianOpportunityModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated?: (opportunityId: string, published: boolean) => void;
+  onViewMusician?: (musicianId: string) => void;
 }
 
-const ALL_NEIGHBORHOODS: NeighborhoodBA[] = [
-  'Palermo Soho',
-  'Palermo Hollywood',
-  'San Telmo',
-  'Colegiales',
-  'Villa Crespo',
-  'Almagro',
-  'Chacarita',
-  'Recoleta',
-  'Belgrano',
-  'San Nicolás (Centro)',
-  'Barracas',
-];
+function makeDefaultProposedDates(): ProposedDateOption[] {
+  return [
+    {
+      id: 'date-1',
+      date: offsetIsoDate(10),
+      slots: [{ id: 'slot-1-1', startTime: '21:00', endTime: '23:00' }],
+    },
+  ];
+}
 
 export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityModalProps> = ({
   isOpen,
   onClose,
   onCreated,
+  onViewMusician,
 }) => {
   const { currentMusician, createMusicianOpportunity } = useApp();
 
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [genreOrType, setGenreOrType] = useState(
-    currentMusician?.genres?.join(' / ') || 'Jazz / Acústico'
-  );
-  const [desiredDate, setDesiredDate] = useState(() => offsetIsoDate(10));
-  const [desiredEndDate, setDesiredEndDate] = useState('');
-  const [desiredStartTime, setDesiredStartTime] = useState('21:00');
-  const [desiredEndTime, setDesiredEndTime] = useState('23:00');
-  const [estimatedDurationText, setEstimatedDurationText] = useState('90');
   const [membersCountText, setMembersCountText] = useState('3');
-  const [estimatedCapacityText, setEstimatedCapacityText] = useState('80');
   const [technicalRequirements, setTechnicalRequirements] = useState(
-    currentMusician?.technicalRider || 'Sonido de sala, 3 micrófonos, monitoreo de piso'
+    currentMusician?.technicalRider || 'Equipos propios, amplificador de guitarra, micrófonos vocales'
   );
-  const [deadlineDate, setDeadlineDate] = useState(() => offsetIsoDate(5));
-  const [deadlineTime, setDeadlineTime] = useState('23:59');
-  const [visibility, setVisibility] = useState<OpportunityVisibility>('todos_bares');
-  const [preferredNeighborhoods, setPreferredNeighborhoods] = useState<NeighborhoodBA[]>([]);
+  const [demoLinks, setDemoLinks] = useState<string[]>(['']);
+  const [proposedDates, setProposedDates] = useState<ProposedDateOption[]>(() =>
+    makeDefaultProposedDates()
+  );
 
   const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('paga');
-  const [expectedTicketPriceARS, setExpectedTicketPriceARS] = useState<number>(8000);
+  const [expectedTicketPriceARS, setExpectedTicketPriceARS] = useState<number>(0);
   const [economicTerms, setEconomicTerms] = useState<EconomicTerms>({
     remunerationMode: 'porcentaje_entradas',
     percentageConfig: {
       percentage: 70,
       isPendingNegotiation: false,
       beneficiaryParty: 'musico',
-      calculationBase: 'ingresos_netos_cargos',
+      calculationBase: 'ingresos_brutos',
       includeServiceFees: false,
       promoTicketsPolicy: 'excluidas',
       refundsPolicy: 'descontar_devoluciones',
@@ -81,31 +80,21 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
     if (!isOpen) return;
     setFormError(null);
     setTitle('');
-    setDescription('');
-    setGenreOrType(currentMusician?.genres?.join(' / ') || 'Jazz / Acústico');
-    setDesiredDate(offsetIsoDate(10));
-    setDesiredEndDate('');
-    setDesiredStartTime('21:00');
-    setDesiredEndTime('23:00');
-    setEstimatedDurationText('90');
     setMembersCountText('3');
-    setEstimatedCapacityText('80');
     setTechnicalRequirements(
-      currentMusician?.technicalRider || 'Sonido de sala, 3 micrófonos, monitoreo de piso'
+      currentMusician?.technicalRider || 'Equipos propios, amplificador de guitarra, micrófonos vocales'
     );
-    setDeadlineDate(offsetIsoDate(5));
-    setDeadlineTime('23:59');
-    setVisibility('todos_bares');
-    setPreferredNeighborhoods([]);
+    setDemoLinks(['']);
+    setProposedDates(makeDefaultProposedDates());
     setPublicEntryMode('paga');
-    setExpectedTicketPriceARS(8000);
+    setExpectedTicketPriceARS(0);
     setEconomicTerms({
       remunerationMode: 'porcentaje_entradas',
       percentageConfig: {
         percentage: 70,
         isPendingNegotiation: false,
         beneficiaryParty: 'musico',
-        calculationBase: 'ingresos_netos_cargos',
+        calculationBase: 'ingresos_brutos',
         includeServiceFees: false,
         promoTicketsPolicy: 'excluidas',
         refundsPolicy: 'descontar_devoluciones',
@@ -118,40 +107,75 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
 
   if (!isOpen) return null;
 
-  const toggleHood = (hood: NeighborhoodBA) => {
-    setPreferredNeighborhoods((prev) =>
-      prev.includes(hood) ? prev.filter((h) => h !== hood) : [...prev, hood]
+  const handleAddDemo = () => {
+    if (demoLinks.length >= 3) return;
+    setDemoLinks((prev) => [...prev, '']);
+  };
+
+  const handleRemoveDemo = (idx: number) => {
+    if (demoLinks.length <= 1) return;
+    setDemoLinks((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleAddDate = () => {
+    if (proposedDates.length >= 3) return;
+    const nextIdx = proposedDates.length + 1;
+    setProposedDates((prev) => [
+      ...prev,
+      {
+        id: `date-${Date.now()}-${nextIdx}`,
+        date: offsetIsoDate(10 + nextIdx),
+        slots: [{ id: `slot-${Date.now()}-1`, startTime: '21:00', endTime: '23:00' }],
+      },
+    ]);
+  };
+
+  const handleRemoveDate = (dIdx: number) => {
+    if (proposedDates.length <= 1) return;
+    setProposedDates((prev) => prev.filter((_, i) => i !== dIdx));
+  };
+
+  const handleAddSlot = (dIdx: number) => {
+    setProposedDates((prev) =>
+      prev.map((d, i) => {
+        if (i !== dIdx || d.slots.length >= 3) return d;
+        const sIdx = d.slots.length + 1;
+        return {
+          ...d,
+          slots: [
+            ...d.slots,
+            {
+              id: `slot-${Date.now()}-${sIdx}`,
+              startTime: sIdx === 2 ? '22:00' : '23:00',
+              endTime: sIdx === 2 ? '00:00' : '01:00',
+            },
+          ],
+        };
+      })
+    );
+  };
+
+  const handleRemoveSlot = (dIdx: number, sIdx: number) => {
+    setProposedDates((prev) =>
+      prev.map((d, i) => {
+        if (i !== dIdx || d.slots.length <= 1) return d;
+        return { ...d, slots: d.slots.filter((_, j) => j !== sIdx) };
+      })
     );
   };
 
   const handleAction = (publishImmediately: boolean) => {
     setFormError(null);
 
-    if (visibility === 'barrios_preferidos' && preferredNeighborhoods.length === 0) {
-      setFormError('Seleccioná al menos un barrio preferido o elegí "Todos los bares habilitados".');
-      return;
-    }
-
-    const proposalsDeadlineAt = `${deadlineDate}T${deadlineTime || '23:59'}:00-03:00`;
-
     const res = createMusicianOpportunity({
       title,
-      description,
-      genreOrType,
-      desiredDate,
-      ...(desiredEndDate.trim() ? { desiredEndDate: desiredEndDate.trim() } : {}),
-      desiredStartTime,
-      desiredEndTime,
-      estimatedDurationMinutes: Number(estimatedDurationText) || 90,
-      membersCount: Number(membersCountText) || 1,
+      membersCount: Number(membersCountText) || 0,
       technicalRequirements,
-      estimatedCapacity: Number(estimatedCapacityText) || 60,
+      demoLinks,
+      proposedDates,
       publicEntryMode,
       expectedTicketPriceARS,
       expectedEconomicTerms: economicTerms,
-      proposalsDeadlineAt,
-      visibility,
-      ...(visibility === 'barrios_preferidos' ? { preferredNeighborhoods } : {}),
       publishImmediately,
     });
 
@@ -163,6 +187,9 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
     onCreated?.(res.opportunity.id, publishImmediately);
     onClose();
   };
+
+  const ratingValue = currentMusician?.rating ?? 0;
+  const reviewCount = currentMusician?.reviewCount ?? 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
@@ -183,7 +210,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 Crear oportunidad para bares
               </h2>
               <p className="text-xs text-slate-400 truncate">
-                {currentMusician?.stageName || 'Músico'} · Propuesta de fecha abierta a locales
+                {currentMusician?.stageName || 'Músico'} · Propuesta simple de fechas y modalidad de pago
               </p>
             </div>
           </div>
@@ -202,30 +229,20 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             e.preventDefault();
             handleAction(true);
           }}
-          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[78vh] overflow-y-auto"
+          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto"
         >
-          {/* Non-event guardrail notice */}
-          <div
-            data-testid="opportunity-non-event-notice"
-            className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-cyan-200 flex items-start gap-2.5 leading-relaxed"
-          >
-            <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-            <span>
-              Esta oportunidad busca propuestas de bares. Publicarla <strong>no confirma un evento</strong>, no reserva salas, no vende entradas ni aparece en la Cartelera pública hasta que un acuerdo bilateral sea confirmado y publicado por el bar.
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            <div>
+          {/* 1 & 2. Título del evento + Cantidad de músicos */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
               <label htmlFor="opp-title-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                Nombre tentativo del evento
+                1. Título del evento
               </label>
               <input
                 id="opp-title-input"
                 data-testid="opp-title-input"
                 type="text"
                 required
-                placeholder="Ej: Noche de Jazz Trío & Invitados"
+                placeholder="Ej: Noche de Rock & Blues en vivo"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
@@ -233,244 +250,300 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             </div>
 
             <div>
-              <label htmlFor="opp-description-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                Descripción y propuesta artística
-              </label>
-              <textarea
-                id="opp-description-input"
-                data-testid="opp-description-input"
-                required
-                rows={3}
-                placeholder="Contale a los bares qué formato proponen, repertorio, duración del show y convocatoria estimada..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="opp-genre-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                  Género o tipo de presentación
-                </label>
-                <input
-                  id="opp-genre-input"
-                  data-testid="opp-genre-input"
-                  type="text"
-                  value={genreOrType}
-                  onChange={(e) => setGenreOrType(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="opp-members-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                  Cantidad de integrantes
-                </label>
-                <input
-                  id="opp-members-input"
-                  data-testid="opp-members-input"
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={membersCountText}
-                  onChange={(e) => setMembersCountText(sanitizeNumericInput(e.target.value))}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums focus:border-amber-500 outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div>
-                <label htmlFor="opp-desired-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Fecha deseada
-                </label>
-                <input
-                  id="opp-desired-date"
-                  data-testid="opp-desired-date"
-                  type="date"
-                  required
-                  value={desiredDate}
-                  onChange={(e) => setDesiredDate(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="opp-desired-end-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Hasta fecha (opc.)
-                </label>
-                <input
-                  id="opp-desired-end-date"
-                  type="date"
-                  value={desiredEndDate}
-                  onChange={(e) => setDesiredEndDate(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="opp-start-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Horario inicio
-                </label>
-                <input
-                  id="opp-start-time"
-                  type="time"
-                  required
-                  value={desiredStartTime}
-                  onChange={(e) => setDesiredStartTime(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="opp-end-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Horario cierre
-                </label>
-                <input
-                  id="opp-end-time"
-                  type="time"
-                  required
-                  value={desiredEndTime}
-                  onChange={(e) => setDesiredEndTime(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div>
-                <label htmlFor="opp-duration" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Duración (min)
-                </label>
-                <input
-                  id="opp-duration"
-                  type="number"
-                  min={15}
-                  max={600}
-                  value={estimatedDurationText}
-                  onChange={(e) => setEstimatedDurationText(sanitizeNumericInput(e.target.value))}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="opp-capacity" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Capacidad est.
-                </label>
-                <input
-                  id="opp-capacity"
-                  type="number"
-                  min={1}
-                  max={10000}
-                  value={estimatedCapacityText}
-                  onChange={(e) => setEstimatedCapacityText(sanitizeNumericInput(e.target.value))}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="opp-deadline-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Límite propuestas
-                </label>
-                <input
-                  id="opp-deadline-date"
-                  data-testid="opp-deadline-date"
-                  type="date"
-                  required
-                  value={deadlineDate}
-                  onChange={(e) => setDeadlineDate(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="opp-deadline-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Hora límite
-                </label>
-                <input
-                  id="opp-deadline-time"
-                  type="time"
-                  required
-                  value={deadlineTime}
-                  onChange={(e) => setDeadlineTime(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="opp-tech-req" className="block text-xs font-semibold text-slate-200 mb-1">
-                Requerimientos técnicos
+              <label htmlFor="opp-members-input" className="block text-xs font-semibold text-slate-200 mb-1">
+                2. Cuántos músicos
               </label>
               <input
-                id="opp-tech-req"
-                type="text"
-                value={technicalRequirements}
-                onChange={(e) => setTechnicalRequirements(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                id="opp-members-input"
+                data-testid="opp-members-input"
+                type="number"
+                required
+                min={1}
+                max={50}
+                value={membersCountText}
+                onChange={(e) => setMembersCountText(sanitizeNumericInput(e.target.value))}
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums focus:border-amber-500 outline-none"
               />
-            </div>
-
-            {/* Visibility */}
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-slate-200">
-                Visibilidad de la oportunidad
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVisibility('todos_bares')}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold ${
-                    visibility === 'todos_bares'
-                      ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                      : 'bg-slate-950 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  Todos los bares habilitados
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibility('barrios_preferidos')}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold ${
-                    visibility === 'barrios_preferidos'
-                      ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                      : 'bg-slate-950 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  Solo barrios preferidos
-                </button>
-              </div>
-              {visibility === 'barrios_preferidos' && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {ALL_NEIGHBORHOODS.map((hood) => {
-                    const selected = preferredNeighborhoods.includes(hood);
-                    return (
-                      <button
-                        key={hood}
-                        type="button"
-                        onClick={() => toggleHood(hood)}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                          selected
-                            ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                            : 'bg-slate-950 border-slate-800 text-slate-400'
-                        }`}
-                      >
-                        {hood}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           </div>
 
-          {/* Economic Terms */}
-          <EconomicTermsEditor
-            publicEntryMode={publicEntryMode}
-            onChangePublicEntryMode={setPublicEntryMode}
-            ticketPriceARS={expectedTicketPriceARS}
-            onChangeTicketPriceARS={setExpectedTicketPriceARS}
-            economicTerms={economicTerms}
-            onChangeEconomicTerms={setEconomicTerms}
-            allowPendingMode={true}
-            allowPendingPercentageNegotiation={true}
-            testIdPrefix="opp-econ"
-          />
+          {/* 3. Qué equipamiento lleva */}
+          <div>
+            <label htmlFor="opp-tech-req" className="block text-xs font-semibold text-slate-200 mb-1">
+              3. Qué equipamiento llevás
+            </label>
+            <textarea
+              id="opp-tech-req"
+              data-testid="opp-tech-req"
+              required
+              rows={2}
+              placeholder="Ej: 2 guitarras eléctricas con amplificadores, bajo, batería básica y 2 micrófonos"
+              value={technicalRequirements}
+              onChange={(e) => setTechnicalRequirements(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+            />
+          </div>
+
+          {/* 4. Links a demos de canciones (1 a 3) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-amber-400" />
+                <span>4. Links a demos de canciones (mín. 1, máx. 3)</span>
+              </span>
+              {demoLinks.length < 3 && (
+                <button
+                  type="button"
+                  data-testid="opp-add-demo-btn"
+                  onClick={handleAddDemo}
+                  className="text-xs font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agregar demo</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {demoLinks.map((linkVal, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    id={`opp-demo-link-${idx}`}
+                    data-testid={`opp-demo-link-${idx}`}
+                    type="url"
+                    required={idx === 0}
+                    placeholder="https://open.spotify.com/... o YouTube / SoundCloud"
+                    value={linkVal}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDemoLinks((prev) => prev.map((item, i) => (i === idx ? val : item)));
+                    }}
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                  />
+                  {demoLinks.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Quitar demo ${idx + 1}`}
+                      onClick={() => handleRemoveDemo(idx)}
+                      className="w-10 h-11 rounded-lg bg-slate-950 border border-slate-700 text-slate-400 hover:text-rose-400 flex items-center justify-center shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 5. Perfil y rating del músico en la app */}
+          {currentMusician && (
+            <div
+              data-testid="opp-musician-profile-preview"
+              className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-[11px] font-semibold text-slate-400">
+                  5. Tu perfil y calificaciones visibles para bares
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <strong className="text-slate-100">{currentMusician.stageName}</strong>
+                  <span className="inline-flex items-center gap-1 text-amber-300 font-semibold tabular-nums">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>
+                      {reviewCount > 0 ? `${ratingValue.toFixed(1)} (${reviewCount} ${reviewCount === 1 ? 'reseña' : 'reseñas'})` : 'Sin reseñas aún'}
+                    </span>
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="opp-musician-profile-link"
+                onClick={() => onViewMusician?.(currentMusician.id)}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Ver perfil</span>
+              </button>
+            </div>
+          )}
+
+          {/* 6. Hasta 3 fechas propuestas y por cada fecha hasta 3 horarios */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                <span>6. Fechas y horarios propuestos (1 a 3 fechas · 1 a 3 horarios c/u)</span>
+              </span>
+              {proposedDates.length < 3 && (
+                <button
+                  type="button"
+                  data-testid="opp-add-date-btn"
+                  onClick={handleAddDate}
+                  className="text-xs font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agregar fecha</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {proposedDates.map((dateOpt, dIdx) => (
+                <div
+                  key={dateOpt.id}
+                  data-testid={`opp-date-group-${dIdx}`}
+                  className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex-1">
+                      <label
+                        htmlFor={`opp-date-input-${dIdx}`}
+                        className="block text-[11px] font-semibold text-slate-400 mb-1"
+                      >
+                        Fecha opción #{dIdx + 1}
+                      </label>
+                      <input
+                        id={`opp-date-input-${dIdx}`}
+                        data-testid={`opp-date-input-${dIdx}`}
+                        type="date"
+                        required
+                        value={dateOpt.date}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          setProposedDates((prev) =>
+                            prev.map((d, i) => (i === dIdx ? { ...d, date: nextDate } : d))
+                          );
+                        }}
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    {proposedDates.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDate(dIdx)}
+                        className="mt-5 px-2.5 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-rose-300 hover:bg-slate-800 text-[11px] font-semibold shrink-0"
+                      >
+                        Quitar fecha
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2 pl-2 border-l-2 border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-400 inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        <span>Horarios posibles ({dateOpt.slots.length}/3)</span>
+                      </span>
+                      {dateOpt.slots.length < 3 && (
+                        <button
+                          type="button"
+                          data-testid={`opp-add-slot-btn-${dIdx}`}
+                          onClick={() => handleAddSlot(dIdx)}
+                          className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Agregar horario</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {dateOpt.slots.map((slot, sIdx) => (
+                      <div key={slot.id} className="grid grid-cols-12 gap-2 items-center">
+                        <div className="col-span-5">
+                          <label className="sr-only" htmlFor={`opp-slot-start-${dIdx}-${sIdx}`}>
+                            Hora inicio
+                          </label>
+                          <input
+                            id={`opp-slot-start-${dIdx}-${sIdx}`}
+                            data-testid={`opp-slot-start-${dIdx}-${sIdx}`}
+                            type="time"
+                            required
+                            value={slot.startTime}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProposedDates((prev) =>
+                                prev.map((d, i) =>
+                                  i === dIdx
+                                    ? {
+                                        ...d,
+                                        slots: d.slots.map((s, j) =>
+                                          j === sIdx ? { ...s, startTime: val } : s
+                                        ),
+                                      }
+                                    : d
+                                )
+                              );
+                            }}
+                            className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                          />
+                        </div>
+                        <div className="col-span-5">
+                          <label className="sr-only" htmlFor={`opp-slot-end-${dIdx}-${sIdx}`}>
+                            Hora cierre
+                          </label>
+                          <input
+                            id={`opp-slot-end-${dIdx}-${sIdx}`}
+                            data-testid={`opp-slot-end-${dIdx}-${sIdx}`}
+                            type="time"
+                            required
+                            value={slot.endTime}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProposedDates((prev) =>
+                                prev.map((d, i) =>
+                                  i === dIdx
+                                    ? {
+                                        ...d,
+                                        slots: d.slots.map((s, j) =>
+                                          j === sIdx ? { ...s, endTime: val } : s
+                                        ),
+                                      }
+                                    : d
+                                )
+                              );
+                            }}
+                            className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                          />
+                        </div>
+                        <div className="col-span-2 flex justify-end">
+                          {dateOpt.slots.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label="Quitar horario"
+                              onClick={() => handleRemoveSlot(dIdx, sIdx)}
+                              className="w-9 h-10 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400 flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 7. Modalidad de pago a proponer al bar (simplificada) */}
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-slate-200">
+              7. Modalidad de pago a proponer al bar
+            </span>
+            <EconomicTermsEditor
+              publicEntryMode={publicEntryMode}
+              onChangePublicEntryMode={setPublicEntryMode}
+              ticketPriceARS={expectedTicketPriceARS}
+              onChangeTicketPriceARS={setExpectedTicketPriceARS}
+              economicTerms={economicTerms}
+              onChangeEconomicTerms={setEconomicTerms}
+              allowPendingMode={true}
+              allowPendingPercentageNegotiation={true}
+              simplified={true}
+              showEntryModeSection={false}
+              testIdPrefix="opp-econ"
+            />
+          </div>
 
           {formError && (
             <div

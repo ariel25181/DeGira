@@ -82,6 +82,7 @@ export async function handleValidateSubmitBarProposal(req: Request, res: Respons
     additionalConditions,
     expiresAt,
     note,
+    barDecision,
     eventProposals,
   } = req.body || {};
 
@@ -104,6 +105,7 @@ export async function handleValidateSubmitBarProposal(req: Request, res: Respons
     additionalConditions: String(additionalConditions || ''),
     expiresAt,
     note,
+    barDecision,
     eventProposals: Array.isArray(eventProposals) ? (eventProposals as EventProposal[]) : [],
   });
 

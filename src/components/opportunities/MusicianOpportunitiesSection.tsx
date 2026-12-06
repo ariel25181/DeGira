@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Calendar,
   Clock,
   Check,
   XCircle,
@@ -13,6 +12,10 @@ import {
   Send,
   RotateCcw,
   Lock,
+  Star,
+  ExternalLink,
+  Link2,
+  Calendar,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
@@ -35,7 +38,6 @@ import { SubmitBarProposalModal } from '../modals/SubmitBarProposalModal.tsx';
 
 interface MusicianOpportunitiesSectionProps {
   mode: 'convocatorias_musico' | 'convocatorias_bar' | 'acuerdos';
-  onOpenCreateOpportunity?: () => void;
   onViewVenue?: (venueId: string) => void;
   onViewMusician?: (musicianId: string) => void;
 }
@@ -66,7 +68,6 @@ function getStatusTextClass(status: MusicianOpportunityStatus): string {
 
 export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSectionProps> = ({
   mode,
-  onOpenCreateOpportunity,
   onViewVenue,
   onViewMusician,
 }) => {
@@ -84,6 +85,8 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
     rejectBarOpportunityProposal,
     withdrawBarOpportunityProposal,
     acceptBarOpportunityProposalVersion,
+    publishEventProposal,
+    updateEventProposal,
   } = useApp();
 
   const [filterTab, setFilterTab] = useState<OppFilterTab>('todas');
@@ -115,10 +118,16 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
     if (mode === 'convocatorias_bar') {
       if (opp.status === 'borrador') return false;
       const hasMyProp = barOpportunityProposals.some(
-        (p) => p.opportunityId === opp.id && (p.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(p.venueId))
+        (p) =>
+          p.opportunityId === opp.id &&
+          (p.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(p.venueId))
       );
       if (hasMyProp) return true;
-      return matchesBarVisibility(opp) && !isTerminalOpportunityStatus(opp.status) && !isOpportunityExpired(opp);
+      return (
+        matchesBarVisibility(opp) &&
+        !isTerminalOpportunityStatus(opp.status) &&
+        !isOpportunityExpired(opp)
+      );
     }
     // 'acuerdos': show opportunities with proposals involving the active actor
     if (role === 'musico') {
@@ -126,7 +135,9 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
       return barOpportunityProposals.some((p) => p.opportunityId === opp.id);
     }
     return barOpportunityProposals.some(
-      (p) => p.opportunityId === opp.id && (p.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(p.venueId))
+      (p) =>
+        p.opportunityId === opp.id &&
+        (p.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(p.venueId))
     );
   });
 
@@ -171,16 +182,26 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
 
     const actorIsMusician = role === 'musico' && opp.musicianId === currentMusician?.id;
     const actorIsBar =
-      role === 'bar' && (prop.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(prop.venueId));
+      role === 'bar' &&
+      (prop.barOwnerId === resolvedBarOwnerId || myOwnedVenueIds.has(prop.venueId));
 
     const musicianAcceptedCurrent = prop.acceptedByMusicianVersion === prop.currentVersion;
     const barAcceptedCurrent = prop.acceptedByBarVersion === prop.currentVersion;
-    const currentActorAccepted = actorIsMusician
-      ? musicianAcceptedCurrent
-      : actorIsBar
-      ? barAcceptedCurrent
-      : false;
-    const counterpartAccepted = actorIsMusician ? barAcceptedCurrent : musicianAcceptedCurrent;
+
+    // Turn & Creator Final Approval Logic:
+    // - enviada / contraoferta_bar / aceptada_parcial -> Musician's turn (final approval or counter payment)
+    // - contraoferta_musico -> Bar's turn (accept -> returns to Musician, or counter payment)
+    const isMusicianTurn =
+      prop.status === 'enviada' ||
+      prop.status === 'contraoferta_bar' ||
+      prop.status === 'aceptada_parcial';
+    const isBarTurn = prop.status === 'contraoferta_musico';
+
+    const canMusicianApprove =
+      actorIsMusician && isMusicianTurn && barAcceptedCurrent && !musicianAcceptedCurrent;
+    const canMusicianCounter = actorIsMusician && isMusicianTurn;
+    const canBarAccept = actorIsBar && isBarTurn && !barAcceptedCurrent;
+    const canBarCounter = actorIsBar && isBarTurn;
 
     return (
       <div
@@ -217,7 +238,9 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
               <span className="text-slate-500" aria-hidden="true">·</span>
               <span>
                 {PUBLIC_ENTRY_MODE_LABELS[prop.publicEntryMode]}
-                {prop.ticketPriceARS > 0 ? ` (${formatARS(prop.ticketPriceARS)})` : ' ($ 0)'}
+                {prop.publicEntryMode === 'paga' && prop.ticketPriceARS > 0
+                  ? ` (${formatARS(prop.ticketPriceARS)})`
+                  : ''}
               </span>
             </div>
 
@@ -234,7 +257,10 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   ? 'text-emerald-400'
                   : prop.status === 'aceptada_parcial'
                   ? 'text-cyan-300'
-                  : prop.status === 'rechazada' || prop.status === 'retirada' || prop.status === 'no_disponible' || prop.status === 'vencida'
+                  : prop.status === 'rechazada' ||
+                    prop.status === 'retirada' ||
+                    prop.status === 'no_disponible' ||
+                    prop.status === 'vencida'
                   ? 'text-rose-300'
                   : 'text-amber-300'
               }`}
@@ -259,18 +285,23 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
           </p>
         )}
 
-        {/* Bilateral acceptance status line */}
-        {(musicianAcceptedCurrent || barAcceptedCurrent) && prop.status !== 'confirmada' && (
+        {/* Turn / Creator Final Approval status strip */}
+        {prop.status !== 'confirmada' && !isClosed && (
           <div
             data-testid={`bar-opp-bilateral-status-${prop.id}`}
             className="text-[11px] text-cyan-200 bg-cyan-950/30 border border-cyan-500/30 rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
           >
             <span>
-              Músico {musicianAcceptedCurrent ? `✓ aceptó v${prop.currentVersion}` : 'pendiente'}
+              Bar {barAcceptedCurrent ? `✓ conforme con v${prop.currentVersion}` : 'pendiente de respuesta'}
             </span>
             <span className="text-slate-500" aria-hidden="true">·</span>
             <span>
-              Bar {barAcceptedCurrent ? `✓ aceptó v${prop.currentVersion}` : 'pendiente'}
+              Músico (creador){' '}
+              {musicianAcceptedCurrent
+                ? `✓ aprobó v${prop.currentVersion}`
+                : isMusicianTurn
+                ? 'pendiente de aprobación final'
+                : `envió v${prop.currentVersion}`}
             </span>
           </div>
         )}
@@ -294,7 +325,9 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
               <div key={ver.version} className="text-slate-300 flex flex-wrap items-baseline gap-x-2">
                 <strong className="text-amber-400 font-mono">v{ver.version}</strong>
                 <span className="text-slate-400">({ver.actor === 'musico' ? 'Músico' : 'Bar'})</span>
-                <span>{formatDateBA(ver.proposedDate)} {ver.proposedStartTime}–{ver.proposedEndTime}</span>
+                <span>
+                  {formatDateBA(ver.proposedDate)} {ver.proposedStartTime}–{ver.proposedEndTime}
+                </span>
                 <span className="text-slate-500" aria-hidden="true">·</span>
                 <span className="text-emerald-300">{formatEconomicTermsSummary(ver.economicTerms)}</span>
                 {ver.note && <span className="text-slate-400">— &quot;{ver.note}&quot;</span>}
@@ -306,7 +339,31 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
         {/* Action Buttons */}
         {!isClosed && (actorIsMusician || actorIsBar) && (
           <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-2">
-            {!currentActorAccepted ? (
+            {actorIsMusician && canMusicianApprove && (
+              <button
+                type="button"
+                data-testid={`accept-bar-opp-proposal-${prop.id}`}
+                onClick={() => {
+                  const res = acceptBarOpportunityProposalVersion(prop.id, prop.currentVersion);
+                  if (!res.ok) {
+                    handleFeedback(false, res.message || 'No se pudo aprobar esta versión.');
+                    return;
+                  }
+                  if (res.bilaterallyConfirmed && res.createdEvent) {
+                    handleFeedback(
+                      true,
+                      `Aprobación final completada (v${prop.currentVersion}). Se creó el evento "${res.createdEvent.title}" listo para publicar en Cartelera.`
+                    );
+                  }
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                <span>Aprobar y confirmar v{prop.currentVersion}</span>
+              </button>
+            )}
+
+            {actorIsBar && canBarAccept && (
               <button
                 type="button"
                 data-testid={`accept-bar-opp-proposal-${prop.id}`}
@@ -316,47 +373,54 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                     handleFeedback(false, res.message || 'No se pudo aceptar esta versión.');
                     return;
                   }
-                  if (res.bilaterallyConfirmed && res.createdEvent) {
-                    handleFeedback(
-                      true,
-                      `Acuerdo confirmado bilateralmente (v${prop.currentVersion}). Se generó el evento "${res.createdEvent.title}" en estado Lista para Publicar.`
-                    );
-                  } else {
-                    handleFeedback(
-                      true,
-                      `Aceptaste la versión v${prop.currentVersion}. Falta la confirmación final de la contraparte para crear el evento.`
-                    );
-                  }
+                  handleFeedback(
+                    true,
+                    `Aceptaste la contraoferta v${prop.currentVersion}. Vuelve al músico creador para su aprobación final.`
+                  );
                 }}
                 className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors"
               >
                 <Check className="w-3.5 h-3.5 stroke-[3]" />
-                <span>
-                  {counterpartAccepted
-                    ? `Confirmación final v${prop.currentVersion}`
-                    : `Aceptar condiciones v${prop.currentVersion}`}
-                </span>
+                <span>Aceptar condiciones v{prop.currentVersion}</span>
               </button>
-            ) : (
+            )}
+
+            {actorIsMusician && !isMusicianTurn && (
               <span className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Esperando confirmación final de la contraparte</span>
+                <span>Esperando respuesta del bar</span>
               </span>
             )}
 
-            <button
-              type="button"
-              data-testid={`counter-bar-opp-proposal-${prop.id}`}
-              onClick={() => {
-                setModalOpp(opp);
-                setModalProposal(prop);
-                setModalMode('counter');
-              }}
-              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold text-xs inline-flex items-center gap-1.5"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Contraofertar</span>
-            </button>
+            {actorIsBar && !isBarTurn && (
+              <span
+                data-testid={`bar-waiting-musician-${prop.id}`}
+                className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {prop.status === 'aceptada_parcial'
+                    ? 'Aceptaste — esperando aprobación final del músico'
+                    : 'Esperando revisión del músico'}
+                </span>
+              </span>
+            )}
+
+            {(canMusicianCounter || canBarCounter) && (
+              <button
+                type="button"
+                data-testid={`counter-bar-opp-proposal-${prop.id}`}
+                onClick={() => {
+                  setModalOpp(opp);
+                  setModalProposal(prop);
+                  setModalMode('counter');
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold text-xs inline-flex items-center gap-1.5"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Contraofertar pago</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -408,7 +472,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             { key: 'activas', label: 'Activas / Negociación' },
             ...(mode === 'convocatorias_musico' ? [{ key: 'borradores' as const, label: 'Borradores' }] : []),
             { key: 'confirmadas', label: 'Confirmadas' },
-            { key: 'cerradas', label: 'Cerradas / Vencidas' },
+            { key: 'cerradas', label: 'Cerradas / Archivadas' },
           ] as Array<{ key: OppFilterTab; label: string }>
         ).map((t) => (
           <button
@@ -457,20 +521,11 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
           </p>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
             {mode === 'convocatorias_musico'
-              ? 'Creá una oportunidad para que los bares puedan consultar tu propuesta artística, ofrecer un local y negociar caché o porcentaje de entradas.'
+              ? 'Usá el botón superior "Crear oportunidad para bares" para publicar fechas, horarios, demos y modalidad de pago.'
               : mode === 'convocatorias_bar'
-              ? 'Cuando los músicos publiquen oportunidades compatibles con tu local, aparecerán aquí para que envíes una propuesta formal.'
+              ? 'Cuando los músicos publiquen oportunidades, aparecerán aquí para que elijas fecha, horario y modalidad de pago.'
               : 'Las propuestas y contraofertas de oportunidades aparecerán aquí.'}
           </p>
-          {mode === 'convocatorias_musico' && onOpenCreateOpportunity && (
-            <button
-              type="button"
-              onClick={onOpenCreateOpportunity}
-              className="mt-2 min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-2"
-            >
-              <span>Crear primera oportunidad para bares</span>
-            </button>
-          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -501,6 +556,30 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   })
                 : null;
 
+            const canPublishConfirmed =
+              Boolean(confirmedEvent) &&
+              confirmedEvent!.status !== 'cancelada' &&
+              confirmedEvent!.status !== 'archivado' &&
+              ((role === 'musico' && opp.musicianId === currentMusician?.id) ||
+                (role === 'bar' && myOwnedVenueIds.has(confirmedEvent!.venueId)));
+
+            const dateOptions =
+              opp.proposedDates && opp.proposedDates.length > 0
+                ? opp.proposedDates
+                : [
+                    {
+                      id: 'legacy-date',
+                      date: opp.desiredDate,
+                      slots: [
+                        {
+                          id: 'legacy-slot',
+                          startTime: opp.desiredStartTime,
+                          endTime: opp.desiredEndTime,
+                        },
+                      ],
+                    },
+                  ];
+
             return (
               <article
                 key={opp.id}
@@ -517,18 +596,28 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                       <button
                         type="button"
                         onClick={() => onViewMusician?.(opp.musicianId)}
-                        className="text-amber-300 hover:text-amber-200 font-semibold"
+                        className="text-amber-300 hover:text-amber-200 font-semibold inline-flex items-center gap-1"
                       >
-                        {opp.musicianName}
+                        <span>{opp.musicianName}</span>
+                        <ExternalLink className="w-3 h-3" />
                       </button>
-                      <span aria-hidden="true">·</span>
-                      <span>{opp.genreOrType}</span>
+                      {opp.musicianRatingSnapshot && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 text-amber-300 font-semibold tabular-nums">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <span>
+                              {opp.musicianRatingSnapshot.reviewCount > 0
+                                ? `${opp.musicianRatingSnapshot.rating.toFixed(1)} (${opp.musicianRatingSnapshot.reviewCount})`
+                                : 'Sin reseñas'}
+                            </span>
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
-                        {opp.membersCount} {opp.membersCount === 1 ? 'integrante' : 'integrantes'}
+                        {opp.membersCount} {opp.membersCount === 1 ? 'músico' : 'músicos'}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">Cap. est. {opp.estimatedCapacity}</span>
                     </div>
                   </div>
 
@@ -545,41 +634,63 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   </div>
                 </div>
 
-                {/* Details */}
-                <p className="text-xs text-slate-300 leading-relaxed">{opp.description}</p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
-                  <div>
-                    <span className="text-[11px] text-slate-400 block">Fecha y horario deseado</span>
-                    <strong className="text-slate-100 tabular-nums">
-                      {formatDateBA(opp.desiredDate)}
-                      {opp.desiredEndDate ? ` al ${formatDateBA(opp.desiredEndDate)}` : ''} · {opp.desiredStartTime}–{opp.desiredEndTime} hs
-                    </strong>
+                {/* Proposed Dates & Time Slots + Payment Mode */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3 text-amber-400" />
+                      <span>Fechas y horarios propuestos</span>
+                    </span>
+                    <div className="space-y-1">
+                      {dateOptions.map((dOpt) => (
+                        <div key={dOpt.id} className="text-slate-100 tabular-nums">
+                          <strong>{formatDateBA(dOpt.date)}:</strong>{' '}
+                          <span className="text-slate-300">
+                            {dOpt.slots.map((s) => `${s.startTime}–${s.endTime} hs`).join(' / ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[11px] text-slate-400 block">Entrada esperada</span>
-                    <strong className="text-slate-100 tabular-nums">
-                      {PUBLIC_ENTRY_MODE_LABELS[opp.publicEntryMode]}
-                      {opp.expectedTicketPriceARS > 0 ? ` (${formatARS(opp.expectedTicketPriceARS)})` : ' ($ 0)'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-slate-400 block">Condición económica esperada</span>
-                    <strong className="text-emerald-400 tabular-nums">
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-slate-400 block">Modalidad de pago propuesta</span>
+                    <strong className="text-emerald-400 tabular-nums block">
                       {formatEconomicTermsSummary(opp.expectedEconomicTerms)}
                     </strong>
+                    {opp.publicEntryMode === 'paga' && opp.expectedTicketPriceARS > 0 && (
+                      <span className="text-[11px] text-slate-400 block">
+                        Entrada estimada: {formatARS(opp.expectedTicketPriceARS)}
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>Rider: {opp.technicalRequirements}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    Visibilidad:{' '}
-                    {opp.visibility === 'barrios_preferidos' && opp.preferredNeighborhoods?.length
-                      ? opp.preferredNeighborhoods.join(', ')
-                      : 'Todos los bares habilitados'}
-                  </span>
+                {/* Equipment & Demo Links */}
+                <div className="space-y-1.5 text-[11px] text-slate-400">
+                  <div>
+                    <span className="text-slate-400">Equipamiento:</span>{' '}
+                    <span className="text-slate-200">{opp.technicalRequirements}</span>
+                  </div>
+                  {opp.demoLinks && opp.demoLinks.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-slate-400">
+                        <Link2 className="w-3 h-3 text-amber-400" />
+                        <span>Demos:</span>
+                      </span>
+                      {opp.demoLinks.map((url, idx) => (
+                        <a
+                          key={idx}
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-cyan-300 hover:text-cyan-200 underline inline-flex items-center gap-1"
+                        >
+                          <span>Demo {idx + 1}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Explicit non-event / confirmed event banner */}
@@ -587,22 +698,72 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span>
-                      Oportunidad en gestión — no aparece en Cartelera ni bloquea salas ni emite entradas.
+                      {opp.status === 'archivada'
+                        ? 'Oportunidad retirada y archivada para todos — solo lectura.'
+                        : 'Oportunidad en gestión — no aparece en Cartelera ni bloquea salas ni emite entradas.'}
                     </span>
                   </div>
                 ) : (
                   <div
                     data-testid={`opp-confirmed-event-banner-${opp.id}`}
-                    className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/35 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2"
+                    className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/35 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2.5"
                   >
-                    <span>
-                      Evento confirmado:{' '}
-                      <strong>{confirmedEvent?.title || opp.title}</strong> ({confirmedEvent?.venueName || 'Bar confirmado'}) · Estado:{' '}
-                      <strong>{confirmedEvent?.status || 'para_publicar'}</strong>
-                    </span>
-                    <span className="font-mono text-[11px] text-emerald-300">
-                      {confirmedEvent?.eventCode || opp.confirmedEventId}
-                    </span>
+                    <div className="space-y-0.5">
+                      <div>
+                        Evento confirmado:{' '}
+                        <strong>{confirmedEvent?.title || opp.title}</strong> (
+                        {confirmedEvent?.venueName || 'Bar confirmado'}) · Estado:{' '}
+                        <strong>
+                          {confirmedEvent?.status === 'publicada'
+                            ? 'Publicada en Cartelera'
+                            : confirmedEvent?.status === 'para_publicar'
+                            ? 'Lista para Publicar'
+                            : confirmedEvent?.status || 'para_publicar'}
+                        </strong>
+                      </div>
+                      <div className="font-mono text-[11px] text-emerald-300">
+                        {confirmedEvent?.eventCode || opp.confirmedEventId}
+                      </div>
+                    </div>
+
+                    {canPublishConfirmed && confirmedEvent && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(confirmedEvent.status === 'para_publicar' ||
+                          confirmedEvent.status === 'propuesta') && (
+                          <button
+                            type="button"
+                            data-testid={`publish-confirmed-opp-event-${opp.id}`}
+                            onClick={() => {
+                              publishEventProposal(confirmedEvent.id);
+                              handleFeedback(
+                                true,
+                                `"${confirmedEvent.title}" publicada en Cartelera.`
+                              );
+                            }}
+                            className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Publicar en Cartelera</span>
+                          </button>
+                        )}
+                        {confirmedEvent.status === 'publicada' && (
+                          <button
+                            type="button"
+                            data-testid={`pause-confirmed-opp-event-${opp.id}`}
+                            onClick={() => {
+                              updateEventProposal(confirmedEvent.id, { status: 'para_publicar' });
+                              handleFeedback(
+                                true,
+                                `"${confirmedEvent.title}" volvió a Lista para Publicar.`
+                              );
+                            }}
+                            className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-semibold text-xs"
+                          >
+                            Pausar publicación
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -638,7 +799,9 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                             const res = withdrawMusicianOpportunity(opp.id);
                             handleFeedback(
                               res.ok,
-                              res.ok ? `Oportunidad "${opp.title}" retirada.` : res.message || 'Error al retirar.'
+                              res.ok
+                                ? `Oportunidad "${opp.title}" retirada y archivada para todos.`
+                                : res.message || 'Error al retirar.'
                             );
                           }}
                           className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-semibold text-xs inline-flex items-center gap-1.5"
@@ -683,7 +846,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                       <div className="text-[11px] text-amber-300 flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>
-                          Tu local activo ({barVenueForConflict?.name}) tiene &quot;{barConflictPreview.title}&quot; en esa fecha/horario; podés proponer otro horario o fecha alternativa.
+                          Tu local activo ({barVenueForConflict?.name}) tiene &quot;{barConflictPreview.title}&quot; en esa fecha/horario; elegí otro horario propuesto.
                         </span>
                       </div>
                     )}
@@ -750,12 +913,13 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
         opportunity={modalOpp}
         existingProposal={modalProposal}
         mode={modalMode}
+        onViewMusician={onViewMusician}
         onSubmitted={() => {
           handleFeedback(
             true,
             modalMode === 'counter'
-              ? 'Contraoferta registrada en el historial de negociación.'
-              : 'Propuesta formal enviada al músico.'
+              ? 'Contraoferta de pago registrada en el historial de negociación.'
+              : 'Propuesta enviada al músico creador para su revisión y aprobación.'
           );
         }}
       />

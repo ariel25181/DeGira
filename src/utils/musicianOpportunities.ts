@@ -7,10 +7,12 @@ import type {
   EventProposal,
   MusicianOpportunity,
   MusicianOpportunityStatus,
+  MusicianRatingSnapshot,
   NeighborhoodBA,
   OpportunityAuditEntry,
   OpportunityVisibility,
   PercentageCalculationBase,
+  ProposedDateOption,
   PublicEntryMode,
   PublicEventReservation,
   RemunerationMode,
@@ -177,7 +179,9 @@ export function sanitizePercentageConfig(
     isPendingNegotiation: isPending,
     beneficiaryParty: (raw.beneficiaryParty || 'musico').trim() || 'musico',
     ...(additionalShares && additionalShares.length > 0 ? { additionalShares } : {}),
-    ...(raw.calculationBase ? { calculationBase: raw.calculationBase } : {}),
+    ...(raw.calculationBase
+      ? { calculationBase: raw.calculationBase }
+      : { calculationBase: 'ingresos_brutos' as const }),
     ...(raw.customCalculationBaseNote?.trim()
       ? { customCalculationBaseNote: raw.customCalculationBaseNote.trim() }
       : {}),
@@ -238,6 +242,7 @@ export function sanitizeEconomicTermsForMode(
         percentage: null,
         isPendingNegotiation: true,
         beneficiaryParty: 'musico',
+        calculationBase: 'ingresos_brutos',
         includeServiceFees: false,
         promoTicketsPolicy: 'excluidas',
         refundsPolicy: 'descontar_devoluciones',
@@ -307,7 +312,11 @@ export function validateEconomicTerms(params: {
     };
   }
 
-  if (publicEntryMode === 'paga' && ticketPriceARS <= 0 && phase !== 'opportunity_draft') {
+  if (
+    publicEntryMode === 'paga' &&
+    ticketPriceARS <= 0 &&
+    (phase === 'proposal_submit' || phase === 'confirm_agreement')
+  ) {
     return {
       valid: false,
       reason: 'Si la entrada es paga, ingresá un precio mayor a $ 0 o elegí Entrada gratuita / A la gorra.',
@@ -372,7 +381,7 @@ export function validateEconomicTerms(params: {
             valid: false,
             reason:
               phase === 'proposal_submit'
-                ? 'La propuesta del bar debe proponer un porcentaje concreto y una base de cálculo.'
+                ? 'La propuesta del bar debe indicar un porcentaje concreto de entradas.'
                 : 'No se puede confirmar el acuerdo mientras el porcentaje siga pendiente de negociación.',
           };
         }
@@ -390,13 +399,6 @@ export function validateEconomicTerms(params: {
         return {
           valid: false,
           reason: 'El porcentaje de entradas debe ser numérico entre 0% y 100%.',
-        };
-      }
-
-      if (!pct.calculationBase) {
-        return {
-          valid: false,
-          reason: 'Debés seleccionar explícitamente la base de cálculo del porcentaje.',
         };
       }
 
@@ -455,10 +457,10 @@ export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
   const parts: string[] = [];
 
   if (terms.remunerationMode === 'a_definir') {
-    return 'Condición económica a definir con el bar';
+    return 'A definir con el bar';
   }
   if (terms.remunerationMode === 'a_la_gorra') {
-    return 'A la gorra ($ 0 caché fijo)';
+    return 'A la gorra';
   }
   if (terms.fixedCachetARS && terms.fixedCachetARS > 0) {
     parts.push(`Caché fijo ${formatARS(terms.fixedCachetARS)}`);
@@ -466,12 +468,9 @@ export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
   if (terms.percentageConfig) {
     const pct = terms.percentageConfig;
     if (pct.isPendingNegotiation || pct.percentage === null) {
-      parts.push('% entradas a negociar con el bar');
+      parts.push('% entradas a negociar');
     } else {
-      const baseText = pct.calculationBase
-        ? CALCULATION_BASE_LABELS[pct.calculationBase]
-        : 'base a definir';
-      parts.push(`${pct.percentage}% (${baseText})`);
+      parts.push(`${pct.percentage}% de entradas`);
     }
   }
   if (terms.hatEnabled && terms.remunerationMode === 'mixto') {
@@ -617,26 +616,33 @@ export interface CreateOpportunityInput {
   musicianId: string;
   musicianName: string;
   musicianAvatar?: string;
+  musicianRatingSnapshot?: MusicianRatingSnapshot;
   ownerUid?: string;
   title: string;
-  description: string;
-  genreOrType: string;
-  desiredDate: string;
+  description?: string;
+  genreOrType?: string;
+  desiredDate?: string;
   desiredEndDate?: string;
-  desiredStartTime: string;
-  desiredEndTime: string;
-  estimatedDurationMinutes: number;
+  desiredStartTime?: string;
+  desiredEndTime?: string;
+  proposedDates?: ProposedDateOption[];
+  demoLinks?: string[];
+  estimatedDurationMinutes?: number;
   membersCount: number;
   technicalRequirements: string;
-  estimatedCapacity: number;
+  estimatedCapacity?: number;
   publicEntryMode: PublicEntryMode;
   expectedTicketPriceARS: number;
   expectedEconomicTerms: EconomicTerms;
-  proposalsDeadlineAt: string;
+  proposalsDeadlineAt?: string;
   timezone?: string;
   visibility?: OpportunityVisibility;
   preferredNeighborhoods?: NeighborhoodBA[];
   publishImmediately: boolean;
+}
+
+function isValidHttpUrl(url: string): boolean {
+  return /^https?:\/\/\S+\.\S+/i.test(url.trim()) || /^https?:\/\/localhost/i.test(url.trim());
 }
 
 export function createMusicianOpportunityState(params: {
@@ -656,30 +662,134 @@ export function createMusicianOpportunityState(params: {
   }
 
   if (!input.title.trim()) {
-    return { ok: false, reason: 'Ingresá un nombre tentativo para el evento.' };
-  }
-  if (!input.description.trim()) {
-    return { ok: false, reason: 'Ingresá una descripción de la oportunidad.' };
+    return { ok: false, reason: 'Ingresá un título para el evento.' };
   }
 
-  const endDate = input.desiredEndDate?.trim() || input.desiredDate;
-  const startBounds = getIntervalUtcBounds(input.desiredDate, input.desiredStartTime, input.desiredEndTime, timezone);
-  const endBounds = getIntervalUtcBounds(endDate, input.desiredStartTime, input.desiredEndTime, timezone);
-  if (!startBounds || !endBounds) {
-    return { ok: false, reason: 'Indicá fecha y horario deseados válidos.' };
-  }
-  if (endBounds.endMs <= nowMs) {
-    return {
-      ok: false,
-      reason: 'No se puede crear una oportunidad con fecha y horario completamente pasados.',
-    };
+  const membersCount = Math.round(Number(input.membersCount) || 0);
+  if (membersCount < 1 || membersCount > 50) {
+    return { ok: false, reason: 'Indicá cuántos músicos integran el show (entre 1 y 50).' };
   }
 
-  const deadlineMs = parseIsoWithDefaultOffsetMs(input.proposalsDeadlineAt);
+  const techReq = (input.technicalRequirements || '').trim();
+  if (!techReq) {
+    return { ok: false, reason: 'Indicá qué equipamiento lleva la banda o requerimientos técnicos.' };
+  }
+
+  // Validate demo links (1 to 3 links when provided by form)
+  let cleanDemoLinks: string[] | undefined;
+  if (input.demoLinks !== undefined) {
+    const cleaned = input.demoLinks.map((u) => u.trim()).filter((u) => u.length > 0);
+    if (cleaned.length < 1 || cleaned.length > 3) {
+      return {
+        ok: false,
+        reason: 'Ingresá entre 1 y 3 links a demos de canciones.',
+      };
+    }
+    const invalidLink = cleaned.find((u) => !isValidHttpUrl(u));
+    if (invalidLink) {
+      return {
+        ok: false,
+        reason: `El link de demo "${invalidLink}" debe ser una URL válida que empiece con http:// o https://.`,
+      };
+    }
+    cleanDemoLinks = cleaned;
+  }
+
+  // Normalize & validate proposedDates (1..3 dates, 1..3 slots each) or legacy single desiredDate
+  let normalizedProposedDates: ProposedDateOption[];
+  if (input.proposedDates !== undefined) {
+    if (!Array.isArray(input.proposedDates) || input.proposedDates.length < 1 || input.proposedDates.length > 3) {
+      return {
+        ok: false,
+        reason: 'Proponé entre 1 y 3 fechas posibles para el evento.',
+      };
+    }
+    const seenDates = new Set<string>();
+    normalizedProposedDates = [];
+    for (let dIdx = 0; dIdx < input.proposedDates.length; dIdx++) {
+      const dateOpt = input.proposedDates[dIdx];
+      const dateStr = (dateOpt.date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        return { ok: false, reason: `La fecha propuesta #${dIdx + 1} no es válida.` };
+      }
+      if (seenDates.has(dateStr)) {
+        return { ok: false, reason: `La fecha ${dateStr} está repetida; elegí fechas distintas.` };
+      }
+      seenDates.add(dateStr);
+
+      if (!Array.isArray(dateOpt.slots) || dateOpt.slots.length < 1 || dateOpt.slots.length > 3) {
+        return {
+          ok: false,
+          reason: `Cada fecha debe incluir entre 1 y 3 horarios posibles (${dateStr}).`,
+        };
+      }
+      const cleanSlots = [];
+      for (let sIdx = 0; sIdx < dateOpt.slots.length; sIdx++) {
+        const slot = dateOpt.slots[sIdx];
+        const bounds = getIntervalUtcBounds(dateStr, slot.startTime, slot.endTime, timezone);
+        if (!bounds) {
+          return { ok: false, reason: `El horario #${sIdx + 1} de la fecha ${dateStr} no es válido.` };
+        }
+        if (bounds.startMs <= nowMs) {
+          return {
+            ok: false,
+            reason: `La fecha y horario (${dateStr} ${slot.startTime}) debe ser futura.`,
+          };
+        }
+        cleanSlots.push({
+          id: slot.id || `slot-${dIdx + 1}-${sIdx + 1}`,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+        });
+      }
+      normalizedProposedDates.push({
+        id: dateOpt.id || `date-${dIdx + 1}`,
+        date: dateStr,
+        slots: cleanSlots,
+      });
+    }
+    normalizedProposedDates.sort((a, b) => a.date.localeCompare(b.date));
+  } else {
+    const desiredDate = (input.desiredDate || '').trim();
+    const desiredStartTime = input.desiredStartTime || '21:00';
+    const desiredEndTime = input.desiredEndTime || '23:00';
+    const endDate = input.desiredEndDate?.trim() || desiredDate;
+    const startBounds = getIntervalUtcBounds(desiredDate, desiredStartTime, desiredEndTime, timezone);
+    const endBounds = getIntervalUtcBounds(endDate, desiredStartTime, desiredEndTime, timezone);
+    if (!startBounds || !endBounds) {
+      return { ok: false, reason: 'Indicá fecha y horario deseados válidos.' };
+    }
+    if (endBounds.endMs <= nowMs) {
+      return {
+        ok: false,
+        reason: 'No se puede crear una oportunidad con fecha y horario completamente pasados.',
+      };
+    }
+    normalizedProposedDates = [
+      {
+        id: 'date-1',
+        date: desiredDate,
+        slots: [{ id: 'slot-1-1', startTime: desiredStartTime, endTime: desiredEndTime }],
+      },
+    ];
+  }
+
+  const primaryDate = normalizedProposedDates[0];
+  const lastDate = normalizedProposedDates[normalizedProposedDates.length - 1];
+  const derivedDesiredDate = input.desiredDate?.trim() || primaryDate.date;
+  const derivedDesiredEndDate =
+    input.desiredEndDate?.trim() || (lastDate.date !== primaryDate.date ? lastDate.date : undefined);
+  const derivedStartTime = input.desiredStartTime || primaryDate.slots[0].startTime;
+  const derivedEndTime = input.desiredEndTime || primaryDate.slots[0].endTime;
+
+  const derivedDeadlineAt =
+    input.proposalsDeadlineAt?.trim() || `${lastDate.date}T23:59:00-03:00`;
+
+  const deadlineMs = parseIsoWithDefaultOffsetMs(derivedDeadlineAt);
   if (!Number.isFinite(deadlineMs) || deadlineMs <= nowMs) {
     return {
       ok: false,
-      reason: 'La fecha y hora límite para recibir propuestas debe ser futura.',
+      reason: 'La fecha límite para recibir propuestas debe ser futura.',
     };
   }
 
@@ -702,30 +812,44 @@ export function createMusicianOpportunityState(params: {
     return { ok: false, reason: econCheck.reason };
   }
 
+  const firstBounds = getIntervalUtcBounds(derivedDesiredDate, derivedStartTime, derivedEndTime, timezone);
+  const derivedDurationMinutes = firstBounds
+    ? Math.max(15, Math.min(600, Math.round((firstBounds.endMs - firstBounds.startMs) / 60000)))
+    : 90;
+
   const nowIso = new Date(nowMs).toISOString();
   const initialStatus: MusicianOpportunityStatus = input.publishImmediately ? 'publicada' : 'borrador';
+  const cleanDescription =
+    input.description?.trim() ||
+    `${membersCount} ${membersCount === 1 ? 'músico' : 'músicos'} · Equipamiento: ${techReq}`;
 
   const opportunity: MusicianOpportunity = {
     id: makeUniqueId('opp', nowMs),
     musicianId: input.musicianId,
     musicianName: input.musicianName,
     ...(input.musicianAvatar ? { musicianAvatar: input.musicianAvatar } : {}),
+    ...(input.musicianRatingSnapshot ? { musicianRatingSnapshot: input.musicianRatingSnapshot } : {}),
     ...(input.ownerUid ? { ownerUid: input.ownerUid } : {}),
     title: input.title.trim(),
-    description: input.description.trim(),
-    genreOrType: input.genreOrType.trim() || 'Música en vivo',
-    desiredDate: input.desiredDate,
-    ...(input.desiredEndDate?.trim() ? { desiredEndDate: input.desiredEndDate.trim() } : {}),
-    desiredStartTime: input.desiredStartTime,
-    desiredEndTime: input.desiredEndTime,
-    estimatedDurationMinutes: Math.max(15, Math.min(600, Math.round(Number(input.estimatedDurationMinutes) || 90))),
-    membersCount: Math.max(1, Math.min(50, Math.round(Number(input.membersCount) || 1))),
-    technicalRequirements: input.technicalRequirements.trim() || 'A coordinar con sala',
-    estimatedCapacity: Math.max(1, Math.min(10000, Math.round(Number(input.estimatedCapacity) || 60))),
+    description: cleanDescription,
+    genreOrType: input.genreOrType?.trim() || 'Música en vivo',
+    desiredDate: derivedDesiredDate,
+    ...(derivedDesiredEndDate ? { desiredEndDate: derivedDesiredEndDate } : {}),
+    desiredStartTime: derivedStartTime,
+    desiredEndTime: derivedEndTime,
+    proposedDates: normalizedProposedDates,
+    ...(cleanDemoLinks ? { demoLinks: cleanDemoLinks } : {}),
+    estimatedDurationMinutes: Math.max(
+      15,
+      Math.min(600, Math.round(Number(input.estimatedDurationMinutes) || derivedDurationMinutes))
+    ),
+    membersCount,
+    technicalRequirements: techReq,
+    estimatedCapacity: Math.max(1, Math.min(10000, Math.round(Number(input.estimatedCapacity) || 80))),
     publicEntryMode: input.publicEntryMode,
     expectedTicketPriceARS: normalizedTicketPrice,
     expectedEconomicTerms: normalizedTerms,
-    proposalsDeadlineAt: input.proposalsDeadlineAt,
+    proposalsDeadlineAt: derivedDeadlineAt,
     timezone,
     visibility: input.visibility || 'todos_bares',
     ...(input.preferredNeighborhoods && input.preferredNeighborhoods.length > 0
@@ -823,7 +947,7 @@ export function withdrawMusicianOpportunityTransition(params: {
     return { ok: false, reason: 'Esta oportunidad ya se encuentra cerrada.' };
   }
   const nowIso = new Date(nowMs).toISOString();
-  const cleanReason = reason?.trim() || 'Retirada por el músico';
+  const cleanReason = reason?.trim() || 'Retirada y archivada por el músico';
 
   const updatedProposals = proposals.map((p) => {
     if (
@@ -838,7 +962,7 @@ export function withdrawMusicianOpportunityTransition(params: {
     return {
       ...p,
       status: 'no_disponible' as const,
-      unavailableReason: `Oportunidad retirada: ${cleanReason}`,
+      unavailableReason: `Oportunidad retirada y archivada por el músico (${cleanReason})`,
       updatedAt: nowIso,
     };
   });
@@ -848,7 +972,7 @@ export function withdrawMusicianOpportunityTransition(params: {
     updatedProposals,
     updatedOpportunity: {
       ...opportunity,
-      status: 'retirada',
+      status: 'archivada',
       withdrawalReason: cleanReason,
       updatedAt: nowIso,
       auditTrail: [
@@ -857,9 +981,9 @@ export function withdrawMusicianOpportunityTransition(params: {
           actorRole: 'musico',
           actorId: actorMusicianId,
           actorName,
-          action: 'Oportunidad retirada por el músico',
+          action: 'Oportunidad retirada y archivada para todos por el músico',
           previousStatus: opportunity.status,
-          newStatus: 'retirada',
+          newStatus: 'archivada',
           reason: cleanReason,
           nowIso,
         }),
@@ -950,6 +1074,7 @@ export function submitBarProposalTransition(params: {
   additionalConditions: string;
   expiresAt: string;
   note?: string;
+  barDecision?: 'aceptar_todo' | 'contraofertar_pago';
   eventProposals: EventProposal[];
   nowMs?: number;
 }): {
@@ -974,6 +1099,7 @@ export function submitBarProposalTransition(params: {
     additionalConditions,
     expiresAt,
     note,
+    barDecision,
     eventProposals,
     nowMs = Date.now(),
   } = params;
@@ -1001,6 +1127,20 @@ export function submitBarProposalTransition(params: {
       ok: false,
       reason: 'Venció la fecha límite para recibir propuestas en esta oportunidad.',
     };
+  }
+
+  // Enforce selecting one of the musician's proposed date+time options when proposedDates exist
+  if (opportunity.proposedDates && opportunity.proposedDates.length > 0) {
+    const matchedDate = opportunity.proposedDates.find((d) => d.date === proposedDate);
+    const matchedSlot = matchedDate?.slots.find(
+      (s) => s.startTime === proposedStartTime && s.endTime === proposedEndTime
+    );
+    if (!matchedDate || !matchedSlot) {
+      return {
+        ok: false,
+        reason: 'Elegí una de las fechas y horarios propuestos por el músico.',
+      };
+    }
   }
 
   const propBounds = getIntervalUtcBounds(proposedDate, proposedStartTime, proposedEndTime, opportunity.timezone);
@@ -1059,6 +1199,7 @@ export function submitBarProposalTransition(params: {
 
   const nowIso = new Date(nowMs).toISOString();
   const propId = makeUniqueId('bprop', nowMs);
+  const resolvedDecision = barDecision || 'aceptar_todo';
   const v1: BarProposalVersion = {
     version: 1,
     actor: 'bar',
@@ -1072,7 +1213,12 @@ export function submitBarProposalTransition(params: {
     economicTerms: normalizedTerms,
     additionalConditions: additionalConditions.trim(),
     expiresAt,
-    note: note?.trim() || `Propuesta inicial de ${venue.name}`,
+    barDecision: resolvedDecision,
+    note:
+      note?.trim() ||
+      (resolvedDecision === 'aceptar_todo'
+        ? `${venue.name} aceptó fecha, horario y modalidad de pago`
+        : `${venue.name} eligió fecha/horario y contrapropuso modalidad de pago`),
     createdAt: nowIso,
   };
 
@@ -1098,6 +1244,7 @@ export function submitBarProposalTransition(params: {
     timezone: opportunity.timezone,
     currentVersion: 1,
     status: 'enviada',
+    acceptedByBarVersion: 1,
     versions: [v1],
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -1116,7 +1263,10 @@ export function submitBarProposalTransition(params: {
         actorRole: 'bar',
         actorId: barOwnerId,
         actorName: barOwnerName,
-        action: `Propuesta v1 enviada por ${venue.name}`,
+        action:
+          resolvedDecision === 'aceptar_todo'
+            ? `Propuesta v1 enviada por ${venue.name} (aceptó fecha, horario y pago)`
+            : `Propuesta v1 enviada por ${venue.name} (contraoferta de modalidad de pago)`,
         previousStatus: opportunity.status,
         newStatus: nextOppStatus,
         newCachetARS: normalizedTerms.fixedCachetARS,
@@ -1201,6 +1351,24 @@ export function counterBarProposalTransition(params: {
     return { ok: false, reason: 'Esta propuesta ya venció.' };
   }
 
+  if (actor === 'musico' && proposal.status === 'contraoferta_musico') {
+    return {
+      ok: false,
+      reason: 'Ya enviaste una contraoferta; esperá la respuesta del bar.',
+    };
+  }
+  if (actor === 'bar' && (proposal.status === 'enviada' || proposal.status === 'contraoferta_bar')) {
+    return {
+      ok: false,
+      reason: 'Ya enviaste tu propuesta; esperá la revisión del músico.',
+    };
+  }
+
+  // Keep the Bar's chosen date & time locked during payment negotiation
+  const effectiveDate = actor === 'musico' ? proposal.proposedDate : proposedDate;
+  const effectiveStartTime = actor === 'musico' ? proposal.proposedStartTime : proposedStartTime;
+  const effectiveEndTime = actor === 'musico' ? proposal.proposedEndTime : proposedEndTime;
+
   const normalizedTerms = sanitizeEconomicTermsForMode(economicTerms, publicEntryMode);
   const normalizedTicketPrice =
     publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita'
@@ -1219,9 +1387,9 @@ export function counterBarProposalTransition(params: {
 
   const venueClash = detectVenueScheduleConflict({
     venueId: proposal.venueId,
-    date: proposedDate,
-    startTime: proposedStartTime,
-    endTime: proposedEndTime,
+    date: effectiveDate,
+    startTime: effectiveStartTime,
+    endTime: effectiveEndTime,
     eventProposals,
   });
   if (venueClash) {
@@ -1233,9 +1401,9 @@ export function counterBarProposalTransition(params: {
 
   const musicianClash = detectMusicianScheduleConflict({
     musicianId: opportunity.musicianId,
-    date: proposedDate,
-    startTime: proposedStartTime,
-    endTime: proposedEndTime,
+    date: effectiveDate,
+    startTime: effectiveStartTime,
+    endTime: effectiveEndTime,
     eventProposals,
   });
   if (musicianClash) {
@@ -1254,9 +1422,9 @@ export function counterBarProposalTransition(params: {
     actor,
     actorId,
     actorName,
-    proposedDate,
-    proposedStartTime,
-    proposedEndTime,
+    proposedDate: effectiveDate,
+    proposedStartTime: effectiveStartTime,
+    proposedEndTime: effectiveEndTime,
     publicEntryMode,
     ticketPriceARS: normalizedTicketPrice,
     economicTerms: normalizedTerms,
@@ -1271,11 +1439,13 @@ export function counterBarProposalTransition(params: {
 
   const prevTerms = proposal.economicTerms;
 
+  // Bar countering v3 pre-commits Bar to v3 so Musician holds final approval.
+  // Musician countering v2 clears both flags so Bar responds first and Musician ALWAYS retains final approval.
   const updatedProposal: BarOpportunityProposal = {
     ...proposal,
-    proposedDate,
-    proposedStartTime,
-    proposedEndTime,
+    proposedDate: effectiveDate,
+    proposedStartTime: effectiveStartTime,
+    proposedEndTime: effectiveEndTime,
     publicEntryMode,
     ticketPriceARS: normalizedTicketPrice,
     economicTerms: normalizedTerms,
@@ -1284,7 +1454,7 @@ export function counterBarProposalTransition(params: {
     currentVersion: nextVersionNum,
     status: nextStatus,
     acceptedByMusicianVersion: undefined,
-    acceptedByBarVersion: undefined,
+    acceptedByBarVersion: actor === 'bar' ? nextVersionNum : undefined,
     versions: [...proposal.versions, newVersion],
     updatedAt: nowIso,
   };
@@ -1562,26 +1732,28 @@ export function acceptProposalVersionTransition(params: {
 
   const nowIso = new Date(nowMs).toISOString();
 
-  // Implicitly, the actor who authored the currentVersion agreed to that version unless overridden by counter-offer.
-  // For strict bilateral acceptance on the SAME version (BRD 4.5 & 9.5):
-  // - If v1 was sent by bar, acceptedByBarVersion starts as 1 only if explicitly confirmed by bar or bar authored it AND bilateral flow requires both parties' confirmation step.
-  // Wait: let's track explicit acceptance stamps cleanly!
-  // When bar sends v1, bar proposed v1; if musician accepts v1 -> acceptedByMusicianVersion = 1, proposal goes to 'aceptada_parcial', and Bar gives final confirmation (acceptedByBarVersion = 1) -> CONFIRMED!
-  // Conversely, if musician sent counter v2 and Bar accepts v2 -> acceptedByBarVersion = 2, proposal goes to 'aceptada_parcial', and Musician gives final confirmation -> CONFIRMED!
-  const nextMusicianAcc =
-    actor === 'musico' ? targetVersion : proposal.acceptedByMusicianVersion;
-  const nextBarAcc =
-    actor === 'bar' ? targetVersion : proposal.acceptedByBarVersion;
-
-  const isBilateralComplete =
-    nextMusicianAcc === targetVersion && nextBarAcc === targetVersion;
-
-  if (!isBilateralComplete) {
+  // Creator Final Approval Rule:
+  // Musician is the opportunity creator and ALWAYS holds final approval before creating the EventProposal.
+  // - Bar cannot accept/confirm its own v1 ('enviada') or own counter ('contraoferta_bar'), nor double-accept.
+  // - If Musician sent counter vN ('contraoferta_musico'), Bar accepts -> 'aceptada_parcial' (returns to Musician).
+  // - Musician cannot approve their own 'contraoferta_musico' before Bar accepts or counters.
+  // - Once Bar has submitted/accepted vN (acceptedByBarVersion === targetVersion), Musician approves -> CONFIRMED!
+  if (actor === 'bar') {
+    if (
+      proposal.status === 'enviada' ||
+      proposal.status === 'contraoferta_bar' ||
+      proposal.acceptedByBarVersion === targetVersion
+    ) {
+      return {
+        ok: false,
+        reason: 'Ya enviaste o aceptaste estas condiciones; el músico creador tiene la aprobación final.',
+      };
+    }
     const updatedProposal: BarOpportunityProposal = {
       ...proposal,
       status: 'aceptada_parcial',
-      acceptedByMusicianVersion: nextMusicianAcc,
-      acceptedByBarVersion: nextBarAcc,
+      acceptedByMusicianVersion: undefined,
+      acceptedByBarVersion: targetVersion,
       updatedAt: nowIso,
     };
     const updatedOpportunity: MusicianOpportunity = {
@@ -1592,10 +1764,10 @@ export function acceptProposalVersionTransition(params: {
       auditTrail: [
         ...opportunity.auditTrail,
         buildAuditEntry({
-          actorRole: actor,
+          actorRole: 'bar',
           actorId,
           actorName,
-          action: `${actor === 'musico' ? 'Músico' : proposal.venueName} aceptó versión v${targetVersion} (esperando confirmación final de la contraparte)`,
+          action: `${proposal.venueName} aceptó v${targetVersion} (vuelve al músico para aprobación final)`,
           previousStatus: opportunity.status,
           newStatus: 'propuesta_seleccionada',
           proposalId: proposal.id,
@@ -1611,6 +1783,21 @@ export function acceptProposalVersionTransition(params: {
       updatedOpportunity,
       updatedProposal,
     };
+  }
+
+  // actor === 'musico'
+  if (proposal.status === 'contraoferta_musico' || proposal.acceptedByBarVersion !== targetVersion) {
+    return {
+      ok: false,
+      reason: 'El bar todavía no aceptó ni respondió a esta versión.',
+    };
+  }
+
+  const nextMusicianAcc = targetVersion;
+  const nextBarAcc = targetVersion;
+  const isBilateralComplete = nextMusicianAcc === targetVersion && nextBarAcc === targetVersion;
+  if (!isBilateralComplete) {
+    return { ok: false, reason: 'No se pudo completar la aprobación bilateral.' };
   }
 
   // Bilateral confirmation complete! Materialize EventProposal in status 'para_publicar' (never public until Bar publishes!)

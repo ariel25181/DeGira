@@ -25,6 +25,8 @@ interface EconomicTermsEditorProps {
   onChangeEconomicTerms: (terms: EconomicTerms) => void;
   allowPendingMode?: boolean;
   allowPendingPercentageNegotiation?: boolean;
+  simplified?: boolean;
+  showEntryModeSection?: boolean;
   testIdPrefix?: string;
 }
 
@@ -32,7 +34,7 @@ const DEFAULT_PCT_CONFIG: TicketPercentageConfig = {
   percentage: 70,
   isPendingNegotiation: false,
   beneficiaryParty: 'musico',
-  calculationBase: 'ingresos_netos_cargos',
+  calculationBase: 'ingresos_brutos',
   includeServiceFees: false,
   promoTicketsPolicy: 'excluidas',
   refundsPolicy: 'descontar_devoluciones',
@@ -49,11 +51,14 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
   onChangeEconomicTerms,
   allowPendingMode = true,
   allowPendingPercentageNegotiation = true,
+  simplified = false,
+  showEntryModeSection,
   testIdPrefix = 'econ',
 }) => {
   const mode = economicTerms.remunerationMode;
   const pct = economicTerms.percentageConfig;
   const isTicketLocked = publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita';
+  const renderEntrySection = showEntryModeSection ?? !simplified;
 
   const handleEntryModeChange = (nextEntry: PublicEntryMode) => {
     onChangePublicEntryMode(nextEntry);
@@ -89,9 +94,15 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
       nextEntry = 'a_la_gorra';
       onChangePublicEntryMode('a_la_gorra');
       onChangeTicketPriceARS(0);
+    } else if (publicEntryMode === 'a_la_gorra' && (nextMode === 'porcentaje_entradas' || nextMode === 'mixto')) {
+      nextEntry = 'paga';
+      onChangePublicEntryMode('paga');
+      if (ticketPriceARS <= 0) {
+        onChangeTicketPriceARS(simplified && !renderEntrySection ? 0 : 8000);
+      }
     }
 
-    let draftTerms: EconomicTerms = {
+    const draftTerms: EconomicTerms = {
       ...economicTerms,
       remunerationMode: nextMode,
     };
@@ -112,7 +123,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
       draftTerms.hatEnabled = false;
       draftTerms.percentageConfig = economicTerms.percentageConfig || {
         ...DEFAULT_PCT_CONFIG,
-        isPendingNegotiation: allowPendingPercentageNegotiation ? false : false,
+        isPendingNegotiation: false,
         percentage: 70,
       };
     } else if (nextMode === 'mixto') {
@@ -175,92 +186,94 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
   return (
     <div className="rounded-xl bg-slate-950 border border-slate-800 divide-y divide-slate-800/80 text-xs">
-      {/* 1. Public Entry Mode & Ticket Price */}
-      <div className="p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-slate-200">Modalidad de entrada para el público</span>
-          <span className="text-[11px] text-slate-400">
-            {PUBLIC_ENTRY_MODE_LABELS[publicEntryMode]}
-          </span>
-        </div>
+      {/* 1. Optional Public Entry Mode & Ticket Price */}
+      {renderEntrySection && (
+        <div className="p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-slate-200">Modalidad de entrada para el público</span>
+            <span className="text-[11px] text-slate-400">
+              {PUBLIC_ENTRY_MODE_LABELS[publicEntryMode]}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {(['paga', 'gratuita', 'a_la_gorra'] as PublicEntryMode[]).map((entryOption) => {
-            const disabled = mode === 'a_la_gorra' && entryOption === 'paga';
-            const active = publicEntryMode === entryOption;
-            return (
-              <button
-                key={entryOption}
-                type="button"
-                disabled={disabled}
-                data-testid={`${testIdPrefix}-entry-${entryOption}`}
-                onClick={() => handleEntryModeChange(entryOption)}
-                className={`min-h-[44px] py-2 px-3 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
-                  disabled
-                    ? 'bg-slate-900/40 border-slate-800 text-slate-600 cursor-not-allowed'
-                    : active
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
-                }`}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {(['paga', 'gratuita', 'a_la_gorra'] as PublicEntryMode[]).map((entryOption) => {
+              const disabled = mode === 'a_la_gorra' && entryOption === 'paga';
+              const active = publicEntryMode === entryOption;
+              return (
+                <button
+                  key={entryOption}
+                  type="button"
+                  disabled={disabled}
+                  data-testid={`${testIdPrefix}-entry-${entryOption}`}
+                  onClick={() => handleEntryModeChange(entryOption)}
+                  className={`min-h-[44px] py-2 px-3 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                    disabled
+                      ? 'bg-slate-900/40 border-slate-800 text-slate-600 cursor-not-allowed'
+                      : active
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
+                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
+                  }`}
+                >
+                  {PUBLIC_ENTRY_MODE_LABELS[entryOption]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div>
+              <label
+                htmlFor={`${testIdPrefix}-ticket-price`}
+                className="block text-[11px] text-slate-400 mb-1"
               >
-                {PUBLIC_ENTRY_MODE_LABELS[entryOption]}
-              </button>
-            );
-          })}
-        </div>
+                Precio de entrada ({economicTerms.currency || 'ARS'})
+              </label>
+              <input
+                id={`${testIdPrefix}-ticket-price`}
+                data-testid={`${testIdPrefix}-ticket-price`}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                disabled={isTicketLocked}
+                readOnly={isTicketLocked}
+                value={isTicketLocked ? 0 : ticketPriceARS || ''}
+                onChange={(e) => {
+                  if (isTicketLocked) return;
+                  const clean = sanitizeNumericInput(e.target.value);
+                  onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
+                }}
+                className={`w-full min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold tabular-nums outline-none ${
+                  isTicketLocked
+                    ? 'bg-slate-900/60 border-slate-800 text-slate-400 cursor-not-allowed'
+                    : 'bg-slate-900 border-slate-700 text-emerald-400 focus:border-amber-500'
+                }`}
+                placeholder="Ej: 8000"
+              />
+            </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-          <div>
-            <label
-              htmlFor={`${testIdPrefix}-ticket-price`}
-              className="block text-[11px] text-slate-400 mb-1"
-            >
-              Precio de entrada ({economicTerms.currency || 'ARS'})
-            </label>
-            <input
-              id={`${testIdPrefix}-ticket-price`}
-              data-testid={`${testIdPrefix}-ticket-price`}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              disabled={isTicketLocked}
-              readOnly={isTicketLocked}
-              value={isTicketLocked ? 0 : ticketPriceARS || ''}
-              onChange={(e) => {
-                if (isTicketLocked) return;
-                const clean = sanitizeNumericInput(e.target.value);
-                onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
-              }}
-              className={`w-full min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold tabular-nums outline-none ${
-                isTicketLocked
-                  ? 'bg-slate-900/60 border-slate-800 text-slate-400 cursor-not-allowed'
-                  : 'bg-slate-900 border-slate-700 text-emerald-400 focus:border-amber-500'
-              }`}
-              placeholder="Ej: 8000"
-            />
-          </div>
-
-          <div className="text-[11px] text-slate-400 pb-2">
-            {isTicketLocked ? (
-              <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {publicEntryMode === 'a_la_gorra'
-                    ? 'Bloqueado en $ 0 (A la gorra)'
-                    : 'Bloqueado en $ 0 (Entrada gratuita)'}
+            <div className="text-[11px] text-slate-400 pb-2">
+              {isTicketLocked ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {publicEntryMode === 'a_la_gorra'
+                      ? 'Bloqueado en $ 0 (A la gorra)'
+                      : 'Bloqueado en $ 0 (Entrada gratuita)'}
+                  </span>
                 </span>
-              </span>
-            ) : (
-              <span>El público abonará este valor por entrada (editable en contraoferta).</span>
-            )}
+              ) : (
+                <span>Valor estimado por entrada para el show.</span>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* 2. Remuneration Mode Selector */}
       <div className="p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-slate-200">Remuneración al músico</span>
+          <span className="font-semibold text-slate-200">Modalidad de pago</span>
           <span className="text-[11px] text-amber-300 font-medium">
             {REMUNERATION_MODE_LABELS[mode]}
           </span>
@@ -336,13 +349,13 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
         {/* Fixed Cachet Field */}
         {(mode === 'fijo' || (mode === 'mixto' && mixHasFixed)) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className={`grid grid-cols-1 ${simplified ? '' : 'sm:grid-cols-2'} gap-3`}>
             <div>
               <label
                 htmlFor={`${testIdPrefix}-fixed-cachet`}
                 className="block text-[11px] text-slate-400 mb-1"
               >
-                Caché fijo ({economicTerms.currency || 'ARS'})
+                Monto fijo ({economicTerms.currency || 'ARS'})
               </label>
               <input
                 id={`${testIdPrefix}-fixed-cachet`}
@@ -363,28 +376,30 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
               />
             </div>
 
-            <div>
-              <label
-                htmlFor={`${testIdPrefix}-currency`}
-                className="block text-[11px] text-slate-400 mb-1"
-              >
-                Moneda
-              </label>
-              <select
-                id={`${testIdPrefix}-currency`}
-                value={economicTerms.currency || 'ARS'}
-                onChange={(e) =>
-                  onChangeEconomicTerms({
-                    ...economicTerms,
-                    currency: e.target.value === 'USD' ? 'USD' : 'ARS',
-                  })
-                }
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              >
-                <option value="ARS">ARS (Pesos Argentinos)</option>
-                <option value="USD">USD (Dólares)</option>
-              </select>
-            </div>
+            {!simplified && (
+              <div>
+                <label
+                  htmlFor={`${testIdPrefix}-currency`}
+                  className="block text-[11px] text-slate-400 mb-1"
+                >
+                  Moneda
+                </label>
+                <select
+                  id={`${testIdPrefix}-currency`}
+                  value={economicTerms.currency || 'ARS'}
+                  onChange={(e) =>
+                    onChangeEconomicTerms({
+                      ...economicTerms,
+                      currency: e.target.value === 'USD' ? 'USD' : 'ARS',
+                    })
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                >
+                  <option value="ARS">ARS (Pesos Argentinos)</option>
+                  <option value="USD">USD (Dólares)</option>
+                </select>
+              </div>
+            )}
           </div>
         )}
 
@@ -402,24 +417,24 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     updatePct({
                       isPendingNegotiation: pending,
                       percentage: pending ? null : pct.percentage ?? 70,
-                      calculationBase: pct.calculationBase || 'ingresos_netos_cargos',
+                      calculationBase: pct.calculationBase || 'ingresos_brutos',
                     });
                   }}
                   className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500"
                 />
-                <span>Porcentaje a negociar con el bar (no exige definir % fijo ahora)</span>
+                <span>Porcentaje a negociar con el bar</span>
               </label>
             )}
 
             {!pct.isPendingNegotiation && (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 ${simplified ? '' : 'sm:grid-cols-2'} gap-3`}>
                   <div>
                     <label
                       htmlFor={`${testIdPrefix}-pct-value`}
                       className="block text-[11px] text-slate-400 mb-1"
                     >
-                      Porcentaje para {pct.beneficiaryParty || 'músico'} (0% a 100%)
+                      Porcentaje de entradas (0% a 100%)
                     </label>
                     <input
                       id={`${testIdPrefix}-pct-value`}
@@ -438,236 +453,242 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor={`${testIdPrefix}-pct-base`}
-                      className="block text-[11px] text-slate-400 mb-1"
-                    >
-                      Base de cálculo del porcentaje
-                    </label>
-                    <select
-                      id={`${testIdPrefix}-pct-base`}
-                      data-testid={`${testIdPrefix}-pct-base`}
-                      value={pct.calculationBase || ''}
-                      onChange={(e) =>
-                        updatePct({
-                          calculationBase: (e.target.value || undefined) as PercentageCalculationBase | undefined,
-                        })
-                      }
-                      className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                    >
-                      <option value="">Seleccionar base de cálculo...</option>
-                      {(Object.keys(CALCULATION_BASE_LABELS) as PercentageCalculationBase[]).map((baseKey) => (
-                        <option key={baseKey} value={baseKey}>
-                          {CALCULATION_BASE_LABELS[baseKey]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {pct.calculationBase === 'otra_base_acordada' && (
-                  <div>
-                    <label
-                      htmlFor={`${testIdPrefix}-pct-custom-base`}
-                      className="block text-[11px] text-slate-400 mb-1"
-                    >
-                      Detalle de la base acordada
-                    </label>
-                    <input
-                      id={`${testIdPrefix}-pct-custom-base`}
-                      type="text"
-                      value={pct.customCalculationBaseNote || ''}
-                      onChange={(e) => updatePct({ customCalculationBaseNote: e.target.value })}
-                      placeholder="Ej: 70% después de cubrir gasto mínimo de sonido"
-                      className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                    />
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Cortesías / promos
-                    </label>
-                    <select
-                      value={pct.promoTicketsPolicy || 'excluidas'}
-                      onChange={(e) =>
-                        updatePct({
-                          promoTicketsPolicy: e.target.value as TicketPercentageConfig['promoTicketsPolicy'],
-                        })
-                      }
-                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
-                    >
-                      <option value="excluidas">Excluidas del cálculo</option>
-                      <option value="incluidas">Incluidas a valor nominal</option>
-                      <option value="mitad">Cuentan al 50%</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Devoluciones
-                    </label>
-                    <select
-                      value={pct.refundsPolicy || 'descontar_devoluciones'}
-                      onChange={(e) =>
-                        updatePct({
-                          refundsPolicy: e.target.value as TicketPercentageConfig['refundsPolicy'],
-                        })
-                      }
-                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
-                    >
-                      <option value="descontar_devoluciones">Descontar de base</option>
-                      <option value="no_descontar">No descontar</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Momento de liquidación
-                    </label>
-                    <select
-                      value={pct.settlementTiming || 'post_evento_24h'}
-                      onChange={(e) =>
-                        updatePct({
-                          settlementTiming: e.target.value as TicketPercentageConfig['settlementTiming'],
-                        })
-                      }
-                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
-                    >
-                      <option value="en_puerta">Cierre en puerta</option>
-                      <option value="post_evento_24h">Post-evento (24 hs)</option>
-                      <option value="post_evento_48h">Post-evento (48 hs)</option>
-                      <option value="segun_acuerdo">Según acuerdo</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Mínimo garantizado opcional ({pct.currency || 'ARS'})
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      value={pct.minGuaranteedARS ?? ''}
-                      onChange={(e) => {
-                        const clean = sanitizeNumericInput(e.target.value);
-                        updatePct({
-                          minGuaranteedARS: clean === '' ? undefined : Number(clean),
-                        });
-                      }}
-                      placeholder="Opcional (ej: 45000)"
-                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 tabular-nums outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Tope máximo opcional ({pct.currency || 'ARS'})
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      value={pct.maxCapARS ?? ''}
-                      onChange={(e) => {
-                        const clean = sanitizeNumericInput(e.target.value);
-                        updatePct({
-                          maxCapARS: clean === '' ? undefined : Number(clean),
-                        });
-                      }}
-                      placeholder="Sin tope"
-                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 tabular-nums outline-none"
-                    />
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(pct.includeServiceFees)}
-                    onChange={(e) => updatePct({ includeServiceFees: e.target.checked })}
-                    className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500"
-                  />
-                  <span>Incluir cargos de servicio en la base de cálculo</span>
-                </label>
-
-                {/* Multi-beneficiary distribution */}
-                <div className="pt-2 border-t border-slate-800/70 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-400">
-                      Distribución de porcentajes (Total asignado:{' '}
-                      <strong className={`tabular-nums ${totalAssignedPct > 100 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                        {totalAssignedPct}%
-                      </strong>
-                      {' / 100%)'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextShares: TicketPercentageShare[] = [
-                          ...shares,
-                          {
-                            beneficiaryParty: shares.some((s) => s.beneficiaryParty === 'bar')
-                              ? `invitado_${shares.length + 1}`
-                              : 'bar',
-                            percentage: Math.max(0, 100 - totalAssignedPct),
-                          },
-                        ];
-                        updatePct({ additionalShares: nextShares });
-                      }}
-                      className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold inline-flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Agregar beneficiario</span>
-                    </button>
-                  </div>
-
-                  {shares.map((share, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                      <input
-                        type="text"
-                        value={share.beneficiaryParty}
-                        onChange={(e) => {
-                          const updated = shares.map((s, i) =>
-                            i === idx ? { ...s, beneficiaryParty: e.target.value } : s
-                          );
-                          updatePct({ additionalShares: updated });
-                        }}
-                        placeholder="Ej: bar / produccion"
-                        className="col-span-6 min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.5"
-                        value={share.percentage}
-                        onChange={(e) => {
-                          const updated = shares.map((s, i) =>
-                            i === idx ? { ...s, percentage: Number(e.target.value) || 0 } : s
-                          );
-                          updatePct({ additionalShares: updated });
-                        }}
-                        className="col-span-4 min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-amber-300 tabular-nums outline-none"
-                      />
-                      <button
-                        type="button"
-                        aria-label="Eliminar beneficiario"
-                        onClick={() => {
-                          const updated = shares.filter((_, i) => i !== idx);
-                          updatePct({ additionalShares: updated.length > 0 ? updated : undefined });
-                        }}
-                        className="col-span-2 min-h-[38px] flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400"
+                  {!simplified && (
+                    <div>
+                      <label
+                        htmlFor={`${testIdPrefix}-pct-base`}
+                        className="block text-[11px] text-slate-400 mb-1"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        Base de cálculo del porcentaje
+                      </label>
+                      <select
+                        id={`${testIdPrefix}-pct-base`}
+                        data-testid={`${testIdPrefix}-pct-base`}
+                        value={pct.calculationBase || ''}
+                        onChange={(e) =>
+                          updatePct({
+                            calculationBase: (e.target.value || undefined) as PercentageCalculationBase | undefined,
+                          })
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                      >
+                        <option value="">Seleccionar base de cálculo...</option>
+                        {(Object.keys(CALCULATION_BASE_LABELS) as PercentageCalculationBase[]).map((baseKey) => (
+                          <option key={baseKey} value={baseKey}>
+                            {CALCULATION_BASE_LABELS[baseKey]}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  ))}
+                  )}
                 </div>
+
+                {!simplified && (
+                  <>
+                    {pct.calculationBase === 'otra_base_acordada' && (
+                      <div>
+                        <label
+                          htmlFor={`${testIdPrefix}-pct-custom-base`}
+                          className="block text-[11px] text-slate-400 mb-1"
+                        >
+                          Detalle de la base acordada
+                        </label>
+                        <input
+                          id={`${testIdPrefix}-pct-custom-base`}
+                          type="text"
+                          value={pct.customCalculationBaseNote || ''}
+                          onChange={(e) => updatePct({ customCalculationBaseNote: e.target.value })}
+                          placeholder="Ej: 70% después de cubrir gasto mínimo de sonido"
+                          className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Cortesías / promos
+                        </label>
+                        <select
+                          value={pct.promoTicketsPolicy || 'excluidas'}
+                          onChange={(e) =>
+                            updatePct({
+                              promoTicketsPolicy: e.target.value as TicketPercentageConfig['promoTicketsPolicy'],
+                            })
+                          }
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                        >
+                          <option value="excluidas">Excluidas del cálculo</option>
+                          <option value="incluidas">Incluidas a valor nominal</option>
+                          <option value="mitad">Cuentan al 50%</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Devoluciones
+                        </label>
+                        <select
+                          value={pct.refundsPolicy || 'descontar_devoluciones'}
+                          onChange={(e) =>
+                            updatePct({
+                              refundsPolicy: e.target.value as TicketPercentageConfig['refundsPolicy'],
+                            })
+                          }
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                        >
+                          <option value="descontar_devoluciones">Descontar de base</option>
+                          <option value="no_descontar">No descontar</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Momento de liquidación
+                        </label>
+                        <select
+                          value={pct.settlementTiming || 'post_evento_24h'}
+                          onChange={(e) =>
+                            updatePct({
+                              settlementTiming: e.target.value as TicketPercentageConfig['settlementTiming'],
+                            })
+                          }
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                        >
+                          <option value="en_puerta">Cierre en puerta</option>
+                          <option value="post_evento_24h">Post-evento (24 hs)</option>
+                          <option value="post_evento_48h">Post-evento (48 hs)</option>
+                          <option value="segun_acuerdo">Según acuerdo</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Mínimo garantizado opcional ({pct.currency || 'ARS'})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={pct.minGuaranteedARS ?? ''}
+                          onChange={(e) => {
+                            const clean = sanitizeNumericInput(e.target.value);
+                            updatePct({
+                              minGuaranteedARS: clean === '' ? undefined : Number(clean),
+                            });
+                          }}
+                          placeholder="Opcional (ej: 45000)"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 tabular-nums outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Tope máximo opcional ({pct.currency || 'ARS'})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={pct.maxCapARS ?? ''}
+                          onChange={(e) => {
+                            const clean = sanitizeNumericInput(e.target.value);
+                            updatePct({
+                              maxCapARS: clean === '' ? undefined : Number(clean),
+                            });
+                          }}
+                          placeholder="Sin tope"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 tabular-nums outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(pct.includeServiceFees)}
+                        onChange={(e) => updatePct({ includeServiceFees: e.target.checked })}
+                        className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500"
+                      />
+                      <span>Incluir cargos de servicio en la base de cálculo</span>
+                    </label>
+
+                    {/* Multi-beneficiary distribution */}
+                    <div className="pt-2 border-t border-slate-800/70 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400">
+                          Distribución de porcentajes (Total asignado:{' '}
+                          <strong className={`tabular-nums ${totalAssignedPct > 100 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                            {totalAssignedPct}%
+                          </strong>
+                          {' / 100%)'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextShares: TicketPercentageShare[] = [
+                              ...shares,
+                              {
+                                beneficiaryParty: shares.some((s) => s.beneficiaryParty === 'bar')
+                                  ? `invitado_${shares.length + 1}`
+                                  : 'bar',
+                                percentage: Math.max(0, 100 - totalAssignedPct),
+                              },
+                            ];
+                            updatePct({ additionalShares: nextShares });
+                          }}
+                          className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Agregar beneficiario</span>
+                        </button>
+                      </div>
+
+                      {shares.map((share, idx) => (
+                        <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            value={share.beneficiaryParty}
+                            onChange={(e) => {
+                              const updated = shares.map((s, i) =>
+                                i === idx ? { ...s, beneficiaryParty: e.target.value } : s
+                              );
+                              updatePct({ additionalShares: updated });
+                            }}
+                            placeholder="Ej: bar / produccion"
+                            className="col-span-6 min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.5"
+                            value={share.percentage}
+                            onChange={(e) => {
+                              const updated = shares.map((s, i) =>
+                                i === idx ? { ...s, percentage: Number(e.target.value) || 0 } : s
+                              );
+                              updatePct({ additionalShares: updated });
+                            }}
+                            className="col-span-4 min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-amber-300 tabular-nums outline-none"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Eliminar beneficiario"
+                            onClick={() => {
+                              const updated = shares.filter((_, i) => i !== idx);
+                              updatePct({ additionalShares: updated.length > 0 ? updated : undefined });
+                            }}
+                            className="col-span-2 min-h-[38px] flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -675,7 +696,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
         {mode === 'a_definir' && (
           <p className="text-[11px] text-slate-400">
-            Podrás acordar caché fijo, porcentaje de entradas o modelo mixto cuando los bares envíen sus propuestas. No se podrá confirmar el evento sin definir las condiciones finales.
+            Los bares podrán enviarte una propuesta de caché fijo, porcentaje de entradas o modelo mixto.
           </p>
         )}
       </div>

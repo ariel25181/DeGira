@@ -1,4 +1,5 @@
-export const BLANK_SLATE_CUTOFF_MS = Date.parse('2026-12-01T11:00:00.000Z');
+export const VENUES_BLANK_SLATE_CUTOFF_MS = Date.parse('2026-12-01T11:00:00.000Z');
+export const BLANK_SLATE_CUTOFF_MS = Date.parse('2026-12-06T14:30:00.000Z');
 
 export function resolveTimestampMillis(ts: unknown): number | null {
   if (!ts) return null;
@@ -24,4 +25,13 @@ export function isPreBlankSlateDoc(data: Record<string, any> | undefined): boole
     resolveTimestampMillis(data.createdAtTimestamp);
   if (ms === null) return false;
   return ms < BLANK_SLATE_CUTOFF_MS;
+}
+
+export function isPreVenueBlankSlateDoc(data: Record<string, any> | undefined): boolean {
+  if (!data) return false;
+  const ms =
+    resolveTimestampMillis(data.updatedAtTimestamp) ??
+    resolveTimestampMillis(data.createdAtTimestamp);
+  if (ms === null) return false;
+  return ms < VENUES_BLANK_SLATE_CUTOFF_MS;
 }

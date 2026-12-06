@@ -275,8 +275,10 @@ service cloud.firestore {
           'createdAt', 'updatedAt', 'createdAtTimestamp', 'updatedAtTimestamp'
         ])
         && data.keys().hasOnly([
-          'id', 'musicianId', 'musicianName', 'musicianAvatar', 'title', 'description', 'genreOrType',
+          'id', 'musicianId', 'musicianName', 'musicianAvatar', 'musicianRatingSnapshot',
+          'title', 'description', 'genreOrType',
           'desiredDate', 'desiredEndDate', 'desiredStartTime', 'desiredEndTime',
+          'proposedDates', 'demoLinks',
           'estimatedDurationMinutes', 'membersCount', 'technicalRequirements', 'estimatedCapacity',
           'publicEntryMode', 'expectedTicketPriceARS', 'expectedEconomicTerms', 'proposalsDeadlineAt',
           'timezone', 'visibility', 'preferredNeighborhoods', 'status', 'selectedProposalId',
@@ -288,6 +290,7 @@ service cloud.firestore {
         && data.musicianId is string && data.musicianId.size() >= 1 && data.musicianId.size() <= 128
         && data.musicianName is string && data.musicianName.size() >= 1 && data.musicianName.size() <= 140
         && isOptionalBoundedString(data, 'musicianAvatar', 600)
+        && (!('musicianRatingSnapshot' in data) || data.musicianRatingSnapshot is map)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
         && data.genreOrType is string && data.genreOrType.size() >= 1 && data.genreOrType.size() <= 100
@@ -295,6 +298,8 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'desiredEndDate', 20)
         && data.desiredStartTime is string && data.desiredStartTime.size() >= 4 && data.desiredStartTime.size() <= 10
         && data.desiredEndTime is string && data.desiredEndTime.size() >= 4 && data.desiredEndTime.size() <= 10
+        && (!('proposedDates' in data) || (data.proposedDates is list && data.proposedDates.size() >= 1 && data.proposedDates.size() <= 3 && data.proposedDates[0] is map))
+        && (!('demoLinks' in data) || isBoundedStringList(data.demoLinks, 3))
         && data.estimatedDurationMinutes is number && data.estimatedDurationMinutes >= 15 && data.estimatedDurationMinutes <= 600
         && data.membersCount is number && data.membersCount >= 1 && data.membersCount <= 50
         && data.technicalRequirements is string && data.technicalRequirements.size() <= 800
@@ -470,12 +475,17 @@ service cloud.firestore {
             ])
           )
           ||
-          // Action 2: Musician bid/retract syncs slot negotiation status (cannot self-publish, cancel, archive, or mutate archived events)
+          // Action 2: Musician bid/retract syncs slot negotiation status, or musician creator publishes/pauses their confirmed originType == 'musico' event
           (
             existing().status != 'archivado'
             && (
               (existing().status in ['propuesta', 'para_publicar'] && incoming().status in ['propuesta', 'para_publicar'])
               || (existing().status == 'publicada' && incoming().status in ['propuesta', 'publicada'])
+              || (
+                existing().originType == 'musico'
+                && existing().status in ['propuesta', 'para_publicar', 'publicada']
+                && incoming().status in ['propuesta', 'para_publicar', 'publicada']
+              )
             )
             && incoming().slots.size() == existing().slots.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -501,7 +511,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoVenueId(existing().venueId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
         );
     }
 
@@ -582,7 +592,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoMusicianId(existing().musicianId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
         );
     }
 
@@ -660,7 +670,7 @@ service cloud.firestore {
           || existing().venueOwnerUid == request.auth.uid
           || isDemoVenueId(existing().venueId)
           || isDemoPublicUserId(existing().userId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
         );
     }
 
@@ -679,7 +689,7 @@ service cloud.firestore {
         && isValidId(reviewId)
         && (
           existing().ownerUid == request.auth.uid
-          || existing().createdAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+          || existing().createdAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
         );
     }
 
@@ -717,12 +727,13 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == existing().createdAtTimestamp
         && incoming().updatedAtTimestamp == request.time
         && (
-          // Action 1: Owner musician updates draft, publishes, selects proposal, confirms, withdraws, or closes
+          // Action 1: Owner musician updates draft, publishes, selects proposal, confirms, withdraws/archives, or closes
           (
             (existing().ownerUid == request.auth.uid || isDemoMusicianId(existing().musicianId))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'description', 'genreOrType', 'desiredDate', 'desiredEndDate',
-              'desiredStartTime', 'desiredEndTime', 'estimatedDurationMinutes', 'membersCount',
+              'desiredStartTime', 'desiredEndTime', 'proposedDates', 'demoLinks',
+              'musicianRatingSnapshot', 'estimatedDurationMinutes', 'membersCount',
               'technicalRequirements', 'estimatedCapacity', 'publicEntryMode',
               'expectedTicketPriceARS', 'expectedEconomicTerms', 'proposalsDeadlineAt',
               'visibility', 'preferredNeighborhoods', 'status', 'cloudScope',
@@ -747,6 +758,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoMusicianId(existing().musicianId)
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
         );
     }
 
@@ -811,6 +823,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoVenueId(existing().venueId)
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
         );
     }
   }

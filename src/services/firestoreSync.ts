@@ -35,11 +35,19 @@ import {
 import { offsetIsoDate } from '../utils/bookingLogic.ts';
 import {
   BLANK_SLATE_CUTOFF_MS,
+  VENUES_BLANK_SLATE_CUTOFF_MS,
   resolveTimestampMillis,
   isPreBlankSlateDoc,
+  isPreVenueBlankSlateDoc,
 } from '../utils/blankSlate.ts';
 
-export { BLANK_SLATE_CUTOFF_MS, resolveTimestampMillis, isPreBlankSlateDoc };
+export {
+  BLANK_SLATE_CUTOFF_MS,
+  VENUES_BLANK_SLATE_CUTOFF_MS,
+  resolveTimestampMillis,
+  isPreBlankSlateDoc,
+  isPreVenueBlankSlateDoc,
+};
 
 function stripUndefined<T extends Record<string, any>>(obj: T): Record<string, any> {
   const result: Record<string, any> = {};
@@ -275,17 +283,47 @@ function sanitizeAuditTrail(trail: MusicianOpportunity['auditTrail']): Record<st
   );
 }
 
+function sanitizeProposedDates(dates?: MusicianOpportunity['proposedDates']): Record<string, any>[] | undefined {
+  if (!Array.isArray(dates) || dates.length === 0) return undefined;
+  const cleaned = dates
+    .filter((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date))
+    .slice(0, 3)
+    .map((d, idx) =>
+      stripUndefined({
+        id: clampString(d.id, 64, `date-${idx + 1}`),
+        date: d.date,
+        slots: Array.isArray(d.slots)
+          ? d.slots.slice(0, 3).map((s, sIdx) =>
+              stripUndefined({
+                id: clampString(s.id, 64, `slot-${idx + 1}-${sIdx + 1}`),
+                startTime: clampString(s.startTime, 10, '21:00'),
+                endTime: clampString(s.endTime, 10, '23:00'),
+              })
+            )
+          : [],
+      })
+    );
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 function sanitizeMusicianOpportunityPayload(opp: MusicianOpportunity, uid: string): Record<string, any> {
   const safeEntryMode = opp.publicEntryMode || 'paga';
   const safeTicketPrice =
     safeEntryMode === 'a_la_gorra' || safeEntryMode === 'gratuita'
       ? 0
       : Math.max(0, Number(opp.expectedTicketPriceARS) || 0);
+  const safeDemoLinks = clampStringArray(opp.demoLinks, 3, 400);
   return stripUndefined({
     id: clampString(opp.id, 128),
     musicianId: clampString(opp.musicianId, 128),
     musicianName: clampString(opp.musicianName, 140, 'Músico DeGira'),
     musicianAvatar: opp.musicianAvatar ? clampString(opp.musicianAvatar, 600) : undefined,
+    musicianRatingSnapshot: opp.musicianRatingSnapshot
+      ? {
+          rating: Math.max(0, Math.min(5, Number(opp.musicianRatingSnapshot.rating) || 0)),
+          reviewCount: Math.max(0, Math.floor(Number(opp.musicianRatingSnapshot.reviewCount) || 0)),
+        }
+      : undefined,
     title: clampString(opp.title, 160, 'Oportunidad de Show'),
     description: clampString(opp.description, 1500, 'Presentación en vivo'),
     genreOrType: clampString(opp.genreOrType, 100, 'Música en vivo'),
@@ -296,6 +334,8 @@ function sanitizeMusicianOpportunityPayload(opp: MusicianOpportunity, uid: strin
         : undefined,
     desiredStartTime: clampString(opp.desiredStartTime, 10, '21:00'),
     desiredEndTime: clampString(opp.desiredEndTime, 10, '23:00'),
+    proposedDates: sanitizeProposedDates(opp.proposedDates),
+    demoLinks: safeDemoLinks.length > 0 ? safeDemoLinks : undefined,
     estimatedDurationMinutes: Math.max(15, Math.min(600, Number(opp.estimatedDurationMinutes) || 90)),
     membersCount: Math.max(1, Math.min(50, Number(opp.membersCount) || 1)),
     technicalRequirements: clampString(opp.technicalRequirements, 800, 'A coordinar con sala'),
@@ -343,6 +383,7 @@ function sanitizeBarProposalVersions(versions: BarOpportunityProposal['versions'
       additionalConditions: clampString(v.additionalConditions, 800),
       expiresAt: clampString(v.expiresAt, 60),
       note: clampString(v.note, 400),
+      barDecision: v.barDecision,
       createdAt: clampString(v.createdAt, 60),
     })
   );
@@ -969,13 +1010,13 @@ export interface CloudSubscriptionsCallbacks {
 export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): () => void {
   const unsubs: Unsubscribe[] = [];
 
-  // 1. Venues (visibility == 'public')
+  // 1. Venues (visibility == 'public' — preserve registered bars/venues)
   unsubs.push(
     onSnapshot(
       query(collection(db, 'venues'), where('visibility', '==', 'public')),
       (snap) => {
         const items = snap.docs
-          .filter((d) => !isPreBlankSlateDoc(d.data()))
+          .filter((d) => !isPreVenueBlankSlateDoc(d.data()))
           .map((d) => {
             const data = d.data() as any;
             return {
@@ -1132,10 +1173,6 @@ async function deleteMatchingDocsFromQuery(
 export async function purgeLegacyCloudDocs(uid: string): Promise<void> {
   await Promise.all([
     deleteMatchingDocsFromQuery(
-      query(collection(db, 'venues'), where('visibility', '==', 'public')),
-      isPreBlankSlateDoc
-    ),
-    deleteMatchingDocsFromQuery(
       query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
       isPreBlankSlateDoc
     ),
@@ -1145,6 +1182,22 @@ export async function purgeLegacyCloudDocs(uid: string): Promise<void> {
     ),
     deleteMatchingDocsFromQuery(
       query(collection(db, 'reviews360'), where('visibility', '==', 'public')),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'musicianOpportunities'), where('cloudScope', '==', 'public')),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'musicianOpportunities'), where('ownerUid', '==', uid)),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'musicianOpportunities'), where('musicianId', 'in', ['mus-1', 'mus-2'])),
+      isPreBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'barOpportunityProposals'), where('cloudScope', '==', 'public')),
       isPreBlankSlateDoc
     ),
     deleteMatchingDocsFromQuery(

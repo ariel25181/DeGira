@@ -299,6 +299,7 @@ interface AppContextType {
     additionalConditions: string;
     expiresAt: string;
     note?: string;
+    barDecision?: 'aceptar_todo' | 'contraofertar_pago';
   }) => { ok: boolean; proposal?: BarOpportunityProposal; message?: string };
   counterBarOpportunityProposal: (params: {
     proposalId: string;
@@ -341,7 +342,8 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_KEY_PREFIX = 'suena_ba_v3_';
 export const BLANK_SLATE_VERSION_KEY = 'degira:blank_slate_v1';
-const CLOUD_PURGED_VERSION_KEY = 'degira:cloud_purged_v1';
+const CLOUD_PURGED_VERSION_KEY = 'degira:cloud_purged_v2';
+export const EVENTS_PROPOSALS_RESET_VERSION_KEY = 'degira:events_proposals_reset_20261206_v1';
 
 // Limpieza única al pasar a inicio en blanco (borra eventos, locales y sesiones previas en caché)
 try {
@@ -362,6 +364,31 @@ try {
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
     localStorage.setItem(BLANK_SLATE_VERSION_KEY, '1');
+  }
+} catch {
+  // ignore
+}
+
+// Limpieza única de eventos y propuestas previas de músicos y bares (preserva locales/bares registrados y cuentas)
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(EVENTS_PROPOSALS_RESET_VERSION_KEY)) {
+    const keysToWipe = [
+      `${STORAGE_KEY_PREFIX}openCalls`,
+      `${STORAGE_KEY_PREFIX}availabilities`,
+      `${STORAGE_KEY_PREFIX}liveShows`,
+      `${STORAGE_KEY_PREFIX}reservations`,
+      `${STORAGE_KEY_PREFIX}eventProposals`,
+      `${STORAGE_KEY_PREFIX}slotBids`,
+      `${STORAGE_KEY_PREFIX}publicEventReservations`,
+      `${STORAGE_KEY_PREFIX}reviews360`,
+      `${STORAGE_KEY_PREFIX}musicianOpportunities`,
+      `${STORAGE_KEY_PREFIX}barProposals`,
+      `${STORAGE_KEY_PREFIX}notifications`,
+      'degira:cancel_alerts_sent:v1',
+      'degira:cloud_purged_v1',
+    ];
+    keysToWipe.forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(EVENTS_PROPOSALS_RESET_VERSION_KEY, '1');
   }
 } catch {
   // ignore
@@ -1556,19 +1583,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newProposal;
   };
 
+  const canManageMusicianOriginEvent = (target: EventProposal): boolean => {
+    if (role === 'bar') {
+      return !currentVenue || target.venueId === currentVenue.id;
+    }
+    if (role === 'musico' && currentMusician) {
+      return (
+        target.originType === 'musico' &&
+        target.slots.some((s) => s.assignedMusicianId === currentMusician.id)
+      );
+    }
+    return false;
+  };
+
   const executePublishEventTransition = (
     id: string,
     options?: { isApproval?: boolean }
   ) => {
-    if (role !== 'bar') return;
     const target = eventProposalsRef.current.find((ev) => ev.id === id);
     if (!target) return;
-    if (currentVenue && target.venueId !== currentVenue.id) return;
+    if (!canManageMusicianOriginEvent(target)) return;
+
+    const actorLabel =
+      role === 'musico' && currentMusician
+        ? currentMusician.stageName
+        : currentVenue?.name || target.venueName;
 
     const transition = applyPublishEventTransition({
       eventProposals: eventProposalsRef.current,
       slotBids: slotBidsRef.current,
       eventId: id,
+      actorLabel,
     });
     if (!transition.ok) return;
 
@@ -1723,10 +1768,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateEventProposal = (id: string, updates: Partial<EventProposal>) => {
-    if (role !== 'bar') return;
     const target = eventProposalsRef.current.find((ev) => ev.id === id);
     if (!target) return;
-    if (currentVenue && target.venueId !== currentVenue.id) return;
+    if (!canManageMusicianOriginEvent(target)) return;
 
     if (updates.status === 'publicada' && target.status !== 'publicada') {
       executePublishEventTransition(id);
@@ -1742,7 +1786,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const nowIso = new Date().toISOString();
-    const actorName = currentVenue?.name || target.venueName;
+    const actorName =
+      role === 'musico' && currentMusician
+        ? currentMusician.stageName
+        : currentVenue?.name || target.venueName;
     const derivedSummary =
       updates.lastActionSummary ||
       (updates.status === 'para_publicar'
@@ -3190,7 +3237,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const createMusicianOpportunity = (
-    input: Omit<CreateOpportunityInput, 'musicianId' | 'musicianName' | 'musicianAvatar' | 'ownerUid'>
+    input: Omit<
+      CreateOpportunityInput,
+      'musicianId' | 'musicianName' | 'musicianAvatar' | 'musicianRatingSnapshot' | 'ownerUid'
+    >
   ): { ok: boolean; opportunity?: MusicianOpportunity; message?: string } => {
     if (role !== 'musico' || !currentMusician) {
       return { ok: false, message: 'Cambiá al perfil de Músico para crear una oportunidad.' };
@@ -3200,6 +3250,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       musicianId: currentMusician.id,
       musicianName: currentMusician.stageName,
       musicianAvatar: currentMusician.avatarUrl,
+      musicianRatingSnapshot: {
+        rating: currentMusician.rating,
+        reviewCount: currentMusician.reviewCount,
+      },
       ...(firebaseUser ? { ownerUid: firebaseUser.uid } : {}),
     };
     const res = createMusicianOpportunityState({
@@ -3352,8 +3406,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-opp-ret'),
-        title: '↩️ Oportunidad retirada',
-        message: `Retiraste "${updatedOpp.title}". Se conservará su historial sin admitir nuevas propuestas.`,
+        title: '📦 Oportunidad retirada y archivada',
+        message: `Retiraste "${updatedOpp.title}". Quedó archivada para todos sin admitir nuevas propuestas.`,
         timestamp: 'Recién',
         read: false,
         type: 'system',
@@ -3362,8 +3416,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...changedProps.map((p) => ({
         id: makeUniqueId('notif-bar-opp-ret'),
-        title: '↩️ Oportunidad retirada por el músico',
-        message: `${updatedOpp.musicianName} retiró "${updatedOpp.title}". Tu propuesta quedó cerrada sin disponibilidad.`,
+        title: '📦 Oportunidad archivada por el músico',
+        message: `${updatedOpp.musicianName} retiró "${updatedOpp.title}". La oportunidad quedó archivada para todos.`,
         timestamp: 'Recién',
         read: false,
         type: 'system' as const,
@@ -3448,6 +3502,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     additionalConditions: string;
     expiresAt: string;
     note?: string;
+    barDecision?: 'aceptar_todo' | 'contraofertar_pago';
   }): { ok: boolean; proposal?: BarOpportunityProposal; message?: string } => {
     if (role !== 'bar') {
       return { ok: false, message: 'Solo una cuenta de Bar puede enviar propuestas.' };
@@ -3477,6 +3532,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       additionalConditions: params.additionalConditions,
       expiresAt: params.expiresAt,
       note: params.note,
+      barDecision: params.barDecision,
       eventProposals: eventProposalsRef.current,
     });
 
@@ -3512,6 +3568,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       additionalConditions: params.additionalConditions,
       expiresAt: params.expiresAt,
       note: params.note,
+      barDecision: params.barDecision,
       eventProposals: eventProposalsRef.current,
     });
 
@@ -3926,7 +3983,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         {
           id: makeUniqueId('notif-bilateral-bar'),
           title: '🎉 ¡Evento Confirmado — Listo para Publicar!',
-          message: `Acuerdo bilateral v${targetVersion} con ${opp.musicianName} para "${createdEv.title}" (${createdEv.date}, ${econSummary}). Publicalo desde Mis Eventos para abrir la Cartelera.`,
+          message: `Acuerdo bilateral v${targetVersion} con ${opp.musicianName} para "${createdEv.title}" (${createdEv.date}, ${econSummary}). Ya está listo para publicar en Cartelera.`,
           timestamp: 'Recién',
           read: false,
           type: 'confirmed',
@@ -3935,8 +3992,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         {
           id: makeUniqueId('notif-bilateral-mus'),
-          title: '🎉 ¡Fecha Confirmada Bilateralmente!',
-          message: `Se confirmó tu show "${createdEv.title}" con ${targetVenue.name} para el ${createdEv.date} (${econSummary}). El bar ya puede publicarlo en Cartelera.`,
+          title: '🎉 ¡Evento Confirmado — Ya podés publicarlo!',
+          message: `Confirmaste "${createdEv.title}" con ${targetVenue.name} para el ${createdEv.date} (${econSummary}). Podés publicarlo en Cartelera desde Mis Oportunidades.`,
           timestamp: 'Recién',
           read: false,
           type: 'confirmed',

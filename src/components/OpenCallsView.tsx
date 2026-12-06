@@ -408,7 +408,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
                   <Music className="w-4 h-4" />
-                  <span>Mostrando convocatorias y oportunidades para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
+                  <span>Mostrando convocatorias abiertas para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
                 </span>
                 <button
                   type="button"
@@ -479,7 +479,6 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
       {viewMode === 'musician_opps' && (role === 'bar' || role === 'musico') ? (
         <MusicianOpportunitiesSection
           mode={role === 'musico' ? 'convocatorias_musico' : 'convocatorias_bar'}
-          onOpenCreateOpportunity={() => setIsCreateOpportunityModalOpen(true)}
           onViewVenue={onViewVenue}
           onViewMusician={onViewMusician}
         />
@@ -1164,6 +1163,41 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
                     );
                   })()}
+
+                  {/* Musician actions to publish/pause confirmed musician-origin events in Cartelera */}
+                  {role === 'musico' &&
+                    proposal.originType === 'musico' &&
+                    !isReadOnly &&
+                    hasMusicianAgreedOnEvent(proposal, resolvedViewerMusicianId, slotBids) && (
+                      <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs text-slate-400">
+                          Código: <span className="font-mono text-amber-400 font-bold">{proposal.eventCode}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') && (
+                            <button
+                              type="button"
+                              data-testid={`musician-publish-event-${proposal.id}`}
+                              onClick={() => handleBarPublish(proposal.id)}
+                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              <span>Publicar en Cartelera</span>
+                            </button>
+                          )}
+                          {effectiveStatus === 'publicada' && (
+                            <button
+                              type="button"
+                              data-testid={`musician-pause-event-${proposal.id}`}
+                              onClick={() => updateEventProposal(proposal.id, { status: 'para_publicar' })}
+                              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 text-xs font-semibold transition-colors"
+                            >
+                              Pausar / Volver a Lista para Publicar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                   {/* Toggle expand to see bids & negotiation (Bar shows expanded by default) */}
                   {proposalBids.length > 0 ? (
@@ -1912,6 +1946,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         isOpen={isCreateOpportunityModalOpen}
         onClose={() => setIsCreateOpportunityModalOpen(false)}
         onCreated={() => setViewMode('musician_opps')}
+        onViewMusician={onViewMusician}
       />
 
       <MusicianBidModal

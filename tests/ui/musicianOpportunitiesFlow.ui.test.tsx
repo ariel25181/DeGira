@@ -101,13 +101,13 @@ const OpportunityFlowHarness: React.FC = () => {
   );
 };
 
-describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () => {
+describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', () => {
   afterEach(() => {
     cleanup();
     localStorage.clear();
   });
 
-  it('completes Musician opportunity creation -> Bar proposal -> Musician counter-offer -> Bilateral confirmation -> para_publicar (excluded from Cartelera until Bar publishes) -> Borderaux', async () => {
+  it('enforces single create button, simplified 7-field form, turn-based Bar proposal & counter, Creator Final Approval, Musician Cartelera publish, and Borderaux', async () => {
     localStorage.clear();
     render(
       <SessionProvider client={mockClient}>
@@ -117,7 +117,7 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
       </SessionProvider>
     );
 
-    // Ensure Bar 1 has an owned venue registered (blank slate starts with 0 venues)
+    // Register owned venue for Bar 1
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-bar1'));
     });
@@ -125,21 +125,42 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
       fireEvent.click(screen.getByTestId('harness-create-bar1-venue'));
     });
 
-    // 1. Login as Musician 1 and create + publish an opportunity
+    // 1. Login as Musician 1 and verify single Create button (no duplicate button in empty state)
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-mus1'));
     });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
+    });
+    assert.equal(screen.queryByText(/Crear primera oportunidad para bares/i), null);
+    assert.equal(screen.getAllByTestId('open-create-opportunity-btn').length, 1);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('open-create-opportunity-btn'));
     });
 
+    // Fill simplified 7 fields: title, members, equipment, demo links (2), profile preview visible, 2 dates x 2 slots, payment mode
     fireEvent.change(screen.getByTestId('opp-title-input'), {
       target: { value: 'Noche Experimental en Baires' },
     });
-    fireEvent.change(screen.getByTestId('opp-description-input'), {
-      target: { value: 'Buscamos sala con piano para estreno de repertorio.' },
+    fireEvent.change(screen.getByTestId('opp-members-input'), {
+      target: { value: '4' },
     });
+    fireEvent.change(screen.getByTestId('opp-tech-req'), {
+      target: { value: '2 guitarras, bajo, batería y 3 mics' },
+    });
+    fireEvent.change(screen.getByTestId('opp-demo-link-0'), {
+      target: { value: 'https://open.spotify.com/track/demo1' },
+    });
+    fireEvent.click(screen.getByTestId('opp-add-demo-btn'));
+    fireEvent.change(screen.getByTestId('opp-demo-link-1'), {
+      target: { value: 'https://youtube.com/watch?v=demo2' },
+    });
+    assert.ok(screen.getByTestId('opp-musician-profile-preview'));
+
+    // Add 2nd date option & 2nd slot on first date
+    fireEvent.click(screen.getByTestId('opp-add-date-btn'));
+    fireEvent.click(screen.getByTestId('opp-add-slot-btn-0'));
 
     // Enable negotiable percentage mode
     fireEvent.click(screen.getByTestId('opp-econ-pct-negotiable'));
@@ -148,12 +169,12 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
       fireEvent.click(screen.getByTestId('opp-publish-btn'));
     });
 
-    // Opportunity should now appear under Mis Oportunidades and NOT in Cartelera
+    // Appears under Mis Oportunidades and NOT in Cartelera
     assert.ok(screen.getByText('Noche Experimental en Baires'));
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.equal(screen.queryByText('Noche Experimental en Baires'), null);
 
-    // 2. Switch to Bar 1, open Oportunidades de Músicos, and submit formal proposal with owned venue
+    // 2. Bar opens Oportunidades de Músicos, submits v1 picking venue + date/slot + concrete payment
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-bar1'));
     });
@@ -165,18 +186,20 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
     });
 
     assert.ok(screen.getByText('Noche Experimental en Baires'));
-    const proposeBtn = screen.getByRole('button', { name: /Enviar propuesta con mi local/i });
     await act(async () => {
-      fireEvent.click(proposeBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Enviar propuesta con mi local/i }));
     });
 
-    // Bar proposal modal is open — verify owned venue selector and submit concrete 70% proposal
     assert.ok(screen.getByTestId('proposal-venue-select'));
     await act(async () => {
       fireEvent.click(screen.getByTestId('submit-bar-proposal-btn'));
     });
 
-    // 3. Switch back to Musician 1 -> counter-offer v2 -> Bar accepts v2 -> Musician confirms v2
+    // Bar MUST wait for Musician on v1 — NO Accept button allowed on own v1!
+    assert.equal(screen.queryByRole('button', { name: /Aceptar condiciones v1/i }), null);
+    assert.ok(screen.getByText(/Esperando revisión del músico/i));
+
+    // 3. Musician counters v2 (Mixto: $35,000 + %) -> Bar accepts v2 -> Musician gives Creator Final Approval
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-mus1'));
     });
@@ -184,12 +207,10 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
       fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
     });
 
-    const counterBtn = screen.getByRole('button', { name: /Contraofertar/i });
     await act(async () => {
-      fireEvent.click(counterBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Contraofertar pago/i }));
     });
 
-    // Switch counter-offer to Mixto, enter fixed amount & note, and submit v2
     fireEvent.click(screen.getByTestId('prop-econ-mode-mixto'));
     fireEvent.change(screen.getByTestId('prop-econ-fixed-cachet'), {
       target: { value: '35000' },
@@ -202,8 +223,9 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
     });
 
     assert.ok(screen.getAllByText(/v2/i).length >= 1);
+    assert.ok(screen.getByText(/Esperando respuesta del bar/i));
 
-    // Switch to Bar 1 -> Acuerdos -> Oportunidades -> Bar accepts v2 (partial confirmation)
+    // Bar -> Acuerdos -> Oportunidades -> Bar accepts v2 (returns to Musician)
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-bar1'));
     });
@@ -214,18 +236,18 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
       fireEvent.click(screen.getByTestId('agreements-tab-opportunities'));
     });
 
-    const barAcceptBtn = screen.getByRole('button', { name: /Aceptar condiciones v2/i });
     await act(async () => {
-      fireEvent.click(barAcceptBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Aceptar condiciones v2/i }));
     });
+    assert.ok(screen.getByText(/Aceptaste — esperando aprobación final del músico/i));
 
-    // Still NOT in Cartelera until Musician completes bilateral confirmation AND Bar publishes!
+    // Still NOT in Cartelera until Musician approves v2 and publishes!
     await act(async () => {
       fireEvent.click(screen.getByTestId('nav-cartelera'));
     });
     assert.equal(screen.queryByText('Noche Experimental en Baires'), null);
 
-    // Switch to Musician 1 -> complete final confirmation on v2
+    // Musician gives Creator Final Approval on v2 -> EventProposal created in 'para_publicar'
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-mus1'));
     });
@@ -235,36 +257,109 @@ describe('Musician Opportunity Bidirectional UI Flow & Cartelera Guardrail', () 
     await act(async () => {
       fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
     });
-    const musConfirmBtn = screen.getByRole('button', { name: /Confirmación final v2/i });
+
     await act(async () => {
-      fireEvent.click(musConfirmBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Aprobar y confirmar v2/i }));
     });
 
-    // Bilateral confirmation creates EventProposal in para_publicar — MUST STILL BE EXCLUDED from Cartelera!
+    // Still NOT in Cartelera while in 'para_publicar'
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.equal(screen.queryByText('Noche Experimental en Baires'), null);
 
-    // 4. Switch to Bar 1 -> Mis Eventos (para_publicar) -> Publish manually -> appears in Cartelera & Borderaux
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('harness-login-bar1'));
-    });
+    // 4. Musician publishes confirmed event to Cartelera directly!
     fireEvent.click(screen.getByTestId('nav-convocatorias'));
-    assert.ok(screen.getByText('Noche Experimental en Baires'));
-    assert.ok(screen.getByText(/Origen: Oportunidad de Músico/i));
-
-    const publishEventBtn = screen.getByRole('button', { name: /Publicar en Cartelera/i });
     await act(async () => {
-      fireEvent.click(publishEventBtn);
+      fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Publicar en Cartelera/i }));
     });
 
     // Now it MUST appear in public Cartelera!
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.ok(screen.getByText('Noche Experimental en Baires'));
 
-    // Verify Borderaux & Balance reflects musician origin and percentage/fixed breakdown
+    // Switch to Bar 1 and check Borderaux & Balance
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-bar1'));
+    });
     fireEvent.click(screen.getByTestId('nav-perfil'));
     fireEvent.click(screen.getByRole('button', { name: /Borderaux & Balance/i }));
     assert.ok(screen.getByText('Noche Experimental en Baires'));
     assert.ok(screen.getByText(/Origen: Músico \(Oportunidad • v2\)/i));
+  });
+
+  it('archives withdrawn opportunity for everyone even during active negotiation', async () => {
+    localStorage.clear();
+    render(
+      <SessionProvider client={mockClient}>
+        <AppProvider>
+          <OpportunityFlowHarness />
+        </AppProvider>
+      </SessionProvider>
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-create-bar1-venue'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-mus1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('open-create-opportunity-btn'));
+    });
+
+    fireEvent.change(screen.getByTestId('opp-title-input'), {
+      target: { value: 'Show Retirado En Negociacion' },
+    });
+    fireEvent.change(screen.getByTestId('opp-demo-link-0'), {
+      target: { value: 'https://open.spotify.com/track/demo-withdraw' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('opp-publish-btn'));
+    });
+
+    // Bar sends proposal
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('nav-convocatorias'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enviar propuesta con mi local/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('submit-bar-proposal-btn'));
+    });
+
+    // Musician withdraws opportunity -> archived for everyone
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-mus1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Retirar oportunidad/i }));
+    });
+
+    assert.ok(screen.getByText('Archivada'));
+
+    // Bar also sees it archived & read-only
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
+    });
+    assert.ok(screen.getByText('Show Retirado En Negociacion'));
+    assert.ok(screen.getByText('Archivada'));
   });
 });

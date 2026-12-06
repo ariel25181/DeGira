@@ -1533,6 +1533,7 @@ export function applyPublishEventTransition(params: {
   eventProposals: EventProposal[];
   slotBids: MusicianSlotBid[];
   eventId: string;
+  actorLabel?: string;
   nowIso?: string;
   historyIdPrefix?: string;
 }):
@@ -1548,6 +1549,7 @@ export function applyPublishEventTransition(params: {
     eventProposals,
     slotBids,
     eventId,
+    actorLabel,
     nowIso = new Date().toISOString(),
     historyIdPrefix = makeUniqueId('h-pub'),
   } = params;
@@ -1616,7 +1618,7 @@ export function applyPublishEventTransition(params: {
     slots: updatedSlots,
     status: 'publicada',
     lastActionAt: nowIso,
-    lastActionActor: target.venueName,
+    lastActionActor: actorLabel || target.venueName,
     lastActionSummary: 'Evento publicado en cartelera para venta de entradas',
   };
 

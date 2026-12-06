@@ -600,6 +600,176 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
     assert.equal(createdEv.agreedEconomicTerms?.percentageConfig?.percentage, 40);
   });
 
+  it('enforces 1-3 demo links, 1-3 dates x 1-3 slots, Bar slot matching, and Creator Final Approval rule', () => {
+    const venue1 = makeVenue('venue-1', 'bar-1', 'Thelonious Test');
+    const dateA = offsetIsoDate(15);
+    const dateB = offsetIsoDate(18);
+
+    // Rejects >3 demo links or invalid URL
+    const badDemos = createMusicianOpportunityState({
+      actorMusicianId: 'mus-1',
+      nowMs,
+      input: {
+        musicianId: 'mus-1',
+        musicianName: 'Cuarteto Uno',
+        title: 'Show Con Demos',
+        membersCount: 3,
+        technicalRequirements: 'Equipos propios',
+        demoLinks: ['not-a-url'],
+        proposedDates: [
+          { id: 'd1', date: dateA, slots: [{ id: 's1', startTime: '21:00', endTime: '23:00' }] },
+        ],
+        publicEntryMode: 'paga',
+        expectedTicketPriceARS: 0,
+        expectedEconomicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
+        publishImmediately: true,
+      },
+    });
+    assert.equal(badDemos.ok, false);
+
+    // Rejects >3 dates
+    const tooManyDates = createMusicianOpportunityState({
+      actorMusicianId: 'mus-1',
+      nowMs,
+      input: {
+        musicianId: 'mus-1',
+        musicianName: 'Cuarteto Uno',
+        title: 'Show 4 Fechas',
+        membersCount: 3,
+        technicalRequirements: 'Equipos propios',
+        demoLinks: ['https://open.spotify.com/track/abc'],
+        proposedDates: [
+          { id: 'd1', date: offsetIsoDate(11), slots: [{ id: 's1', startTime: '21:00', endTime: '23:00' }] },
+          { id: 'd2', date: offsetIsoDate(12), slots: [{ id: 's2', startTime: '21:00', endTime: '23:00' }] },
+          { id: 'd3', date: offsetIsoDate(13), slots: [{ id: 's3', startTime: '21:00', endTime: '23:00' }] },
+          { id: 'd4', date: offsetIsoDate(14), slots: [{ id: 's4', startTime: '21:00', endTime: '23:00' }] },
+        ],
+        publicEntryMode: 'paga',
+        expectedTicketPriceARS: 0,
+        expectedEconomicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
+        publishImmediately: true,
+      },
+    });
+    assert.equal(tooManyDates.ok, false);
+
+    // Valid simplified creation with 2 demos, 2 dates x 2 slots
+    const created = createMusicianOpportunityState({
+      actorMusicianId: 'mus-1',
+      nowMs,
+      input: {
+        musicianId: 'mus-1',
+        musicianName: 'Cuarteto Uno',
+        musicianRatingSnapshot: { rating: 4.9, reviewCount: 12 },
+        title: 'Gira Acústica',
+        membersCount: 3,
+        technicalRequirements: '2 guitarras, cajón peruano',
+        demoLinks: ['https://open.spotify.com/track/1', 'https://youtube.com/watch?v=123'],
+        proposedDates: [
+          {
+            id: 'd1',
+            date: dateA,
+            slots: [
+              { id: 's1', startTime: '20:00', endTime: '22:00' },
+              { id: 's2', startTime: '22:30', endTime: '00:30' },
+            ],
+          },
+          {
+            id: 'd2',
+            date: dateB,
+            slots: [{ id: 's3', startTime: '21:00', endTime: '23:00' }],
+          },
+        ],
+        publicEntryMode: 'paga',
+        expectedTicketPriceARS: 0,
+        expectedEconomicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
+        publishImmediately: true,
+      },
+    });
+    assert.equal(created.ok, true);
+    let opp = created.opportunity!;
+    assert.equal(opp.demoLinks?.length, 2);
+    assert.equal(opp.proposedDates?.length, 2);
+    assert.equal(opp.musicianRatingSnapshot?.rating, 4.9);
+
+    // Bar cannot submit a date outside musician's proposedDates
+    const wrongDate = submitBarProposalTransition({
+      opportunity: opp,
+      venue: venue1,
+      barOwnerId: 'bar-1',
+      barOwnerName: 'Bar Uno',
+      ownedVenueIds: new Set(['venue-1']),
+      proposedDate: offsetIsoDate(25),
+      proposedStartTime: '21:00',
+      proposedEndTime: '23:00',
+      publicEntryMode: 'paga',
+      ticketPriceARS: 8000,
+      economicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
+      additionalConditions: '',
+      expiresAt: proposalExpiry,
+      eventProposals: [],
+      nowMs: nowMs + 1000,
+    });
+    assert.equal(wrongDate.ok, false);
+
+    // Bar picks dateB 21:00-23:00 and accepts payment ('aceptar_todo') -> must STILL go to Musician!
+    const validPropRes = submitBarProposalTransition({
+      opportunity: opp,
+      venue: venue1,
+      barOwnerId: 'bar-1',
+      barOwnerName: 'Bar Uno',
+      ownedVenueIds: new Set(['venue-1']),
+      proposedDate: dateB,
+      proposedStartTime: '21:00',
+      proposedEndTime: '23:00',
+      publicEntryMode: 'paga',
+      ticketPriceARS: 8000,
+      economicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
+      additionalConditions: '',
+      expiresAt: proposalExpiry,
+      barDecision: 'aceptar_todo',
+      eventProposals: [],
+      nowMs: nowMs + 2000,
+    });
+    assert.equal(validPropRes.ok, true);
+    opp = validPropRes.updatedOpportunity!;
+    const prop = validPropRes.proposal!;
+    assert.equal(prop.status, 'enviada');
+    assert.equal(prop.acceptedByBarVersion, 1);
+
+    // Bar CANNOT self-accept v1
+    const barSelfAccept = acceptProposalVersionTransition({
+      opportunity: opp,
+      proposal: prop,
+      allProposalsForOpportunity: [prop],
+      actor: 'bar',
+      actorId: 'bar-1',
+      actorName: 'Bar Uno',
+      targetVersion: 1,
+      venue: venue1,
+      eventProposals: [],
+      nowMs: nowMs + 2500,
+    });
+    assert.equal(barSelfAccept.ok, false);
+
+    // Musician gives creator final approval on v1 -> confirmed + para_publicar
+    const musFinalApprove = acceptProposalVersionTransition({
+      opportunity: opp,
+      proposal: prop,
+      allProposalsForOpportunity: [prop],
+      actor: 'musico',
+      actorId: 'mus-1',
+      actorName: 'Cuarteto Uno',
+      targetVersion: 1,
+      venue: venue1,
+      eventProposals: [],
+      nowMs: nowMs + 3000,
+    });
+    assert.equal(musFinalApprove.ok, true);
+    assert.equal(musFinalApprove.bilaterallyConfirmed, true);
+    assert.equal(musFinalApprove.createdEvent?.date, dateB);
+    assert.equal(musFinalApprove.createdEvent?.status, 'para_publicar');
+  });
+
   it('handles withdrawal, closing without agreement, rejection, and automatic timezone expiration', () => {
     const venue1 = makeVenue('venue-1', 'bar-1', 'Bar Uno');
     const oppRes = createMusicianOpportunityState({
@@ -698,13 +868,40 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
 
     const withdrawn = withdrawMusicianOpportunityTransition({
       opportunity: opp2,
-      proposals: [],
+      proposals: [
+        {
+          id: 'bprop-active',
+          opportunityId: opp2.id,
+          barOwnerId: 'bar-1',
+          barOwnerName: 'Bar Uno',
+          venueId: 'venue-1',
+          venueName: 'Bar Uno',
+          venueAddress: 'Honduras 4800',
+          venueNeighborhood: 'Palermo Soho',
+          venueCapacity: 100,
+          proposedDate: futureDate,
+          proposedStartTime: '20:00',
+          proposedEndTime: '22:00',
+          publicEntryMode: 'a_la_gorra',
+          ticketPriceARS: 0,
+          economicTerms: { remunerationMode: 'a_la_gorra', hatEnabled: true, currency: 'ARS' },
+          additionalConditions: '',
+          expiresAt: proposalExpiry,
+          timezone: 'America/Argentina/Buenos_Aires',
+          currentVersion: 1,
+          status: 'enviada',
+          versions: [],
+          createdAt: new Date(nowMs).toISOString(),
+          updatedAt: new Date(nowMs).toISOString(),
+        },
+      ],
       actorMusicianId: 'mus-1',
       actorName: 'Solista Folk',
       nowMs: nowMs + 4000,
     });
     assert.equal(withdrawn.ok, true);
-    assert.equal(withdrawn.updatedOpportunity?.status, 'retirada');
+    assert.equal(withdrawn.updatedOpportunity?.status, 'archivada');
+    assert.equal(withdrawn.updatedProposals?.[0].status, 'no_disponible');
 
     // Timezone expiration transition
     const staleCheck = expireStaleOpportunitiesAndProposals({
