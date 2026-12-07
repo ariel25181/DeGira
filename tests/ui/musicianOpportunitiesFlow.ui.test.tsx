@@ -162,7 +162,20 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('opp-add-date-btn'));
     fireEvent.click(screen.getByTestId('opp-add-slot-btn-0'));
 
-    // Enable negotiable percentage mode
+    // Verify simplified 3 payment options ONLY (fijo, a_la_gorra, porcentaje_entradas)
+    assert.ok(screen.getByTestId('opp-econ-mode-fijo'));
+    assert.ok(screen.getByTestId('opp-econ-mode-a_la_gorra'));
+    assert.ok(screen.getByTestId('opp-econ-mode-porcentaje_entradas'));
+    assert.equal(screen.queryByTestId('opp-econ-mode-mixto'), null);
+    assert.equal(screen.queryByTestId('opp-econ-mode-a_definir'), null);
+
+    // Selecting A la gorra shows Entrada gratis ($ 0) as the only option
+    fireEvent.click(screen.getByTestId('opp-econ-mode-a_la_gorra'));
+    assert.ok(screen.getByTestId('opp-econ-gorra-only-free'));
+    assert.equal(screen.queryByTestId('opp-econ-entry-paga'), null);
+
+    // Switch back to Porcentaje de entradas and enable negotiable percentage mode
+    fireEvent.click(screen.getByTestId('opp-econ-mode-porcentaje_entradas'));
     fireEvent.click(screen.getByTestId('opp-econ-pct-negotiable'));
 
     await act(async () => {
@@ -186,20 +199,37 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     });
 
     assert.ok(screen.getByText('Noche Experimental en Baires'));
+    const proposeBtnBefore = screen.getByRole('button', {
+      name: /Enviar propuesta con mi local/i,
+    }) as HTMLButtonElement;
+    assert.equal(proposeBtnBefore.disabled, false);
+
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar propuesta con mi local/i }));
+      fireEvent.click(proposeBtnBefore);
     });
+
+    // Bar proposal modal also shows ONLY the 3 simplified payment options and no conflicting A la gorra entry button
+    assert.ok(screen.getByTestId('prop-econ-mode-fijo'));
+    assert.ok(screen.getByTestId('prop-econ-mode-a_la_gorra'));
+    assert.ok(screen.getByTestId('prop-econ-mode-porcentaje_entradas'));
+    assert.equal(screen.queryByTestId('prop-econ-mode-mixto'), null);
+    assert.equal(screen.queryByTestId('prop-econ-entry-a_la_gorra'), null);
 
     assert.ok(screen.getByTestId('proposal-venue-select'));
     await act(async () => {
       fireEvent.click(screen.getByTestId('submit-bar-proposal-btn'));
     });
 
-    // Bar MUST wait for Musician on v1 — NO Accept button allowed on own v1!
+    // Bar MUST wait for Musician on v1 — NO Accept button allowed on own v1, AND "Enviar propuesta con mi local" MUST be disabled!
     assert.equal(screen.queryByRole('button', { name: /Aceptar condiciones v1/i }), null);
     assert.ok(screen.getByText(/Esperando revisión del músico/i));
+    const proposeBtnAfter = screen.getByRole('button', {
+      name: /Enviar propuesta con mi local/i,
+    }) as HTMLButtonElement;
+    assert.equal(proposeBtnAfter.disabled, true);
+    assert.ok(screen.getByText(/Ya enviaste una propuesta pendiente de revisión/i));
 
-    // 3. Musician counters v2 (Mixto: $35,000 + %) -> Bar accepts v2 -> Musician gives Creator Final Approval
+    // 3. Musician counters v2 (Caché fijo: $75,000) -> Bar accepts v2 -> Musician gives Creator Final Approval
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-mus1'));
     });
@@ -211,12 +241,12 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
       fireEvent.click(screen.getByRole('button', { name: /Contraofertar pago/i }));
     });
 
-    fireEvent.click(screen.getByTestId('prop-econ-mode-mixto'));
+    fireEvent.click(screen.getByTestId('prop-econ-mode-fijo'));
     fireEvent.change(screen.getByTestId('prop-econ-fixed-cachet'), {
-      target: { value: '35000' },
+      target: { value: '75000' },
     });
     fireEvent.change(screen.getByTestId('proposal-note-input'), {
-      target: { value: 'Preferimos mixto de $35.000 + porcentaje' },
+      target: { value: 'Preferimos caché fijo de $75.000' },
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('submit-bar-proposal-btn'));

@@ -88,6 +88,14 @@ const ACTIVE_OPPORTUNITY_STATUSES = new Set<MusicianOpportunityStatus>([
   'en_negociacion',
 ]);
 
+export const ACTIVE_BAR_PROPOSAL_STATUSES = new Set<BarProposalStatus>([
+  'enviada',
+  'contraoferta_musico',
+  'contraoferta_bar',
+  'aceptada_parcial',
+  'confirmada',
+]);
+
 export function isTerminalOpportunityStatus(status: MusicianOpportunityStatus): boolean {
   return TERMINAL_OPPORTUNITY_STATUSES.has(status);
 }
@@ -1076,6 +1084,7 @@ export function submitBarProposalTransition(params: {
   note?: string;
   barDecision?: 'aceptar_todo' | 'contraofertar_pago';
   eventProposals: EventProposal[];
+  existingProposals?: BarOpportunityProposal[];
   nowMs?: number;
 }): {
   ok: boolean;
@@ -1101,6 +1110,7 @@ export function submitBarProposalTransition(params: {
     note,
     barDecision,
     eventProposals,
+    existingProposals,
     nowMs = Date.now(),
   } = params;
 
@@ -1108,6 +1118,20 @@ export function submitBarProposalTransition(params: {
     return {
       ok: false,
       reason: 'Debés seleccionar un local propio perteneciente a tu cuenta de bar.',
+    };
+  }
+
+  const duplicatePending = existingProposals?.find(
+    (p) =>
+      p.opportunityId === opportunity.id &&
+      p.venueId === venue.id &&
+      ACTIVE_BAR_PROPOSAL_STATUSES.has(p.status) &&
+      !isProposalExpired(p, nowMs)
+  );
+  if (duplicatePending) {
+    return {
+      ok: false,
+      reason: `Ya tenés una propuesta pendiente o en curso (${BAR_PROPOSAL_STATUS_LABELS[duplicatePending.status]}) con "${venue.name}" para esta oportunidad.`,
     };
   }
 

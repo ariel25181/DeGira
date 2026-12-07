@@ -25,6 +25,7 @@ import {
 } from '../../types/index.ts';
 import { formatARS, formatDateBA } from '../../utils/bookingLogic.ts';
 import {
+  ACTIVE_BAR_PROPOSAL_STATUSES,
   BAR_PROPOSAL_STATUS_LABELS,
   OPPORTUNITY_STATUS_LABELS,
   PUBLIC_ENTRY_MODE_LABELS,
@@ -580,6 +581,30 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                     },
                   ];
 
+            const barActiveProposalsOnOpp =
+              role === 'bar'
+                ? oppProposals.filter(
+                    (p) =>
+                      myOwnedVenueIds.has(p.venueId) &&
+                      ACTIVE_BAR_PROPOSAL_STATUSES.has(p.status) &&
+                      !isProposalExpired(p)
+                  )
+                : [];
+            const eligibleOwnedVenuesForOpp =
+              role === 'bar'
+                ? ownedVenues.filter((v) => !barActiveProposalsOnOpp.some((p) => p.venueId === v.id))
+                : [];
+            const activeVenuePendingProposal =
+              role === 'bar' && currentVenue
+                ? barActiveProposalsOnOpp.find((p) => p.venueId === currentVenue.id)
+                : undefined;
+            const hasPendingProposalForAllVenues =
+              role === 'bar' &&
+              (Boolean(activeVenuePendingProposal) ||
+                (ownedVenues.length > 0 && eligibleOwnedVenuesForOpp.length === 0));
+            const primaryBarActiveProposal =
+              activeVenuePendingProposal || barActiveProposalsOnOpp[0];
+
             return (
               <article
                 key={opp.id}
@@ -842,7 +867,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 {/* Bar Propose Action */}
                 {role === 'bar' && !isTerminalOpportunityStatus(opp.status) && !expired && (
                   <div className="space-y-2 pt-1">
-                    {barConflictPreview && (
+                    {barConflictPreview && !hasPendingProposalForAllVenues && (
                       <div className="text-[11px] text-amber-300 flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -852,17 +877,40 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                     )}
                     <button
                       type="button"
+                      disabled={hasPendingProposalForAllVenues}
                       data-testid={`bar-propose-for-opp-${opp.id}`}
                       onClick={() => {
+                        if (hasPendingProposalForAllVenues) return;
                         setModalOpp(opp);
                         setModalProposal(null);
                         setModalMode('create');
                       }}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-2"
+                      className={`min-h-[44px] px-4 py-2 rounded-xl font-bold text-xs inline-flex items-center gap-2 transition-colors ${
+                        hasPendingProposalForAllVenues
+                          ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed'
+                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                      }`}
                     >
                       <Building2 className="w-4 h-4" />
                       <span>Enviar propuesta con mi local</span>
                     </button>
+                    {hasPendingProposalForAllVenues && primaryBarActiveProposal && (
+                      <p
+                        data-testid={`bar-propose-disabled-reason-${opp.id}`}
+                        className="text-[11px] text-cyan-300 flex items-center gap-1.5"
+                      >
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {primaryBarActiveProposal.status === 'contraoferta_musico'
+                            ? 'Tenés una contraoferta del músico pendiente de tu respuesta en la propuesta de abajo.'
+                            : primaryBarActiveProposal.status === 'aceptada_parcial'
+                            ? 'Tu aceptación ya fue enviada; esperando aprobación final del músico.'
+                            : primaryBarActiveProposal.status === 'confirmada'
+                            ? 'Ya tenés una propuesta confirmada con tu local para esta oportunidad.'
+                            : 'Ya enviaste una propuesta pendiente de revisión del músico con tu local.'}
+                        </span>
+                      </p>
+                    )}
                   </div>
                 )}
 

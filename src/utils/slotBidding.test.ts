@@ -791,7 +791,7 @@ test('21. preserves mixed ping-pong states independently across 2 bars × 2 musi
   assert.equal(events.find((e) => e.id === 'ev-bar2')?.status, 'para_publicar');
 });
 
-test('22. allows Bar to adjust its own counteroffer before musician responds without self-accepting', () => {
+test('22. blocks Bar from sending another counteroffer while contraoferta_bar is awaiting musician review', () => {
   const ev = makeProposal();
   const bid = makeBid({ status: 'contraoferta_bar', proposedCachetARS: 50000 });
 
@@ -804,9 +804,8 @@ test('22. allows Bar to adjust its own counteroffer before musician responds wit
     action: 'counter',
     counterCachet: 54000,
   });
-  assert.equal(rAdjust.ok, true);
-  assert.equal(rAdjust.updatedBid.status, 'contraoferta_bar');
-  assert.equal(rAdjust.updatedBid.proposedCachetARS, 54000);
+  assert.equal(rAdjust.ok, false);
+  assert.match(rAdjust.message || '', /esperá la revisión del músico/i);
 });
 
 test('23. prevents Bar from self-accepting its own contraoferta_bar', () => {

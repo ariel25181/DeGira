@@ -47,6 +47,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
     setRole,
     musicianAvailabilities,
     currentMusician,
+    currentVenue,
     musicians,
     acceptDirectOffer,
     rejectDirectOffer,
@@ -259,15 +260,36 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                       )}
                     </button>
 
-                    {item.status === 'disponible' ? (
-                      <button
-                        onClick={() => onOpenDirectOfferModal(item)}
-                        className="py-2 px-4 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-400 hover:to-purple-500 text-slate-950 font-bold rounded-xl text-xs shadow-md transition-all flex items-center space-x-1.5"
-                      >
-                        <Building2 className="w-3.5 h-3.5" />
-                        <span>Proponer Fecha (Bar)</span>
-                      </button>
-                    ) : (
+                    {item.status === 'disponible' ? (() => {
+                      const hasPendingOfferFromVenue =
+                        role === 'bar' &&
+                        Boolean(currentVenue) &&
+                        item.directOffers.some(
+                          (o) => o.venueId === currentVenue?.id && o.status === 'pendiente'
+                        );
+                      return (
+                        <button
+                          type="button"
+                          disabled={hasPendingOfferFromVenue}
+                          onClick={() => {
+                            if (hasPendingOfferFromVenue) return;
+                            onOpenDirectOfferModal(item);
+                          }}
+                          className={`py-2 px-4 font-bold rounded-xl text-xs transition-all flex items-center space-x-1.5 ${
+                            hasPendingOfferFromVenue
+                              ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed'
+                              : 'bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-400 hover:to-purple-500 text-slate-950 shadow-md'
+                          }`}
+                        >
+                          <Building2 className="w-3.5 h-3.5" />
+                          <span>
+                            {hasPendingOfferFromVenue
+                              ? 'Propuesta pendiente de revisión'
+                              : 'Proponer Fecha (Bar)'}
+                          </span>
+                        </button>
+                      );
+                    })() : (
                       <span className="text-xs font-semibold text-emerald-400 flex items-center space-x-1">
                         <Check className="w-4 h-4" />
                         <span>Fecha Reservada</span>

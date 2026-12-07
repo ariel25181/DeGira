@@ -91,10 +91,24 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
   const handleRemunerationModeChange = (nextMode: RemunerationMode) => {
     let nextEntry = publicEntryMode;
     if (nextMode === 'a_la_gorra') {
-      nextEntry = 'a_la_gorra';
-      onChangePublicEntryMode('a_la_gorra');
+      nextEntry = simplified ? 'gratuita' : 'a_la_gorra';
+      onChangePublicEntryMode(nextEntry);
       onChangeTicketPriceARS(0);
-    } else if (publicEntryMode === 'a_la_gorra' && (nextMode === 'porcentaje_entradas' || nextMode === 'mixto')) {
+    } else if (nextMode === 'porcentaje_entradas') {
+      nextEntry = 'paga';
+      onChangePublicEntryMode('paga');
+      if (renderEntrySection && ticketPriceARS <= 0) {
+        onChangeTicketPriceARS(8000);
+      }
+    } else if (nextMode === 'fijo') {
+      if (publicEntryMode === 'a_la_gorra') {
+        nextEntry = 'paga';
+        onChangePublicEntryMode('paga');
+      }
+      if (renderEntrySection && nextEntry === 'paga' && ticketPriceARS <= 0) {
+        onChangeTicketPriceARS(8000);
+      }
+    } else if (publicEntryMode === 'a_la_gorra' && nextMode === 'mixto') {
       nextEntry = 'paga';
       onChangePublicEntryMode('paga');
       if (ticketPriceARS <= 0) {
@@ -157,7 +171,9 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
     });
   };
 
-  const availableModes: RemunerationMode[] = allowPendingMode
+  const availableModes: RemunerationMode[] = simplified
+    ? ['fijo', 'a_la_gorra', 'porcentaje_entradas']
+    : allowPendingMode
     ? ['fijo', 'porcentaje_entradas', 'mixto', 'a_la_gorra', 'a_definir']
     : ['fijo', 'porcentaje_entradas', 'mixto', 'a_la_gorra'];
 
@@ -186,8 +202,8 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
   return (
     <div className="rounded-xl bg-slate-950 border border-slate-800 divide-y divide-slate-800/80 text-xs">
-      {/* 1. Optional Public Entry Mode & Ticket Price */}
-      {renderEntrySection && (
+      {/* Legacy Full Entry Section (only when NOT simplified) */}
+      {!simplified && renderEntrySection && (
         <div className="p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-slate-200">Modalidad de entrada para el público</span>
@@ -270,7 +286,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
         </div>
       )}
 
-      {/* 2. Remuneration Mode Selector */}
+      {/* Remuneration Mode Selector */}
       <div className="p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-slate-200">Modalidad de pago</span>
@@ -279,7 +295,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {availableModes.map((m) => {
             const active = mode === m;
             return (
@@ -300,8 +316,21 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
           })}
         </div>
 
-        {/* Mixto components selector */}
-        {mode === 'mixto' && (
+        {/* Simplified Entry Rules Driven by Payment Mode */}
+        {simplified && mode === 'a_la_gorra' && (
+          <div
+            data-testid={`${testIdPrefix}-gorra-only-free`}
+            className="p-3 rounded-lg bg-emerald-950/25 border border-emerald-500/35 text-xs text-emerald-200 flex items-center gap-2"
+          >
+            <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>
+              Entrada gratis ($ 0) como única opción para modalidad <strong>A la gorra</strong>.
+            </span>
+          </div>
+        )}
+
+        {/* Mixto components selector (non-simplified only) */}
+        {!simplified && mode === 'mixto' && (
           <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
             <span className="text-[11px] font-semibold text-slate-300 block">
               Componentes combinados (elegí al menos 2):
@@ -348,63 +377,117 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
         )}
 
         {/* Fixed Cachet Field */}
-        {(mode === 'fijo' || (mode === 'mixto' && mixHasFixed)) && (
-          <div className={`grid grid-cols-1 ${simplified ? '' : 'sm:grid-cols-2'} gap-3`}>
-            <div>
-              <label
-                htmlFor={`${testIdPrefix}-fixed-cachet`}
-                className="block text-[11px] text-slate-400 mb-1"
-              >
-                Monto fijo ({economicTerms.currency || 'ARS'})
-              </label>
-              <input
-                id={`${testIdPrefix}-fixed-cachet`}
-                data-testid={`${testIdPrefix}-fixed-cachet`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={economicTerms.fixedCachetARS ?? ''}
-                onChange={(e) => {
-                  const clean = sanitizeNumericInput(e.target.value);
-                  onChangeEconomicTerms({
-                    ...economicTerms,
-                    fixedCachetARS: clean === '' ? 0 : Number(clean),
-                  });
-                }}
-                placeholder="Ej: 80000"
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
-              />
-            </div>
-
-            {!simplified && (
+        {(mode === 'fijo' || (!simplified && mode === 'mixto' && mixHasFixed)) && (
+          <div className="space-y-3">
+            <div className={`grid grid-cols-1 ${simplified ? '' : 'sm:grid-cols-2'} gap-3`}>
               <div>
                 <label
-                  htmlFor={`${testIdPrefix}-currency`}
+                  htmlFor={`${testIdPrefix}-fixed-cachet`}
                   className="block text-[11px] text-slate-400 mb-1"
                 >
-                  Moneda
+                  Monto fijo ({economicTerms.currency || 'ARS'})
                 </label>
-                <select
-                  id={`${testIdPrefix}-currency`}
-                  value={economicTerms.currency || 'ARS'}
-                  onChange={(e) =>
+                <input
+                  id={`${testIdPrefix}-fixed-cachet`}
+                  data-testid={`${testIdPrefix}-fixed-cachet`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  value={economicTerms.fixedCachetARS ?? ''}
+                  onChange={(e) => {
+                    const clean = sanitizeNumericInput(e.target.value);
                     onChangeEconomicTerms({
                       ...economicTerms,
-                      currency: e.target.value === 'USD' ? 'USD' : 'ARS',
-                    })
-                  }
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                >
-                  <option value="ARS">ARS (Pesos Argentinos)</option>
-                  <option value="USD">USD (Dólares)</option>
-                </select>
+                      fixedCachetARS: clean === '' ? 0 : Number(clean),
+                    });
+                  }}
+                  placeholder="Ej: 80000"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
+                />
+              </div>
+
+              {!simplified && (
+                <div>
+                  <label
+                    htmlFor={`${testIdPrefix}-currency`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
+                    Moneda
+                  </label>
+                  <select
+                    id={`${testIdPrefix}-currency`}
+                    value={economicTerms.currency || 'ARS'}
+                    onChange={(e) =>
+                      onChangeEconomicTerms({
+                        ...economicTerms,
+                        currency: e.target.value === 'USD' ? 'USD' : 'ARS',
+                      })
+                    }
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                  >
+                    <option value="ARS">ARS (Pesos Argentinos)</option>
+                    <option value="USD">USD (Dólares)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {simplified && renderEntrySection && (
+              <div className="pt-2 border-t border-slate-800/70 space-y-2.5">
+                <span className="block text-[11px] font-semibold text-slate-300">
+                  Entrada para el público
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['paga', 'gratuita'] as PublicEntryMode[]).map((entryOpt) => {
+                    const active = publicEntryMode === entryOpt;
+                    return (
+                      <button
+                        key={entryOpt}
+                        type="button"
+                        data-testid={`${testIdPrefix}-entry-${entryOpt}`}
+                        onClick={() => handleEntryModeChange(entryOpt)}
+                        className={`min-h-[40px] py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
+                        }`}
+                      >
+                        {PUBLIC_ENTRY_MODE_LABELS[entryOpt]}
+                      </button>
+                    );
+                  })}
+                </div>
+                {publicEntryMode === 'paga' && (
+                  <div>
+                    <label
+                      htmlFor={`${testIdPrefix}-ticket-price`}
+                      className="block text-[11px] text-slate-400 mb-1"
+                    >
+                      Precio de entrada ({economicTerms.currency || 'ARS'})
+                    </label>
+                    <input
+                      id={`${testIdPrefix}-ticket-price`}
+                      data-testid={`${testIdPrefix}-ticket-price`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      value={ticketPriceARS || ''}
+                      onChange={(e) => {
+                        const clean = sanitizeNumericInput(e.target.value);
+                        onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
+                      }}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
+                      placeholder="Ej: 8000"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
 
         {/* Percentage Config */}
-        {(mode === 'porcentaje_entradas' || (mode === 'mixto' && mixHasPct)) && pct && (
+        {(mode === 'porcentaje_entradas' || (!simplified && mode === 'mixto' && mixHasPct)) && pct && (
           <div className="pt-2 space-y-3 border-t border-slate-800/70">
             {allowPendingPercentageNegotiation && (
               <label className="flex items-center gap-2.5 min-h-[40px] cursor-pointer text-xs text-slate-200">
@@ -428,7 +511,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
             {!pct.isPendingNegotiation && (
               <div className="space-y-3">
-                <div className={`grid grid-cols-1 ${simplified ? '' : 'sm:grid-cols-2'} gap-3`}>
+                <div className={`grid grid-cols-1 ${!simplified || renderEntrySection ? 'sm:grid-cols-2' : ''} gap-3`}>
                   <div>
                     <label
                       htmlFor={`${testIdPrefix}-pct-value`}
@@ -452,6 +535,31 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
                     />
                   </div>
+
+                  {simplified && renderEntrySection && (
+                    <div>
+                      <label
+                        htmlFor={`${testIdPrefix}-ticket-price`}
+                        className="block text-[11px] text-slate-400 mb-1"
+                      >
+                        Precio de entrada paga ({economicTerms.currency || 'ARS'})
+                      </label>
+                      <input
+                        id={`${testIdPrefix}-ticket-price`}
+                        data-testid={`${testIdPrefix}-ticket-price`}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        value={ticketPriceARS || ''}
+                        onChange={(e) => {
+                          const clean = sanitizeNumericInput(e.target.value);
+                          onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
+                        }}
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
+                        placeholder="Ej: 8000"
+                      />
+                    </div>
+                  )}
 
                   {!simplified && (
                     <div>

@@ -36,14 +36,14 @@ export const TOUR: Record<Audience, TourStep[]> = {
       emoji: '📅',
       screenLabel: 'Pantalla 1 • Crear Evento',
       title: 'Creá eventos y elegí cómo pagar',
-      body: 'Desde Convocatorias definís día, horario, capacidad y si pagás caché fijo, porcentaje de entradas, mixto o a la gorra.',
+      body: 'Desde Convocatorias definís día, horario, capacidad y si pagás caché fijo, a la gorra o porcentaje de entradas.',
       options: [
-        'Caché fijo garantizado o a la gorra ($0 de entrada).',
-        'Porcentaje de entradas o modelo mixto (fijo + %).',
+        'Caché fijo garantizado o a la gorra (entrada gratis $0).',
+        'Porcentaje de entradas según recaudación del show.',
         'El sistema evita superponer shows en el mismo local.',
       ],
       narration:
-        'Pantalla uno, crear evento. Elegí fecha, local y modalidad económica: caché fijo, porcentaje de entradas, modelo mixto o a la gorra.',
+        'Pantalla uno, crear evento. Elegí fecha, local y modalidad económica: caché fijo, a la gorra o porcentaje de entradas.',
       startSec: 0,
       endSec: 14,
       tab: 'fechas',
@@ -121,7 +121,7 @@ export const TOUR: Record<Audience, TourStep[]> = {
       body: 'Si ya tenés fecha o show armado, creá una oportunidad para que los bares te ofrezcan local, horario y condiciones.',
       options: [
         'Definí fecha deseada, duración, integrantes y técnica.',
-        'Indicá si buscás porcentaje de entrada, fijo o mixto.',
+        'Indicá si buscás caché fijo, a la gorra o porcentaje de entradas.',
         'Guardá como borrador o publicá para recibir ofertas.',
       ],
       narration:

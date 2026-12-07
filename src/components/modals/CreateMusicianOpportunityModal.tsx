@@ -537,7 +537,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               onChangeTicketPriceARS={setExpectedTicketPriceARS}
               economicTerms={economicTerms}
               onChangeEconomicTerms={setEconomicTerms}
-              allowPendingMode={true}
+              allowPendingMode={false}
               allowPendingPercentageNegotiation={true}
               simplified={true}
               showEntryModeSection={false}

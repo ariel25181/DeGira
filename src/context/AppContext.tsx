@@ -1204,6 +1204,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const sendDirectOffer = (availabilityId: string, offerData: Omit<DirectOffer, 'id' | 'availabilityId' | 'status' | 'createdAt'>) => {
+    const targetItem = musicianAvailabilities.find((item) => item.id === availabilityId);
+    if (!targetItem) return;
+    const alreadyPending = targetItem.directOffers.some(
+      (o) => o.venueId === offerData.venueId && o.status === 'pendiente'
+    );
+    if (alreadyPending) return;
+
+    const targetMusicianId = targetItem.musicianId;
     const newOffer: DirectOffer = {
       ...offerData,
       id: `offer-${Date.now()}`,
@@ -1212,11 +1220,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().split('T')[0],
     };
 
-    let targetMusicianId: string | undefined;
     setMusicianAvailabilities((prev) =>
       prev.map((item) => {
         if (item.id === availabilityId) {
-          targetMusicianId = item.musicianId;
+          if (item.directOffers.some((o) => o.venueId === offerData.venueId && o.status === 'pendiente')) {
+            return item;
+          }
           return {
             ...item,
             directOffers: [newOffer, ...item.directOffers],
@@ -3534,6 +3543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       note: params.note,
       barDecision: params.barDecision,
       eventProposals: eventProposalsRef.current,
+      existingProposals: barOpportunityProposalsRef.current,
     });
 
     if (!res.ok || !res.proposal || !res.updatedOpportunity) {

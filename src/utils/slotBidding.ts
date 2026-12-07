@@ -1101,6 +1101,13 @@ export function validateRespondToSlotBid(params: {
         reason: 'Solo podés enviar una contraoferta luego de recibir una contraoferta del bar.',
       };
     }
+
+    if (actorRole === 'bar' && bid.status === 'contraoferta_bar') {
+      return {
+        allowed: false,
+        reason: 'Ya enviaste una contraoferta; esperá la revisión del músico antes de enviar otra.',
+      };
+    }
   }
 
   if (action === 'reject') {

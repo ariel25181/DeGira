@@ -1007,4 +1007,103 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
     assert.equal(blockedRes.canLiquidate, false);
     assert.ok(blockedRes.liquidationBlockReason);
   });
+
+  it('blocks duplicate active bar proposal from the same venue while pending review, and allows again only after retirada', () => {
+    const venue1 = makeVenue('venue-1', 'bar-1', 'Bar Uno');
+    const opp = createMusicianOpportunityState({
+      actorMusicianId: 'mus-1',
+      nowMs,
+      input: {
+        musicianId: 'mus-1',
+        musicianName: 'Dúo Sur',
+        title: 'Noche Acústica',
+        membersCount: 2,
+        technicalRequirements: '2 mics',
+        demoLinks: ['https://open.spotify.com/track/demo-dup'],
+        proposedDates: [
+          {
+            id: 'd1',
+            date: futureDate,
+            slots: [{ id: 's1', startTime: '21:00', endTime: '23:00' }],
+          },
+        ],
+        publicEntryMode: 'gratuita',
+        expectedTicketPriceARS: 0,
+        expectedEconomicTerms: { remunerationMode: 'a_la_gorra', hatEnabled: true, currency: 'ARS' },
+        publishImmediately: true,
+      },
+    }).opportunity!;
+
+    const first = submitBarProposalTransition({
+      opportunity: opp,
+      venue: venue1,
+      barOwnerId: 'bar-1',
+      barOwnerName: 'Bar Uno',
+      ownedVenueIds: new Set(['venue-1']),
+      proposedDate: futureDate,
+      proposedStartTime: '21:00',
+      proposedEndTime: '23:00',
+      publicEntryMode: 'gratuita',
+      ticketPriceARS: 0,
+      economicTerms: { remunerationMode: 'a_la_gorra', hatEnabled: true, currency: 'ARS' },
+      additionalConditions: '',
+      expiresAt: proposalExpiry,
+      eventProposals: [],
+      existingProposals: [],
+      nowMs: nowMs + 1000,
+    });
+    assert.equal(first.ok, true);
+
+    // Same venue cannot submit another proposal while v1 is pending review ('enviada')
+    const dup = submitBarProposalTransition({
+      opportunity: first.updatedOpportunity!,
+      venue: venue1,
+      barOwnerId: 'bar-1',
+      barOwnerName: 'Bar Uno',
+      ownedVenueIds: new Set(['venue-1']),
+      proposedDate: futureDate,
+      proposedStartTime: '21:00',
+      proposedEndTime: '23:00',
+      publicEntryMode: 'gratuita',
+      ticketPriceARS: 0,
+      economicTerms: { remunerationMode: 'a_la_gorra', hatEnabled: true, currency: 'ARS' },
+      additionalConditions: '',
+      expiresAt: proposalExpiry,
+      eventProposals: [],
+      existingProposals: [first.proposal!],
+      nowMs: nowMs + 2000,
+    });
+    assert.equal(dup.ok, false);
+    assert.match(dup.reason || '', /propuesta pendiente|en curso/i);
+
+    // Once withdrawn, venue1 can submit again
+    const withdrawn = withdrawBarProposalTransition({
+      opportunity: first.updatedOpportunity!,
+      proposal: first.proposal!,
+      barOwnerId: 'bar-1',
+      actorName: 'Bar Uno',
+      nowMs: nowMs + 3000,
+    });
+    assert.equal(withdrawn.ok, true);
+
+    const retry = submitBarProposalTransition({
+      opportunity: withdrawn.updatedOpportunity!,
+      venue: venue1,
+      barOwnerId: 'bar-1',
+      barOwnerName: 'Bar Uno',
+      ownedVenueIds: new Set(['venue-1']),
+      proposedDate: futureDate,
+      proposedStartTime: '21:00',
+      proposedEndTime: '23:00',
+      publicEntryMode: 'gratuita',
+      ticketPriceARS: 0,
+      economicTerms: { remunerationMode: 'a_la_gorra', hatEnabled: true, currency: 'ARS' },
+      additionalConditions: '',
+      expiresAt: proposalExpiry,
+      eventProposals: [],
+      existingProposals: [withdrawn.updatedProposal!],
+      nowMs: nowMs + 4000,
+    });
+    assert.equal(retry.ok, true);
+  });
 });

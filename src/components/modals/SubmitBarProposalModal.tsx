@@ -18,9 +18,11 @@ import {
 } from '../../types/index.ts';
 import { formatDateBA, offsetIsoDate } from '../../utils/bookingLogic.ts';
 import {
+  ACTIVE_BAR_PROPOSAL_STATUSES,
   detectMusicianScheduleConflict,
   detectVenueScheduleConflict,
   formatEconomicTermsSummary,
+  isProposalExpired,
   sanitizeEconomicTermsForMode,
 } from '../../utils/musicianOpportunities.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
@@ -49,6 +51,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     ownedVenues,
     currentVenue,
     eventProposals,
+    barOpportunityProposals,
     submitBarOpportunityProposal,
     counterBarOpportunityProposal,
   } = useApp();
@@ -85,6 +88,19 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
         opportunity.expectedEconomicTerms.percentageConfig?.isPendingNegotiation)
   );
 
+  const activeProposalVenueIds = new Set(
+    opportunity
+      ? barOpportunityProposals
+          .filter(
+            (p) =>
+              p.opportunityId === opportunity.id &&
+              ACTIVE_BAR_PROPOSAL_STATUSES.has(p.status) &&
+              !isProposalExpired(p)
+          )
+          .map((p) => p.venueId)
+      : []
+  );
+
   useEffect(() => {
     if (!isOpen || !opportunity) return;
     setFormError(null);
@@ -94,23 +110,43 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       setProposedDate(existingProposal.proposedDate);
       setProposedStartTime(existingProposal.proposedStartTime);
       setProposedEndTime(existingProposal.proposedEndTime);
-      setPublicEntryMode(existingProposal.publicEntryMode);
+      const normEntry: PublicEntryMode =
+        existingProposal.economicTerms.remunerationMode === 'a_la_gorra'
+          ? 'gratuita'
+          : existingProposal.economicTerms.remunerationMode === 'porcentaje_entradas'
+          ? 'paga'
+          : existingProposal.publicEntryMode;
+      setPublicEntryMode(normEntry);
       setTicketPriceARS(
-        existingProposal.publicEntryMode === 'paga'
+        normEntry === 'paga'
           ? Math.max(8000, existingProposal.ticketPriceARS || 8000)
           : 0
       );
       setEconomicTerms(
-        sanitizeEconomicTermsForMode(existingProposal.economicTerms, existingProposal.publicEntryMode)
+        sanitizeEconomicTermsForMode(existingProposal.economicTerms, normEntry)
       );
       setNote('');
       return;
     }
 
+    const activeOnThisOpp = new Set(
+      barOpportunityProposals
+        .filter(
+          (p) =>
+            p.opportunityId === opportunity.id &&
+            ACTIVE_BAR_PROPOSAL_STATUSES.has(p.status) &&
+            !isProposalExpired(p)
+        )
+        .map((p) => p.venueId)
+    );
+    const eligibleVenues = ownedVenues.filter((v) => !activeOnThisOpp.has(v.id));
     const defaultVenueId =
-      currentVenue?.id && ownedVenues.some((v) => v.id === currentVenue.id)
+      currentVenue?.id && eligibleVenues.some((v) => v.id === currentVenue.id)
         ? currentVenue.id
-        : ownedVenues[0]?.id || '';
+        : eligibleVenues[0]?.id ||
+          (currentVenue?.id && ownedVenues.some((v) => v.id === currentVenue.id)
+            ? currentVenue.id
+            : ownedVenues[0]?.id || '');
     setSelectedVenueId(defaultVenueId);
 
     const firstDate = opportunity.proposedDates?.[0];
@@ -119,7 +155,15 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     setProposedStartTime(firstSlot?.startTime || opportunity.desiredStartTime);
     setProposedEndTime(firstSlot?.endTime || opportunity.desiredEndTime);
 
-    const defaultEntry = opportunity.publicEntryMode;
+    const oppTerms = opportunity.expectedEconomicTerms;
+    const defaultEntry: PublicEntryMode =
+      oppTerms.remunerationMode === 'a_la_gorra'
+        ? 'gratuita'
+        : oppTerms.remunerationMode === 'porcentaje_entradas'
+        ? 'paga'
+        : opportunity.publicEntryMode === 'a_la_gorra'
+        ? 'gratuita'
+        : opportunity.publicEntryMode;
     setPublicEntryMode(defaultEntry);
     setTicketPriceARS(
       defaultEntry === 'paga'
@@ -127,7 +171,6 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
         : 0
     );
 
-    const oppTerms = opportunity.expectedEconomicTerms;
     const mustCounter =
       oppTerms.remunerationMode === 'a_definir' ||
       Boolean(oppTerms.percentageConfig?.isPendingNegotiation);
@@ -137,8 +180,8 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     if (oppTerms.remunerationMode === 'a_definir') {
       initialTerms = {
         remunerationMode:
-          defaultEntry === 'a_la_gorra' ? 'a_la_gorra' : 'porcentaje_entradas',
-        ...(defaultEntry === 'a_la_gorra'
+          defaultEntry === 'gratuita' ? 'a_la_gorra' : 'porcentaje_entradas',
+        ...(defaultEntry === 'gratuita'
           ? { fixedCachetARS: 0, hatEnabled: true }
           : {
               percentageConfig: {
@@ -171,7 +214,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
 
     setEconomicTerms(initialTerms);
     setNote('');
-  }, [isOpen, opportunity, existingProposal, mode, currentVenue?.id, ownedVenues]);
+  }, [isOpen, opportunity, existingProposal, mode, currentVenue?.id, ownedVenues, barOpportunityProposals]);
 
   if (!isOpen || !opportunity) return null;
 
@@ -215,6 +258,9 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           },
         ];
 
+  const selectedVenueHasActiveProposal =
+    mode === 'create' && Boolean(selectedVenueId) && activeProposalVenueIds.has(selectedVenueId);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -224,18 +270,31 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       return;
     }
 
+    if (selectedVenueHasActiveProposal) {
+      setFormError('Ya tenés una propuesta pendiente de revisión con este local para esta oportunidad.');
+      return;
+    }
+
     const effectiveExpiresAt = `${proposedDate || offsetIsoDate(4)}T23:59:00-03:00`;
 
     if (mode === 'create') {
+      const acceptedEntry: PublicEntryMode =
+        opportunity.expectedEconomicTerms.remunerationMode === 'a_la_gorra'
+          ? 'gratuita'
+          : opportunity.expectedEconomicTerms.remunerationMode === 'porcentaje_entradas'
+          ? 'paga'
+          : opportunity.publicEntryMode === 'a_la_gorra'
+          ? 'gratuita'
+          : opportunity.publicEntryMode;
       const effectiveTerms =
         barDecision === 'aceptar_todo'
           ? sanitizeEconomicTermsForMode(
               opportunity.expectedEconomicTerms,
-              opportunity.publicEntryMode
+              acceptedEntry
             )
           : economicTerms;
       const effectiveEntry =
-        barDecision === 'aceptar_todo' ? opportunity.publicEntryMode : publicEntryMode;
+        barDecision === 'aceptar_todo' ? acceptedEntry : publicEntryMode;
       const effectivePrice =
         effectiveEntry === 'paga'
           ? barDecision === 'aceptar_todo'
@@ -412,11 +471,15 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                     onChange={(e) => setSelectedVenueId(e.target.value)}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                   >
-                    {ownedVenues.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name} · {v.neighborhood} (Cap: {v.capacity} pers.)
-                      </option>
-                    ))}
+                    {ownedVenues.map((v) => {
+                      const isPending = activeProposalVenueIds.has(v.id);
+                      return (
+                        <option key={v.id} value={v.id} disabled={isPending}>
+                          {v.name} · {v.neighborhood} (Cap: {v.capacity} pers.)
+                          {isPending ? ' · Propuesta pendiente' : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
@@ -599,10 +662,18 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={noOwnedVenues || Boolean(venueConflict) || Boolean(musicianConflict)}
+              disabled={
+                noOwnedVenues ||
+                selectedVenueHasActiveProposal ||
+                Boolean(venueConflict) ||
+                Boolean(musicianConflict)
+              }
               data-testid="submit-bar-proposal-btn"
               className={`min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-colors ${
-                noOwnedVenues || venueConflict || musicianConflict
+                noOwnedVenues ||
+                selectedVenueHasActiveProposal ||
+                venueConflict ||
+                musicianConflict
                   ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
               }`}

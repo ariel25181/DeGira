@@ -973,22 +973,24 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               </span>
                             )}
 
-                            <button
-                              onClick={() => {
-                                setCounterCachetType(bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
-                                setCounterAmountText(
-                                  bid.proposedCachetARS > 0
-                                    ? String(bid.proposedCachetARS)
-                                    : String(event?.baseCachetARS || 70000)
-                                );
-                                setCounterNote('');
-                                setNegError(null);
-                                setCounterInputId(isCounteringThis ? null : bid.id);
-                              }}
-                              className="py-2 px-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
-                            >
-                              {bid.status === 'contraoferta_bar' ? 'Ajustar Contraoferta' : 'Contraproponer'}
-                            </button>
+                            {bid.status !== 'contraoferta_bar' && (
+                              <button
+                                onClick={() => {
+                                  setCounterCachetType(bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
+                                  setCounterAmountText(
+                                    bid.proposedCachetARS > 0
+                                      ? String(bid.proposedCachetARS)
+                                      : String(event?.baseCachetARS || 70000)
+                                  );
+                                  setCounterNote('');
+                                  setNegError(null);
+                                  setCounterInputId(isCounteringThis ? null : bid.id);
+                                }}
+                                className="py-2 px-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
+                              >
+                                Contraproponer
+                              </button>
+                            )}
 
                             <button
                               onClick={() => {

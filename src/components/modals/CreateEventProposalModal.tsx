@@ -518,7 +518,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             <label className="block text-[11px] font-bold text-slate-300">
               Modalidad de Remuneración al Músico:
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 data-testid="create-event-cachet-fijo"
@@ -535,47 +535,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                 }`}
               >
-                Monto Fijo (ARS)
-              </button>
-              <button
-                type="button"
-                data-testid="create-event-cachet-porcentaje"
-                onClick={() => {
-                  setRemunerationMode('porcentaje_entradas');
-                  setCachetType('fijo');
-                  setBaseCachetText('0');
-                  if (!percentageRateText || percentageRateText === '0') {
-                    setPercentageRateText('70');
-                  }
-                }}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                  remunerationMode === 'porcentaje_entradas'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
-                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                % de Entradas
-              </button>
-              <button
-                type="button"
-                data-testid="create-event-cachet-mixto"
-                onClick={() => {
-                  setRemunerationMode('mixto');
-                  setCachetType('fijo');
-                  if (baseCachetText === '0' || baseCachetText === '') {
-                    setBaseCachetText('40000');
-                  }
-                  if (!percentageRateText || percentageRateText === '0') {
-                    setPercentageRateText('40');
-                  }
-                }}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                  remunerationMode === 'mixto'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
-                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                Mixto (Fijo + %)
+                Caché fijo
               </button>
               <button
                 type="button"
@@ -594,6 +554,29 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 }`}
               >
                 🎩 A la gorra
+              </button>
+              <button
+                type="button"
+                data-testid="create-event-cachet-porcentaje"
+                onClick={() => {
+                  setRemunerationMode('porcentaje_entradas');
+                  setCachetType('fijo');
+                  setBaseCachetText('0');
+                  setIsFreeEntry(false);
+                  if (ticketPriceText === '0' || ticketPriceText === '') {
+                    setTicketPriceText('8000');
+                  }
+                  if (!percentageRateText || percentageRateText === '0') {
+                    setPercentageRateText('70');
+                  }
+                }}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  remunerationMode === 'porcentaje_entradas'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                Porcentaje de entradas
               </button>
             </div>
 
@@ -720,12 +703,16 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 <button
                   type="button"
                   data-testid="create-event-ticket-free"
+                  disabled={remunerationMode === 'porcentaje_entradas'}
                   onClick={() => {
+                    if (remunerationMode === 'porcentaje_entradas') return;
                     setIsFreeEntry(true);
                     setTicketPriceText('0');
                   }}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
-                    isFreeEntry || remunerationMode === 'a_la_gorra'
+                    remunerationMode === 'porcentaje_entradas'
+                      ? 'bg-slate-900/50 text-slate-500 border-slate-800/70 opacity-45 cursor-not-allowed'
+                      : isFreeEntry || remunerationMode === 'a_la_gorra'
                       ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow'
                       : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                   }`}
@@ -733,9 +720,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   🎫 Entrada Gratis ($ 0)
                 </button>
               </div>
-              {isFreeEntry && (
+              {(isFreeEntry || remunerationMode === 'a_la_gorra') && (
                 <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-[11px] text-emerald-200">
-                  Entrada Gratis ($ 0): el público obtiene confirmación y pase QR al instante sin transferencia bancaria.
+                  {remunerationMode === 'a_la_gorra'
+                    ? 'Entrada Gratis ($ 0) es la única opción para modalidad A la gorra.'
+                    : 'Entrada Gratis ($ 0): el público obtiene confirmación y pase QR al instante sin transferencia bancaria.'}
                 </div>
               )}
             </div>
