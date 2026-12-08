@@ -95,18 +95,9 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                 <span>Publicar Fecha Libre ({currentMusician?.stageName})</span>
               </button>
             ) : (
-              <div className="flex items-center space-x-2 text-xs">
-                <span className="text-slate-400">¿Sos músico?</span>
-                <button
-                  onClick={() => {
-                    setRole('musico');
-                    onOpenPublishModal();
-                  }}
-                  className="text-cyan-400 hover:text-cyan-300 font-bold underline"
-                >
-                  Cambiar a Modo Músico y Avisar que tenés fecha libre
-                </button>
-              </div>
+              <p className="text-xs text-slate-400">
+                Publicaciones activas de músicos y bandas disponibles en CABA.
+              </p>
             )}
           </div>
         </div>

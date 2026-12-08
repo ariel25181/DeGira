@@ -21,6 +21,7 @@ import { NotificationsDrawer } from './components/modals/NotificationsDrawer.tsx
 import { ShareModal } from './components/modals/ShareModal.tsx';
 import { FeedbackModal } from './components/modals/FeedbackModal.tsx';
 import { GitHubPushModal } from './components/modals/GitHubPushModal.tsx';
+import { SignOutConfirmModal } from './components/modals/SignOutConfirmModal.tsx';
 import { PWAInstallBanner, PWAInstallGuideModal } from './components/PWAInstallBanner.tsx';
 import { PWAUpdateBanner } from './components/PWAUpdateBanner.tsx';
 import { SessionProvider, useSession } from './context/SessionContext.tsx';
@@ -106,6 +107,7 @@ function MainApp() {
   const [isFeedbackOpen, setIsFeedbackOpen] = useState<boolean>(false);
   const [feedbackScreenshot, setFeedbackScreenshot] = useState<string | undefined>(undefined);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState<boolean>(false);
+  const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState<boolean>(false);
 
   const handleOpenFeedback = () => {
     setFeedbackScreenshot(captureAppScreenshotSync());
@@ -331,12 +333,12 @@ function MainApp() {
     setIsOnboardingOpen(true);
   };
 
-  const handleRestartOnboarding = () => {
-    setIsTourOnly(false);
-    setIsOnboardingOpen(true);
+  const requestSignOut = () => {
+    setIsSignOutConfirmOpen(true);
   };
 
-  const handleSignOut = async () => {
+  const handleConfirmSignOut = async () => {
+    setIsSignOutConfirmOpen(false);
     setIsPendingReviewsReminderOpen(false);
     try {
       await signOut();
@@ -379,11 +381,10 @@ function MainApp() {
           onSelectTab={setActiveTab}
           onOpenIconMenu={() => setIsIconMenuOpen(true)}
           onRestartTour={handleRestartTour}
-          onChangeRole={handleRestartOnboarding}
           onOpenShare={() => setIsShareOpen(true)}
           onOpenFeedback={handleOpenFeedback}
           onOpenInstall={() => setIsInstallGuideOpen(true)}
-          onSignOut={handleSignOut}
+          onSignOut={requestSignOut}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
         />
 
@@ -413,12 +414,14 @@ function MainApp() {
 
           <div className="flex items-center space-x-2 shrink-0">
             <button
-              onClick={handleSignOut}
+              type="button"
+              data-testid="greeting-signout-btn"
+              onClick={requestSignOut}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 hover:text-red-300 font-bold text-xs transition-colors"
-              title="Cerrar sesión o cambiar de cuenta de prueba"
+              title="Cerrar sesión"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Cambiar Cuenta</span>
+              <span>Cerrar sesión</span>
             </button>
           </div>
         </div>
@@ -551,7 +554,7 @@ function MainApp() {
               onOpenReviewModal={handleOpenReviewModal}
               onOpenReview360={handleOpenReview360}
               onSelectTab={setActiveTab}
-              onSignOut={handleSignOut}
+              onSignOut={requestSignOut}
               requestedSpectatorTab={spectatorTabRequest}
             />
           )}
@@ -659,10 +662,16 @@ function MainApp() {
           setViewingTarget(null);
         }}
         onRestartTour={handleRestartTour}
-        onChangeRole={handleRestartOnboarding}
         onOpenShare={() => setIsShareOpen(true)}
         onOpenFeedback={handleOpenFeedback}
-        onSignOut={handleSignOut}
+        onSignOut={requestSignOut}
+      />
+
+      <SignOutConfirmModal
+        isOpen={isSignOutConfirmOpen}
+        userDisplayName={userDisplayName}
+        onCancel={() => setIsSignOutConfirmOpen(false)}
+        onConfirm={handleConfirmSignOut}
       />
 
       {/* Full Onboarding Flow: 1. Role Selection -> 2. Auth Gate -> 3. Guided Tour -> 4. Icon Menu */}

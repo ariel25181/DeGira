@@ -644,6 +644,7 @@ export function getSlotDisplayState(params: {
   }
 
   const eventAllowsBidding =
+    !proposal.isDirectEvent &&
     !isEventArchived(proposal) &&
     (proposal.status === 'propuesta' || proposal.status === 'para_publicar');
 
@@ -672,6 +673,14 @@ export function canSubmitBidForSlot(params: {
   musicianId: string;
 }): { allowed: boolean; reason?: string } {
   const { proposal, slot, slotBids, musicianId } = params;
+
+  if (proposal.isDirectEvent) {
+    return {
+      allowed: false,
+      reason:
+        'Este evento se publicó sin convocatoria (Cartelera y Ticketera). Convocatorias, negociaciones y propuestas: No aplica.',
+    };
+  }
 
   if (isEventArchived(proposal)) {
     return {
@@ -735,6 +744,9 @@ export function hasOpenSlotsInProposal(
   proposal: EventProposal,
   slotBids: MusicianSlotBid[] = []
 ): boolean {
+  if (proposal.isDirectEvent) {
+    return false;
+  }
   return proposal.slots.some((slot) => {
     const bidsForSlot = slotBids.filter(
       (b) => b.eventId === proposal.id && b.slotId === slot.id
@@ -794,6 +806,9 @@ export function isEventVisibleInConvocatorias(params: {
   const effectiveStatus = getEffectiveEventStatus(proposal, nowMs);
 
   if (role === 'bar') {
+    if (proposal.isDirectEvent && proposal.directCreatorRole === 'musico') {
+      return false;
+    }
     if (viewerVenueId && proposal.venueId !== viewerVenueId) {
       return false;
     }
@@ -802,6 +817,15 @@ export function isEventVisibleInConvocatorias(params: {
   }
 
   if (role === 'musico') {
+    if (proposal.isDirectEvent) {
+      return Boolean(
+        musicianId &&
+          proposal.directCreatorRole === 'musico' &&
+          proposal.directCreatorId === musicianId &&
+          effectiveStatus !== 'archivado'
+      );
+    }
+
     if (
       effectiveStatus === 'archivado' ||
       effectiveStatus === 'cancelada' ||
@@ -1575,7 +1599,7 @@ export function applyPublishEventTransition(params: {
   const hasConfirmedSlot = target.slots.some(
     (s) => s.status === 'confirmado' || Boolean(s.assignedMusicianId)
   );
-  if (!hasConfirmedSlot) {
+  if (!hasConfirmedSlot && !target.isDirectEvent) {
     return { ok: false, message: 'Se requiere al menos un horario confirmado para publicar.' };
   }
 
@@ -1645,6 +1669,8 @@ export function applyCancelEventTransition(params: {
   slotBids: MusicianSlotBid[];
   eventId: string;
   actorVenueId?: string;
+  actorMusicianId?: string;
+  actorLabel?: string;
   reason?: string;
   reservations?: Array<Pick<PublicEventReservation, 'eventId' | 'status' | 'totalARS'>>;
   nowMs?: number;
@@ -1664,6 +1690,8 @@ export function applyCancelEventTransition(params: {
     slotBids,
     eventId,
     actorVenueId,
+    actorMusicianId,
+    actorLabel,
     reason,
     reservations = [],
     nowMs = Date.now(),
@@ -1675,7 +1703,17 @@ export function applyCancelEventTransition(params: {
   if (!target) {
     return { ok: false, message: 'Evento no encontrado.' };
   }
-  if (actorVenueId && target.venueId !== actorVenueId) {
+  const isMusicianDirect = Boolean(
+    target.isDirectEvent && target.directCreatorRole === 'musico'
+  );
+  if (isMusicianDirect) {
+    if (actorMusicianId && target.directCreatorId !== actorMusicianId) {
+      return { ok: false, message: 'No podés cancelar un evento creado por otro músico.' };
+    }
+    if (!actorMusicianId && actorVenueId) {
+      return { ok: false, message: 'Solo el músico creador puede cancelar este evento directo.' };
+    }
+  } else if (actorVenueId && target.venueId !== actorVenueId) {
     return { ok: false, message: 'No podés cancelar un evento de otro bar.' };
   }
   if (isEventArchived(target, nowMs)) {
@@ -1705,7 +1743,11 @@ export function applyCancelEventTransition(params: {
             cachetARS: b.proposedCachetARS,
             ...(b.cachetType ? { cachetType: b.cachetType } : {}),
             note: reason?.trim()
-              ? `El bar canceló el evento: ${reason.trim()}`
+              ? isMusicianDirect
+                ? `El músico canceló el evento: ${reason.trim()}`
+                : `El bar canceló el evento: ${reason.trim()}`
+              : isMusicianDirect
+              ? 'El músico canceló este evento.'
               : 'El bar canceló este evento.',
             createdAt: nowIso,
           },
@@ -1717,14 +1759,20 @@ export function applyCancelEventTransition(params: {
     return b;
   });
 
+  const actorDisplay =
+    actorLabel ||
+    (isMusicianDirect ? target.directLineupDescription || 'Banda / Músico' : target.venueName);
+
   const updatedEvent: EventProposal = {
     ...target,
     status: 'cancelada',
     cancelledAt: nowIso,
     lastActionAt: nowIso,
-    lastActionActor: target.venueName,
+    lastActionActor: actorDisplay,
     lastActionSummary: reason?.trim()
       ? `Evento cancelado: ${reason.trim()}`
+      : isMusicianDirect
+      ? 'La banda/músico canceló el evento'
       : 'El bar canceló el evento',
   };
 

@@ -235,10 +235,10 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
     assert.strictEqual(screen.getByTestId('current-tab').textContent, 'convocatorias');
   });
 
-  it('RoleIconMenuModal renders all activities for the role and allows selection', () => {
+  it('RoleIconMenuModal renders all activities for the role and triggers Cerrar sesión instead of role switching', () => {
     let selected: string | null = null;
     let tourRestarted = false;
-    let roleChanged = false;
+    let signedOut = false;
 
     render(
       <RoleIconMenuModal
@@ -248,7 +248,7 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
         activeTab="convocatorias"
         onSelectTab={(id) => { selected = id; }}
         onRestartTour={() => { tourRestarted = true; }}
-        onChangeRole={() => { roleChanged = true; }}
+        onSignOut={() => { signedOut = true; }}
       />
     );
 
@@ -258,6 +258,7 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
     screen.getByText('Mis Eventos & Estados');
     screen.getByText('Mi Bar & Control de Puerta');
     assert.strictEqual(screen.queryByText('Postulaciones de Músicos'), null);
+    assert.strictEqual(screen.queryByText('Cambiar Rol'), null);
 
     // Click on an activity card
     fireEvent.click(screen.getByText('Mi Bar & Control de Puerta'));
@@ -267,8 +268,8 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
     fireEvent.click(screen.getByText('Tour'));
     assert.strictEqual(tourRestarted, true);
 
-    fireEvent.click(screen.getByText('Cambiar Rol'));
-    assert.strictEqual(roleChanged, true);
+    fireEvent.click(screen.getByText('Cerrar sesión'));
+    assert.strictEqual(signedOut, true);
   });
 
   it('renders Compartir and Feedback buttons in OnboardingFlow and triggers callbacks', async () => {

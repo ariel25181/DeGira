@@ -27,7 +27,6 @@ interface HeaderProps {
   onSelectTab: (tab: string) => void;
   onOpenIconMenu?: () => void;
   onRestartTour?: () => void;
-  onChangeRole?: () => void;
   onOpenShare?: () => void;
   onOpenFeedback?: () => void;
   onOpenInstall?: () => void;
@@ -42,7 +41,6 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectTab,
   onOpenIconMenu,
   onRestartTour,
-  onChangeRole,
   onOpenShare,
   onOpenFeedback,
   onOpenInstall,
@@ -213,6 +211,7 @@ export const Header: React.FC<HeaderProps> = ({
           {onSignOut && (
             <button
               type="button"
+              data-testid="header-signout-btn"
               onClick={onSignOut}
               title="Cerrar sesión"
               aria-label="Cerrar sesión"

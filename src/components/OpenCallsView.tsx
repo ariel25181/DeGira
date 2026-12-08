@@ -26,6 +26,7 @@ import {
   ExternalLink,
   Lock,
   AlertTriangle,
+  Ticket,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { CachetMode, EventProposal, EventSlot, MusicianSlotBid } from '../types/index.ts';
@@ -58,10 +59,18 @@ import {
 } from '../utils/eventHierarchy.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { CreateEventProposalModal } from './modals/CreateEventProposalModal.tsx';
+import { CreateDirectMusicianEventModal } from './modals/CreateDirectMusicianEventModal.tsx';
 import { MusicianBidModal } from './modals/MusicianBidModal.tsx';
 import { CreateMusicianOpportunityModal } from './modals/CreateMusicianOpportunityModal.tsx';
 import { MusicianOpportunitiesSection } from './opportunities/MusicianOpportunitiesSection.tsx';
 import { formatEconomicTermsSummary } from '../utils/musicianOpportunities.ts';
+import {
+  buildPrefilledOpportunityDraftFromDirectEvent,
+  canConvertDirectEventToCall,
+  countActiveReservationsForEvent,
+  isDirectEventCreator,
+  type OpportunityPrefillDraft,
+} from '../utils/directEvents.ts';
 
 interface OpenCallsViewProps {
   onOpenPublishModal?: () => void;
@@ -78,7 +87,6 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 }) => {
   const {
     role,
-    setRole,
     venues,
     ownedVenues,
     currentVenue,
@@ -95,6 +103,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     publishEventProposal,
     updateEventProposal,
     cancelEventProposal,
+    convertBarDirectEventToCall,
     sendAdminUrgency,
     respondToSlotBid,
     musicianOpportunities,
@@ -103,7 +112,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
   const [viewMode, setViewMode] = useState<'bar_calls' | 'musician_opps'>('bar_calls');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isCreateDirectMusicianModalOpen, setIsCreateDirectMusicianModalOpen] = useState(false);
   const [isCreateOpportunityModalOpen, setIsCreateOpportunityModalOpen] = useState(false);
+  const [prefillOpportunityDraft, setPrefillOpportunityDraft] = useState<OpportunityPrefillDraft | null>(null);
   const [biddingEvent, setBiddingEvent] = useState<EventProposal | null>(null);
   const [biddingSlot, setBiddingSlot] = useState<EventSlot | null>(null);
 
@@ -180,6 +191,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const classifyMusicianProposal = (
     p: EventProposal
   ): 'abiertas' | 'cerradas' | null => {
+    if (p.isDirectEvent) {
+      return null;
+    }
     const eff = getEffectiveEventStatus(p, nowTickMs);
     if (eff === 'cancelada' || eff === 'archivado') {
       return null;
@@ -319,6 +333,16 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         }).length
       : 0;
 
+  const myDirectMusicianEvents =
+    role === 'musico' && resolvedViewerMusicianId
+      ? eventProposals.filter(
+          (p) =>
+            Boolean(p.isDirectEvent) &&
+            p.directCreatorRole === 'musico' &&
+            p.directCreatorId === resolvedViewerMusicianId
+        )
+      : [];
+
   return (
     <div className="space-y-5 pb-24">
       {/* Banner */}
@@ -410,23 +434,34 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   <Music className="w-4 h-4" />
                   <span>Mostrando convocatorias abiertas para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
                 </span>
-                <button
-                  type="button"
-                  data-testid="open-create-opportunity-btn"
-                  onClick={() => setIsCreateOpportunityModalOpen(true)}
-                  className="min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Crear oportunidad para bares</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="open-create-direct-musician-event-btn"
+                    onClick={() => setIsCreateDirectMusicianModalOpen(true)}
+                    className="min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
+                  >
+                    <Ticket className="w-4 h-4" />
+                    <span>Publicar Evento Directo (Ticketera)</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="open-create-opportunity-btn"
+                    onClick={() => {
+                      setPrefillOpportunityDraft(null);
+                      setIsCreateOpportunityModalOpen(true);
+                    }}
+                    className="min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Crear oportunidad para bares</span>
+                  </button>
+                </div>
               </div>
             ) : (
-              <button
-                onClick={() => setRole('musico')}
-                className="text-xs text-amber-400 underline font-semibold"
-              >
-                ¿Querés postularte como músico? Cambiá al perfil de Músico
-              </button>
+              <p className="text-xs text-slate-400">
+                Para postularte a convocatorias o publicar fechas debés ingresar con una cuenta de Músico o Bar.
+              </p>
             )}
           </div>
         </div>
@@ -589,47 +624,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         </div>
       )}
 
-      {/* Proposals List */}
-      <div className="space-y-4">
-        {visibleProposals.length === 0 ? (
-          <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-3">
-            <p className="text-slate-300 font-medium">
-              {role === 'bar' && barLocalVenues.length === 0 && barScopedEvents.length === 0
-                ? 'Todavía no tenés locales ni fechas creadas.'
-                : 'No hay propuestas en este estado.'}
-            </p>
-            <p className="text-xs text-slate-500">
-              {role === 'musico'
-                ? musicianCascade?.effectiveStatus === 'abiertas'
-                  ? 'No hay convocatorias abiertas en este filtro. Las fechas publicadas donde acordaste pasan a "Publicadas / Completas".'
-                  : musicianCascade?.effectiveStatus === 'a_calificar'
-                  ? 'Aquí aparecerán los eventos que finalizaste con el bar y tienen calificación pendiente.'
-                  : 'Todavía no tenés eventos publicados o completos en los que hayas acordado.'
-                : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
-                ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
-                : barLocalVenues.length === 0
-                ? 'Creá tu primer local y evento con el botón "Crear Local y Proponer Fecha".'
-                : 'Creá una nueva propuesta con el botón superior.'}
-            </p>
-            {role === 'bar' && barScopedEvents.length > 0 && barStatusFilter !== 'todos' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setBarStatusFilter('todos');
-                  setBarEventFilter('todos');
-                }}
-                className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
-              >
-                Ver Todas ({barScopedEvents.length})
-              </button>
-            )}
-          </div>
-        ) : (() => {
-          const renderProposalCard = (proposal: EventProposal) => {
-            const isExpanded =
-              role === 'bar'
-                ? !collapsedBarProposalIds[proposal.id]
-                : expandedProposalId === proposal.id;
+      {/* Proposals & Direct Events List */}
+      {(() => {
+        const renderProposalCard = (proposal: EventProposal) => {
+          const isExpanded =
+            role === 'bar'
+              ? !collapsedBarProposalIds[proposal.id]
+              : expandedProposalId === proposal.id;
             const effectiveStatus = getEffectiveEventStatus(proposal);
             const pendingReviewItem = pendingReviewByEventId.get(proposal.id);
             const isArchived = effectiveStatus === 'archivado';
@@ -666,7 +667,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               >
                 {/* Header */}
                 <div className="p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-3">
+                  <div className="flex flex-col-reverse gap-2.5">
                     <div className="flex items-start space-x-3 min-w-0 flex-1 w-full">
                       <img
                         src={proposal.venuePhoto}
@@ -707,7 +708,16 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
 
                     {/* Status Badge */}
-                    <div className="shrink-0 self-start flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {proposal.isDirectEvent && (
+                        <span
+                          data-testid={`direct-event-badge-${proposal.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                        >
+                          <Ticket className="w-3 h-3" />
+                          <span>Sin convocatoria • Cartelera & Ticketera</span>
+                        </span>
+                      )}
                       {pendingReviewItem && (
                         <>
                           <span
@@ -760,8 +770,31 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
                   </div>
 
+                  {/* Direct Event Details Summary */}
+                  {proposal.isDirectEvent && (
+                    <div
+                      data-testid={`direct-event-summary-${proposal.id}`}
+                      className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-xs space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-emerald-300 font-bold">
+                        <span>{proposal.directEventType || 'Fecha en vivo'}</span>
+                        <span className="text-slate-400 font-normal">• Horario: {proposal.startTime} a {proposal.endTime} hs</span>
+                      </div>
+                      {proposal.directLineupDescription && (
+                        <p className="text-[11px] text-slate-200">
+                          <strong className="text-slate-300">Bandas / Músicos:</strong> {proposal.directLineupDescription}
+                        </p>
+                      )}
+                      {proposal.directPaymentSummary && (
+                        <p className="text-[11px] text-emerald-200/90">
+                          <strong className="text-slate-300">Modalidad de pago y entrada:</strong> {proposal.directPaymentSummary}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Origin indicator for musician-initiated confirmed events */}
-                  {proposal.originType === 'musico' && (
+                  {proposal.originType === 'musico' && !proposal.isDirectEvent && (
                     <div
                       data-testid={`event-origin-musico-${proposal.id}`}
                       className="text-[11px] font-semibold text-cyan-300 flex flex-wrap items-center gap-2"
@@ -837,18 +870,38 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
                   )}
 
-                  {/* Rider Summary */}
-                  <div className="p-3 bg-slate-950/50 rounded-xl border border-slate-800 text-xs space-y-1">
-                    <div className="flex items-center gap-1.5 text-slate-300 font-bold">
-                      <Speaker className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Equipamiento provisto por el Bar:</span>
+                  {/* Rider Summary (hidden for musician-created direct events) */}
+                  {!(proposal.isDirectEvent && proposal.directCreatorRole === 'musico') && (
+                    <div className="p-3 bg-slate-950/50 rounded-xl border border-slate-800 text-xs space-y-1">
+                      <div className="flex items-center gap-1.5 text-slate-300 font-bold">
+                        <Speaker className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Equipamiento provisto por el Bar:</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Escenario {proposal.rider?.stageSize || 'Estándar'} • Sonido: {proposal.rider?.soundSystem || 'PA de sala'} • Luces: {proposal.rider?.lighting || 'Iluminación básica'}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-400">
-                      Escenario {proposal.rider?.stageSize || 'Estándar'} • Sonido: {proposal.rider?.soundSystem || 'PA de sala'} • Luces: {proposal.rider?.lighting || 'Iluminación básica'}
-                    </p>
-                  </div>
+                  )}
 
-                  {/* Slots List */}
+                  {/* Slots List OR Non-applicable calls notice for Direct Events */}
+                  {proposal.isDirectEvent ? (
+                    <div
+                      data-testid={`direct-event-calls-na-${proposal.id}`}
+                      className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    >
+                      <div className="space-y-0.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Convocatorias, negociaciones y propuestas
+                        </span>
+                        <span className="text-slate-200 font-semibold">
+                          No aplica — evento publicado directamente para cartelera y venta de entradas.
+                        </span>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 font-bold text-[11px] shrink-0 self-start sm:self-center">
+                        No aplica • {proposal.startTime} a {proposal.endTime} hs
+                      </span>
+                    </div>
+                  ) : (
                   <div className="space-y-2">
                     <span className="text-slate-300 text-xs font-bold block">
                       Horarios y Músicos Solicitados ({proposal.slots.length}):
@@ -956,6 +1009,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       })}
                     </div>
                   </div>
+                  )}
 
                   {/* Bar actions to Move to 'para_publicar', 'publicada', or inline cancel / urgency */}
                   {role === 'bar' && (() => {
@@ -988,7 +1042,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
                         {!isReadOnly && (
                           <div className="flex flex-wrap items-center gap-2">
-                            {effectiveStatus === 'propuesta' && hasAtLeastOneSlotCovered && (
+                            {!proposal.isDirectEvent && effectiveStatus === 'propuesta' && hasAtLeastOneSlotCovered && (
                               <button
                                 type="button"
                                 onClick={() => handleMoveToParaPublicar(proposal.id)}
@@ -999,7 +1053,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             )}
 
                             {(effectiveStatus === 'para_publicar' ||
-                              (effectiveStatus === 'propuesta' && hasAtLeastOneSlotCovered)) && (
+                              (effectiveStatus === 'propuesta' && (hasAtLeastOneSlotCovered || proposal.isDirectEvent))) && (
                               <button
                                 type="button"
                                 onClick={() => handleBarPublish(proposal.id)}
@@ -1164,9 +1218,211 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     );
                   })()}
 
+                  {/* Direct event 5-business-day conversion to proposal/call */}
+                  {proposal.isDirectEvent &&
+                    !isReadOnly &&
+                    isDirectEventCreator({
+                      event: proposal,
+                      role,
+                      venueId: currentVenue?.id,
+                      musicianId: resolvedViewerMusicianId,
+                    }) &&
+                    (() => {
+                      const activeReservationsCount = countActiveReservationsForEvent(
+                        proposal.id,
+                        publicEventReservations
+                      );
+                      const conversionCheck = canConvertDirectEventToCall({
+                        event: proposal,
+                        activeReservationsCount,
+                        actorRole: role,
+                        actorVenueId: currentVenue?.id,
+                        actorMusicianId: resolvedViewerMusicianId,
+                        nowMs: nowTickMs,
+                      });
+                      return (
+                        <div
+                          data-testid={`direct-event-convert-panel-${proposal.id}`}
+                          className="p-3 rounded-xl bg-slate-950/90 border border-amber-500/30 space-y-2"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div className="space-y-0.5 text-xs">
+                              <p className="font-bold text-amber-300">
+                                {role === 'bar'
+                                  ? '¿Necesitás convocar músicos o bandas bajo propuestas?'
+                                  : '¿Necesitás convocar bares bajo propuestas y negociación?'}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {conversionCheck.allowed
+                                  ? `Habilitado hasta 5 días hábiles antes del evento${
+                                      conversionCheck.deadlineIso
+                                        ? ` (límite: ${formatDateBA(conversionCheck.deadlineIso)})`
+                                        : ''
+                                    } — restan ${conversionCheck.businessDaysRemaining} días hábiles.`
+                                  : conversionCheck.reason}
+                              </p>
+                            </div>
+                            {role === 'bar' ? (
+                              <button
+                                type="button"
+                                disabled={!conversionCheck.allowed}
+                                data-testid={`convert-bar-direct-to-call-${proposal.id}`}
+                                onClick={() => {
+                                  const res = convertBarDirectEventToCall(proposal.id);
+                                  if (!res.ok) {
+                                    setCancelFeedback(res.message || 'No se pudo abrir la convocatoria.');
+                                  } else {
+                                    setCancelFeedback(
+                                      `"${proposal.title}" pasó a Convocatoria abierta para recibir propuestas de músicos.`
+                                    );
+                                  }
+                                }}
+                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-xs transition-colors shrink-0"
+                              >
+                                Convocar músicos (Propuestas)
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!conversionCheck.allowed}
+                                data-testid={`convert-musician-direct-to-call-${proposal.id}`}
+                                onClick={() => {
+                                  setPrefillOpportunityDraft(
+                                    buildPrefilledOpportunityDraftFromDirectEvent(
+                                      proposal,
+                                      currentMusician
+                                    )
+                                  );
+                                  setIsCreateOpportunityModalOpen(true);
+                                }}
+                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-xs transition-colors shrink-0"
+                              >
+                                Convocar bares (Propuestas)
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                  {/* Musician actions for their own direct events (Publish / Pause / Cancel) */}
+                  {role === 'musico' &&
+                    proposal.isDirectEvent &&
+                    isDirectEventCreator({
+                      event: proposal,
+                      role,
+                      venueId: currentVenue?.id,
+                      musicianId: resolvedViewerMusicianId,
+                    }) &&
+                    (() => {
+                      const musCancelPolicy = getBarCancellationPolicyState({
+                        event: proposal,
+                        reservations: publicEventReservations,
+                        nowMs: nowTickMs,
+                      });
+                      return (
+                        <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs text-slate-400">
+                              Código: <span className="font-mono text-amber-400 font-bold">{proposal.eventCode}</span>
+                            </div>
+                            {!isReadOnly && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') && (
+                                  <button
+                                    type="button"
+                                    data-testid={`musician-publish-direct-${proposal.id}`}
+                                    onClick={() => handleBarPublish(proposal.id)}
+                                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                                  >
+                                    <Send className="w-3.5 h-3.5" />
+                                    <span>Publicar en Cartelera</span>
+                                  </button>
+                                )}
+                                {effectiveStatus === 'publicada' && (
+                                  <button
+                                    type="button"
+                                    data-testid={`musician-pause-direct-${proposal.id}`}
+                                    onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 text-xs font-semibold transition-colors"
+                                  >
+                                    Pausar en Cartelera
+                                  </button>
+                                )}
+                                {musCancelPolicy.canCancel && (
+                                  <button
+                                    type="button"
+                                    data-testid={`musician-cancel-direct-${proposal.id}`}
+                                    onClick={() => {
+                                      setConfirmCancelEventId(
+                                        confirmCancelEventId === proposal.id ? null : proposal.id
+                                      );
+                                      setUrgencyEventId(null);
+                                      setCancelReason('');
+                                    }}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors flex items-center gap-1"
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>Cancelar Evento</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          {!isReadOnly && musCancelPolicy.canCancel && confirmCancelEventId === proposal.id && (
+                            <div
+                              data-testid={`musician-cancel-confirm-panel-${proposal.id}`}
+                              className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 space-y-2"
+                            >
+                              <p className="text-xs font-bold text-rose-200">
+                                ¿Confirmás cancelar "{proposal.title}"? Pasará a modo lectura y avisará al público con reserva.
+                              </p>
+                              <input
+                                type="text"
+                                placeholder="Motivo opcional para el público..."
+                                value={cancelReason}
+                                onChange={(e) => setCancelReason(e.target.value)}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                              />
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  data-testid={`musician-confirm-cancel-event-${proposal.id}`}
+                                  onClick={() => {
+                                    const res = cancelEventProposal(proposal.id, cancelReason);
+                                    if (res.ok) {
+                                      setConfirmCancelEventId(null);
+                                      setCancelReason('');
+                                      setCancelFeedback(`Se canceló "${proposal.title}". El evento quedó en modo lectura.`);
+                                    } else {
+                                      setCancelFeedback(res.message || 'No se pudo cancelar el evento.');
+                                    }
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-xs"
+                                >
+                                  Confirmar Cancelación
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmCancelEventId(null);
+                                    setCancelReason('');
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs"
+                                >
+                                  Volver
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                   {/* Musician actions to publish/pause confirmed musician-origin events in Cartelera */}
                   {role === 'musico' &&
                     proposal.originType === 'musico' &&
+                    !proposal.isDirectEvent &&
                     !isReadOnly &&
                     hasMusicianAgreedOnEvent(proposal, resolvedViewerMusicianId, slotBids) && (
                       <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -1199,33 +1455,35 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       </div>
                     )}
 
-                  {/* Toggle expand to see bids & negotiation (Bar shows expanded by default) */}
-                  {proposalBids.length > 0 ? (
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        data-testid={`toggle-negotiations-${proposal.id}`}
-                        onClick={() => toggleExpand(proposal.id)}
-                        className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
-                      >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>
-                          {role === 'bar'
-                            ? `Postulaciones y Negociaciones (${proposalBids.length})`
-                            : `Ver Negociaciones de Músicos (${proposalBids.length})`}
-                        </span>
-                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  ) : role === 'bar' ? (
-                    <div className="pt-2 text-[11px] text-slate-400">
-                      Sin postulaciones de músicos para este evento por ahora.
-                    </div>
-                  ) : null}
+                  {/* Toggle expand to see bids & negotiation (disabled on Direct Events) */}
+                  {!proposal.isDirectEvent && (
+                    proposalBids.length > 0 ? (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          data-testid={`toggle-negotiations-${proposal.id}`}
+                          onClick={() => toggleExpand(proposal.id)}
+                          className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          <span>
+                            {role === 'bar'
+                              ? `Postulaciones y Negociaciones (${proposalBids.length})`
+                              : `Ver Negociaciones de Músicos (${proposalBids.length})`}
+                          </span>
+                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    ) : role === 'bar' ? (
+                      <div className="pt-2 text-[11px] text-slate-400">
+                        Sin postulaciones de músicos para este evento por ahora.
+                      </div>
+                    ) : null
+                  )}
                 </div>
 
                 {/* Expanded Section: Slot Bids Grouped by Status under this Event */}
-                {isExpanded && proposalBids.length > 0 && (() => {
+                {!proposal.isDirectEvent && isExpanded && proposalBids.length > 0 && (() => {
                   const bidGroupsByBucket = new Map<BarBidHierarchyBucket, MusicianSlotBid[]>();
                   for (const bKey of BAR_BID_BUCKET_ORDER) bidGroupsByBucket.set(bKey, []);
                   for (const bid of proposalBids) {
@@ -1819,66 +2077,48 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             );
           };
 
-          if (role === 'bar' && barStatusFilter === 'todos') {
-            const byState = new Map<EventDisplayState, EventProposal[]>();
-            for (const st of EVENT_DISPLAY_STATE_ORDER) byState.set(st, []);
-            for (const ev of visibleProposals) {
-              const st = getEventDisplayStateForActor(ev, pendingReviewByEventId, nowTickMs);
-              byState.get(st)!.push(ev);
-            }
-            const stateSections = EVENT_DISPLAY_STATE_ORDER
-              .map((state) => ({
-                state,
-                label: EVENT_DISPLAY_STATE_LABELS[state],
-                events: byState.get(state) || [],
-              }))
-              .filter((s) => s.events.length > 0);
-
-            return stateSections.map((sec) => (
-              <section
-                key={sec.state}
-                data-testid={`bar-events-group-${sec.state}`}
-                className="space-y-3"
-              >
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
-                  <span className="text-xs font-black uppercase tracking-wider text-amber-400">
-                    Estado: {sec.label}
-                  </span>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-slate-200">
-                    {sec.events.length} {sec.events.length === 1 ? 'evento' : 'eventos'}
-                  </span>
+          const renderProposalsContent = () => {
+            if (visibleProposals.length === 0) {
+              return (
+                <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-3">
+                  <p className="text-slate-300 font-medium">
+                    {role === 'bar' && barLocalVenues.length === 0 && barScopedEvents.length === 0
+                      ? 'Todavía no tenés locales ni fechas creadas.'
+                      : 'No hay propuestas en este estado.'}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {role === 'musico'
+                      ? musicianCascade?.effectiveStatus === 'abiertas'
+                        ? 'No hay convocatorias abiertas en este filtro. Las fechas publicadas donde acordaste pasan a "Publicadas / Completas".'
+                        : musicianCascade?.effectiveStatus === 'a_calificar'
+                        ? 'Aquí aparecerán los eventos que finalizaste con el bar y tienen calificación pendiente.'
+                        : 'Todavía no tenés eventos publicados o completos en los que hayas acordado.'
+                      : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
+                      ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
+                      : barLocalVenues.length === 0
+                      ? 'Creá tu primer local y evento con el botón "Crear Local y Proponer Fecha".'
+                      : 'Creá una nueva propuesta con el botón superior.'}
+                  </p>
+                  {role === 'bar' && barScopedEvents.length > 0 && barStatusFilter !== 'todos' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBarStatusFilter('todos');
+                        setBarEventFilter('todos');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
+                    >
+                      Ver Todas ({barScopedEvents.length})
+                    </button>
+                  )}
                 </div>
-                <div className="space-y-3">
-                  {sec.events.map(renderProposalCard)}
-                </div>
-              </section>
-            ));
-          }
-
-          if (role === 'musico') {
-            const byVenue = new Map<
-              string,
-              { venueId: string; venueName: string; venueNeighborhood: string; events: EventProposal[] }
-            >();
-            for (const ev of visibleProposals) {
-              const matched = venues.find((v) => v.id === ev.venueId);
-              const existing = byVenue.get(ev.venueId);
-              if (existing) {
-                existing.events.push(ev);
-              } else {
-                byVenue.set(ev.venueId, {
-                  venueId: ev.venueId,
-                  venueName: matched?.name || ev.venueName,
-                  venueNeighborhood: matched?.neighborhood || ev.venueNeighborhood,
-                  events: [ev],
-                });
-              }
+              );
             }
-            const venueSections = Array.from(byVenue.values());
-            return venueSections.map((vSec) => {
+
+            if (role === 'bar' && barStatusFilter === 'todos') {
               const byState = new Map<EventDisplayState, EventProposal[]>();
               for (const st of EVENT_DISPLAY_STATE_ORDER) byState.set(st, []);
-              for (const ev of vSec.events) {
+              for (const ev of visibleProposals) {
                 const st = getEventDisplayStateForActor(ev, pendingReviewByEventId, nowTickMs);
                 byState.get(st)!.push(ev);
               }
@@ -1890,51 +2130,135 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                 }))
                 .filter((s) => s.events.length > 0);
 
-              return (
+              return stateSections.map((sec) => (
                 <section
-                  key={vSec.venueId}
-                  data-testid={`musician-calls-venue-group-${vSec.venueId}`}
+                  key={sec.state}
+                  data-testid={`bar-events-group-${sec.state}`}
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span className="text-xs font-black text-slate-100 truncate">
-                        {vSec.venueName}
-                      </span>
-                      <span className="text-[11px] text-slate-400 hidden sm:inline">
-                        • {vSec.venueNeighborhood}
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-amber-300 shrink-0">
-                      {vSec.events.length} {vSec.events.length === 1 ? 'evento' : 'eventos'}
+                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wider text-amber-400">
+                      Estado: {sec.label}
+                    </span>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-slate-200">
+                      {sec.events.length} {sec.events.length === 1 ? 'evento' : 'eventos'}
                     </span>
                   </div>
-                  <div className="space-y-3 pl-0 sm:pl-2">
-                    {stateSections.map((stSec) => (
-                      <div key={stSec.state} className="space-y-2.5">
-                        <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
-                            {stSec.label}
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-400">
-                            {stSec.events.length}
-                          </span>
-                        </div>
-                        <div className="space-y-3">
-                          {stSec.events.map(renderProposalCard)}
-                        </div>
-                      </div>
-                    ))}
+                  <div className="space-y-3">
+                    {sec.events.map(renderProposalCard)}
                   </div>
                 </section>
-              );
-            });
-          }
+              ));
+            }
 
-          return visibleProposals.map(renderProposalCard);
+            if (role === 'musico') {
+              const byVenue = new Map<
+                string,
+                { venueId: string; venueName: string; venueNeighborhood: string; events: EventProposal[] }
+              >();
+              for (const ev of visibleProposals) {
+                const matched = venues.find((v) => v.id === ev.venueId);
+                const existing = byVenue.get(ev.venueId);
+                if (existing) {
+                  existing.events.push(ev);
+                } else {
+                  byVenue.set(ev.venueId, {
+                    venueId: ev.venueId,
+                    venueName: matched?.name || ev.venueName,
+                    venueNeighborhood: matched?.neighborhood || ev.venueNeighborhood,
+                    events: [ev],
+                  });
+                }
+              }
+              const venueSections = Array.from(byVenue.values());
+              return venueSections.map((vSec) => {
+                const byState = new Map<EventDisplayState, EventProposal[]>();
+                for (const st of EVENT_DISPLAY_STATE_ORDER) byState.set(st, []);
+                for (const ev of vSec.events) {
+                  const st = getEventDisplayStateForActor(ev, pendingReviewByEventId, nowTickMs);
+                  byState.get(st)!.push(ev);
+                }
+                const stateSections = EVENT_DISPLAY_STATE_ORDER
+                  .map((state) => ({
+                    state,
+                    label: EVENT_DISPLAY_STATE_LABELS[state],
+                    events: byState.get(state) || [],
+                  }))
+                  .filter((s) => s.events.length > 0);
+
+                return (
+                  <section
+                    key={vSec.venueId}
+                    data-testid={`musician-calls-venue-group-${vSec.venueId}`}
+                    className="space-y-3"
+                  >
+                    <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="text-xs font-black text-slate-100 truncate">
+                          {vSec.venueName}
+                        </span>
+                        <span className="text-[11px] text-slate-400 hidden sm:inline">
+                          • {vSec.venueNeighborhood}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-amber-300 shrink-0">
+                        {vSec.events.length} {vSec.events.length === 1 ? 'evento' : 'eventos'}
+                      </span>
+                    </div>
+                    <div className="space-y-3 pl-0 sm:pl-2">
+                      {stateSections.map((stSec) => (
+                        <div key={stSec.state} className="space-y-2.5">
+                          <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                              {stSec.label}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">
+                              {stSec.events.length}
+                            </span>
+                          </div>
+                          <div className="space-y-3">
+                            {stSec.events.map(renderProposalCard)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              });
+            }
+
+            return visibleProposals.map(renderProposalCard);
+          };
+
+          return (
+            <div className="space-y-6">
+              {role === 'musico' && myDirectMusicianEvents.length > 0 && (
+                <section
+                  data-testid="musician-direct-events-section"
+                  className="space-y-3"
+                >
+                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
+                    <span className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                      <Ticket className="w-4 h-4" />
+                      <span>Mis Eventos Directos (Cartelera & Ticketera)</span>
+                    </span>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-emerald-500/30 text-emerald-300">
+                      {myDirectMusicianEvents.length}
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {myDirectMusicianEvents.map(renderProposalCard)}
+                  </div>
+                </section>
+              )}
+
+              <div className="space-y-4">
+                {renderProposalsContent()}
+              </div>
+            </div>
+          );
         })()}
-      </div>
       </>
       )}
 
@@ -1944,11 +2268,24 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         onClose={() => setIsCreateModalOpen(false)}
       />
 
+      <CreateDirectMusicianEventModal
+        isOpen={isCreateDirectMusicianModalOpen}
+        onClose={() => setIsCreateDirectMusicianModalOpen(false)}
+        onCreated={() => setViewMode('bar_calls')}
+      />
+
       <CreateMusicianOpportunityModal
         isOpen={isCreateOpportunityModalOpen}
-        onClose={() => setIsCreateOpportunityModalOpen(false)}
-        onCreated={() => setViewMode('musician_opps')}
+        onClose={() => {
+          setIsCreateOpportunityModalOpen(false);
+          setPrefillOpportunityDraft(null);
+        }}
+        onCreated={() => {
+          setPrefillOpportunityDraft(null);
+          setViewMode('musician_opps');
+        }}
         onViewMusician={onViewMusician}
+        initialDraft={prefillOpportunityDraft}
       />
 
       <MusicianBidModal

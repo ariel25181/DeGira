@@ -8,7 +8,7 @@ interface BarDoorCheckInModalProps {
 }
 
 export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({ isOpen, onClose }) => {
-  const { currentVenue, publicEventReservations, checkInReservation } = useApp();
+  const { role, currentVenue, currentMusician, eventProposals, publicEventReservations, checkInReservation } = useApp();
   const [inputCode, setInputCode] = useState('');
   const [result, setResult] = useState<{
     success: boolean;
@@ -18,9 +18,28 @@ export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({ isOpen
 
   if (!isOpen) return null;
 
-  // Filtrar reservas confirmadas del bar actual
+  const musicianDirectEventIds = new Set(
+    role === 'musico' && currentMusician
+      ? eventProposals
+          .filter(
+            (ev) =>
+              ev.isDirectEvent &&
+              ev.directCreatorRole === 'musico' &&
+              ev.directCreatorId === currentMusician.id
+          )
+          .map((ev) => ev.id)
+      : []
+  );
+
+  // Filtrar reservas confirmadas del bar actual o eventos directos del músico
   const venueReservations = publicEventReservations.filter(
-    (r) => (currentVenue?.id ? r.venueId === currentVenue.id : false) && r.status === 'confirmada'
+    (r) =>
+      r.status === 'confirmada' &&
+      (role === 'musico'
+        ? musicianDirectEventIds.has(r.eventId)
+        : currentVenue?.id
+        ? r.venueId === currentVenue.id
+        : false)
   );
 
   const checkedInCount = venueReservations.filter((r) => r.checkInStatus === 'checked_in').length;
@@ -63,7 +82,10 @@ export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({ isOpen
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                {currentVenue?.name || 'Sin local activo'} • Validación de entradas y pases de acceso
+                {role === 'musico'
+                  ? `${currentMusician?.stageName || 'Mis Eventos Directos'}`
+                  : currentVenue?.name || 'Sin local activo'}{' '}
+                • Validación de entradas y pases de acceso
               </p>
             </div>
           </div>

@@ -1428,13 +1428,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     );
   }
 
-  // Pending & recently confirmed payment receipts scoped to the bar's owned venues
+  const musicianDirectEventIds = new Set(
+    !isVenue && !viewingTarget && currentMusician
+      ? eventProposals
+          .filter(
+            (ev) =>
+              ev.isDirectEvent &&
+              ev.directCreatorRole === 'musico' &&
+              ev.directCreatorId === currentMusician.id
+          )
+          .map((ev) => ev.id)
+      : []
+  );
+  const hasMusicianDirectEvents = !isVenue && !viewingTarget && musicianDirectEventIds.size > 0;
+
+  // Pending & recently confirmed payment receipts scoped to the bar's owned venues or musician's direct events
   const pendingReceipts = publicEventReservations.filter(
-    (r) => r.status === 'comprobante_subido' && (!r.venueId || ownedVenueIds.has(r.venueId))
+    (r) =>
+      r.status === 'comprobante_subido' &&
+      (isVenue ? !r.venueId || ownedVenueIds.has(r.venueId) : musicianDirectEventIds.has(r.eventId))
   );
   const confirmedReceipts = publicEventReservations.filter(
-    (r) => r.status === 'confirmada' && (!r.venueId || ownedVenueIds.has(r.venueId))
+    (r) =>
+      r.status === 'confirmada' &&
+      (isVenue ? !r.venueId || ownedVenueIds.has(r.venueId) : musicianDirectEventIds.has(r.eventId))
   );
+  const showComprobantesTab =
+    !viewingTarget &&
+    (isVenue || hasMusicianDirectEvents || pendingReceipts.length > 0 || confirmedReceipts.length > 0);
 
   return (
     <div className="space-y-5 pb-24 animate-in fade-in duration-200">
@@ -1582,6 +1603,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </button>
             </div>
           )}
+
+          {hasMusicianDirectEvents && (
+            <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-300">
+                Gestionás eventos directos publicados en Cartelera y Ticketera.
+              </div>
+              <button
+                type="button"
+                data-testid="musician-door-checkin-btn"
+                onClick={() => setShowDoorCheckInModal(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+              >
+                <span>🚪 Control de Puerta & Check-in QR</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1624,8 +1661,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
         )}
 
-        {isVenue && !viewingTarget && (
+        {showComprobantesTab && (
           <button
+            data-testid="profile-comprobantes-tab"
             onClick={() => setActiveTab('comprobantes')}
             className={`relative px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
               activeTab === 'comprobantes'
@@ -1854,7 +1892,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           </div>
 
                           {/* Musician interactions grouped by status under this Event */}
-                          {!evHierarchy || evHierarchy.statusGroups.length === 0 ? (
+                          {ev.isDirectEvent ? (
+                            <p className="text-[11px] text-emerald-300/90 font-semibold">
+                              Convocatorias, negociaciones y propuestas: No aplica (evento directo en cartelera y ticketera).
+                            </p>
+                          ) : !evHierarchy || evHierarchy.statusGroups.length === 0 ? (
                             <p className="text-[11px] text-slate-500">
                               Sin postulaciones o interacciones de músicos registradas para este evento.
                             </p>
@@ -2197,8 +2239,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         );
       })()}
 
-      {/* TAB: COMPROBANTES DE CLIENTES A CONFIRMAR POR EL BAR */}
-      {activeTab === 'comprobantes' && isVenue && (
+      {/* TAB: COMPROBANTES DE CLIENTES A CONFIRMAR POR EL BAR O MÚSICO DIRECTO */}
+      {activeTab === 'comprobantes' && showComprobantesTab && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -3058,7 +3100,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Sesión iniciada como {userDisplayName}
               </h4>
               <p className="text-[11px] text-slate-400 truncate">
-                Cerrá sesión para cambiar de perfil o acceder con otra cuenta.
+                Cerrá tu sesión actual de forma segura.
               </p>
             </div>
           </div>

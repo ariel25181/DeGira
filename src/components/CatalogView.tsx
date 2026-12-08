@@ -125,6 +125,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         ev.title.toLowerCase().includes(q) ||
         ev.venueName.toLowerCase().includes(q) ||
         ev.venueNeighborhood.toLowerCase().includes(q) ||
+        (ev.directEventType || '').toLowerCase().includes(q) ||
+        (ev.directLineupDescription || '').toLowerCase().includes(q) ||
         ev.targetGenres.some((g) => g.toLowerCase().includes(q)) ||
         ev.slots.some((s) => s.assignedMusicianName?.toLowerCase().includes(q));
       if (!match) return false;
@@ -332,13 +334,24 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <div className="p-4 space-y-3">
                   {/* Event Title & Musicians */}
                   <div>
-                    <h3 className="text-lg font-bold text-slate-100 font-display group-hover:text-amber-400 transition-colors">
-                      {event.title}
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-lg font-bold text-slate-100 font-display group-hover:text-amber-400 transition-colors">
+                        {event.title}
+                      </h3>
+                      {event.isDirectEvent && (
+                        <span
+                          data-testid={`catalog-direct-badge-${event.id}`}
+                          className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold"
+                        >
+                          Evento Directo • Ticketera
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-amber-400 font-medium mt-0.5">
+                      {event.directEventType ? `${event.directEventType} • ` : ''}
                       {event.targetGenres.join(', ')}
                     </p>
-                    {slotLineup.length > 0 && (
+                    {(slotLineup.length > 0 || event.directLineupDescription || event.directPaymentSummary) && (
                       <div
                         data-testid="catalog-event-lineup"
                         className="mt-2 space-y-1 rounded-xl bg-slate-950/60 border border-slate-800/80 px-2.5 py-2"
@@ -360,6 +373,25 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                             )}
                           </div>
                         ))}
+                        {slotLineup.length === 0 && event.directLineupDescription && (
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-100">
+                              <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <span>Toca: {event.directLineupDescription}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-amber-300 font-bold text-[11px]">
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span>
+                                {event.startTime} a {event.endTime} hs
+                              </span>
+                            </span>
+                          </div>
+                        )}
+                        {event.directPaymentSummary && (
+                          <div className="text-[11px] text-emerald-300 font-semibold">
+                            Modalidad: {event.directPaymentSummary}
+                          </div>
+                        )}
                       </div>
                     )}
                     {event.venueAddress && (

@@ -474,6 +474,12 @@ export interface EventProposal {
   originOpportunityId?: string;
   acceptedProposalId?: string;
   acceptedEconomicVersion?: number;
+  isDirectEvent?: boolean;
+  directCreatorRole?: 'bar' | 'musico';
+  directCreatorId?: string;
+  directEventType?: string;
+  directLineupDescription?: string;
+  directPaymentSummary?: string;
   platformFeePercent?: number;
   discountsARS?: number;
   refundsARS?: number;

@@ -219,6 +219,12 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     acceptedProposalId: ev.acceptedProposalId ? clampString(ev.acceptedProposalId, 128) : undefined,
     acceptedEconomicVersion:
       ev.acceptedEconomicVersion !== undefined ? Math.max(1, Number(ev.acceptedEconomicVersion) || 1) : undefined,
+    isDirectEvent: ev.isDirectEvent !== undefined ? Boolean(ev.isDirectEvent) : undefined,
+    directCreatorRole: ev.directCreatorRole,
+    directCreatorId: ev.directCreatorId ? clampString(ev.directCreatorId, 128) : undefined,
+    directEventType: ev.directEventType ? clampString(ev.directEventType, 140) : undefined,
+    directLineupDescription: ev.directLineupDescription ? clampString(ev.directLineupDescription, 400) : undefined,
+    directPaymentSummary: ev.directPaymentSummary ? clampString(ev.directPaymentSummary, 240) : undefined,
     platformFeePercent:
       ev.platformFeePercent !== undefined ? Math.max(0, Math.min(100, Number(ev.platformFeePercent) || 0)) : undefined,
     discountsARS: ev.discountsARS !== undefined ? Math.max(0, Number(ev.discountsARS) || 0) : undefined,
@@ -576,6 +582,7 @@ export async function syncEventProposalBarUpdate(
       EventProposal,
       | 'slots'
       | 'status'
+      | 'isDirectEvent'
       | 'remainingCapacity'
       | 'cachetPaid'
       | 'cachetPaidAt'

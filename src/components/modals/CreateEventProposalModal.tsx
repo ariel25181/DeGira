@@ -31,6 +31,8 @@ import {
   sanitizeEconomicTermsForMode,
   validateEconomicTerms,
 } from '../../utils/musicianOpportunities.ts';
+import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
+import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 
 interface CreateEventProposalModalProps {
   isOpen: boolean;
@@ -82,6 +84,18 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [creationMode, setCreationMode] = useState<'convocatoria' | 'directo'>('convocatoria');
+  const [directEventType, setDirectEventType] = useState('');
+  const [directLineupDescription, setDirectLineupDescription] = useState('');
+  const [directPublicEntryMode, setDirectPublicEntryMode] = useState<PublicEntryMode>('paga');
+  const [directTicketPriceARS, setDirectTicketPriceARS] = useState<number>(8000);
+  const [directEconomicTerms, setDirectEconomicTerms] = useState<EconomicTerms>({
+    remunerationMode: 'fijo',
+    fixedCachetARS: 70000,
+    hatEnabled: false,
+    currency: 'ARS',
+  });
+
   // Rider details
   const [stageSize, setStageSize] = useState('6x4 metros');
   const [soundSystem, setSoundSystem] = useState('Consola digital 16 canales, 2 cajas activas 1000W');
@@ -126,6 +140,17 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setIncludeHatInMixto(false);
     setIsFreeEntry(false);
     setTicketPriceText('8000');
+    setCreationMode('convocatoria');
+    setDirectEventType('');
+    setDirectLineupDescription('');
+    setDirectPublicEntryMode('paga');
+    setDirectTicketPriceARS(8000);
+    setDirectEconomicTerms({
+      remunerationMode: 'fijo',
+      fixedCachetARS: 70000,
+      hatEnabled: false,
+      currency: 'ARS',
+    });
   }, [isOpen, currentVenue?.id, barOwnedVenues.length]);
 
   if (!isOpen) return null;
@@ -161,6 +186,137 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     const parsedCapacity = Number(totalCapacityText);
     if (!Number.isFinite(parsedCapacity) || parsedCapacity < 1) {
       setFormError('Ingresá una capacidad de sala válida (mínimo 1 persona).');
+      return;
+    }
+
+    if (creationMode === 'directo') {
+      if (!directEventType.trim()) {
+        setFormError('Describí el tipo de evento (ej: Fiesta Indie, Ciclo Acústico, Show propio).');
+        return;
+      }
+      if (!directLineupDescription.trim()) {
+        setFormError('Describí las bandas o músicos que van a tocar en el evento.');
+        return;
+      }
+
+      const effectiveDirectTicketPrice =
+        directEconomicTerms.remunerationMode === 'a_la_gorra' || directPublicEntryMode === 'gratuita'
+          ? 0
+          : directTicketPriceARS;
+      const effectiveDirectEntryMode: PublicEntryMode =
+        directEconomicTerms.remunerationMode === 'a_la_gorra'
+          ? 'a_la_gorra'
+          : directPublicEntryMode;
+      const sanitizedDirectTerms = sanitizeEconomicTermsForMode(
+        directEconomicTerms,
+        effectiveDirectEntryMode
+      );
+      const directEconValidation = validateEconomicTerms({
+        terms: sanitizedDirectTerms,
+        publicEntryMode: effectiveDirectEntryMode,
+        ticketPriceARS: effectiveDirectTicketPrice,
+        phase: 'confirm_agreement',
+      });
+      if (!directEconValidation.valid) {
+        setFormError(directEconValidation.reason || 'Revisá la modalidad de pago y entrada del evento.');
+        return;
+      }
+
+      let parsedDirectCancelDays: number | undefined = 2;
+      if (cancelDaysBeforeText.trim() !== '') {
+        const n = Number(cancelDaysBeforeText);
+        if (!Number.isFinite(n) || n < 0 || n > 365 || !Number.isInteger(n)) {
+          setFormError('Ingresá una cantidad entera de días (0 a 365) para cancelar, o dejalo vacío.');
+          return;
+        }
+        parsedDirectCancelDays = n;
+      } else {
+        parsedDirectCancelDays = undefined;
+      }
+
+      let activeVenue = barOwnedVenues.find((v) => v.id === selectedVenueId) || currentVenue || barOwnedVenues[0];
+      if (isCreatingNewVenue) {
+        if (!newVenueName.trim()) {
+          setFormError('Ingresá el nombre de tu local o bar para crear el evento.');
+          return;
+        }
+        activeVenue = addNewVenue({
+          name: newVenueName.trim(),
+          address: newVenueAddress.trim() || 'Av. Corrientes 1500',
+          neighborhood: newVenueNeighborhood,
+          coverPhoto: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
+          photos: ['https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80'],
+          capacity: parsedCapacity,
+          type: 'Cervecería',
+          bio: `Nuevo local y sala de música en vivo en ${newVenueNeighborhood}.`,
+          backline: ['Escenario', 'Consola de sonido', 'Barra'],
+          acousticCharacteristics: 'Acústica cuidada para música en vivo',
+          hospitality: 'Consumición y camarín para músicos',
+          venueCbuAlias: 'degira.nuevo.bar.mp',
+        });
+      } else if (!activeVenue) {
+        setFormError('No hay ningún local seleccionado. Activá "+ Registrar Nuevo Local" para crear el primero.');
+        return;
+      }
+
+      const directCachetType: CachetMode =
+        sanitizedDirectTerms.remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
+      const directBaseCachet =
+        directCachetType === 'a_la_gorra' ? 0 : sanitizedDirectTerms.fixedCachetARS || 0;
+      const directPaymentSummary = buildDirectPaymentSummary({
+        economicTerms: sanitizedDirectTerms,
+        publicEntryMode: effectiveDirectEntryMode,
+        ticketPriceARS: effectiveDirectTicketPrice,
+      });
+
+      createEventProposal({
+        venueId: activeVenue.id,
+        venueName: activeVenue.name,
+        venueAddress: activeVenue.address,
+        venueNeighborhood: activeVenue.neighborhood as NeighborhoodBA,
+        venuePhoto:
+          activeVenue.photos[0] ||
+          activeVenue.coverPhoto ||
+          'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
+        title: title.trim() || `${directEventType.trim()} en ${activeVenue.name}`,
+        date,
+        startTime,
+        endTime,
+        totalCapacity: parsedCapacity,
+        baseCachetARS: directBaseCachet,
+        cachetType: directCachetType,
+        publicEntryMode: effectiveDirectEntryMode,
+        agreedEconomicTerms: sanitizedDirectTerms,
+        originType: 'bar',
+        isDirectEvent: true,
+        directCreatorRole: 'bar',
+        directCreatorId: activeVenue.id,
+        directEventType: directEventType.trim(),
+        directLineupDescription: directLineupDescription.trim(),
+        directPaymentSummary,
+        ticketPriceARS: effectiveDirectTicketPrice,
+        ...(parsedDirectCancelDays !== undefined ? { cancelDaysBefore: parsedDirectCancelDays } : {}),
+        targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Jazz'],
+        slots: [
+          {
+            id: 'slot-1',
+            startTime,
+            endTime,
+            requiredMusicians: 1,
+            status: 'libre',
+          },
+        ],
+        rider: activeVenue.defaultRiderTemplate || {
+          stageSize,
+          soundSystem,
+          micCount: Math.max(1, Number(micCountText) || 4),
+          backline: backline.split(',').map((s) => s.trim()),
+          lighting,
+        },
+        status: 'publicada',
+      });
+
+      onClose();
       return;
     }
 
@@ -353,6 +509,52 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs text-slate-300 max-h-[75vh] overflow-y-auto">
+          {/* Creation Mode: Con convocatoria vs Sin convocatoria */}
+          <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
+            <span className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide">
+              Modalidad de Creación del Evento:
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="bar-create-mode-convocatoria"
+                onClick={() => setCreationMode('convocatoria')}
+                className={`min-h-[42px] py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  creationMode === 'convocatoria'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                Con convocatoria (Negociación)
+              </button>
+              <button
+                type="button"
+                data-testid="bar-create-mode-directo"
+                onClick={() => {
+                  setCreationMode('directo');
+                  if (cancelDaysBeforeText === '') {
+                    setCancelDaysBeforeText('2');
+                  }
+                }}
+                className={`min-h-[42px] py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  creationMode === 'directo'
+                    ? 'bg-cyan-500 text-slate-950 border-cyan-500 shadow'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                Sin convocatoria (Cartelera y Ticketera)
+              </button>
+            </div>
+            {creationMode === 'directo' && (
+              <p
+                data-testid="bar-direct-mode-hint"
+                className="text-[11px] text-cyan-200 bg-cyan-950/30 border border-cyan-500/30 rounded-xl p-2.5 leading-relaxed"
+              >
+                Este evento se publica directamente en Cartelera y Ticketera. La sección de convocatorias, negociaciones y propuestas quedará como <strong>No aplica</strong>, con posibilidad de convocar músicos hasta <strong>5 días hábiles antes</strong> de la fecha.
+              </p>
+            )}
+          </div>
+
           {/* Venue Selector: Existing vs New Venue */}
           <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5">
             <label className="block text-xs font-bold text-amber-400 uppercase tracking-wide">
@@ -513,7 +715,96 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             </div>
           </div>
 
+          {/* Direct Mode Extra Fields: Event Type & Lineup */}
+          {creationMode === 'directo' && (
+            <div className="p-3 bg-slate-950 rounded-2xl border border-cyan-500/30 space-y-3">
+              <div>
+                <label htmlFor="bar-direct-event-type" className="block text-xs font-semibold text-slate-200 mb-1">
+                  Tipo de Evento
+                </label>
+                <input
+                  id="bar-direct-event-type"
+                  data-testid="bar-direct-event-type"
+                  type="text"
+                  required
+                  placeholder="Ej: Fiesta Indie / Noche de Jazz / Fecha Propia"
+                  value={directEventType}
+                  onChange={(e) => setDirectEventType(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-cyan-400 outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="bar-direct-lineup" className="block text-xs font-semibold text-slate-200 mb-1">
+                  Bandas o Músicos que van a tocar
+                </label>
+                <textarea
+                  id="bar-direct-lineup"
+                  data-testid="bar-direct-lineup"
+                  required
+                  rows={2}
+                  placeholder="Ej: Banda Clapper (21:30 hs) + Invitados"
+                  value={directLineupDescription}
+                  onChange={(e) => setDirectLineupDescription(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-cyan-400 outline-none"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Cachet & Percentage Modes */}
+          {creationMode === 'directo' ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">
+                    Capacidad Sala
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={1000}
+                    required
+                    value={totalCapacityText}
+                    onChange={(e) => setTotalCapacityText(sanitizeNumericInput(e.target.value))}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-slate-100 focus:border-amber-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="bar-direct-cancel-days-input"
+                    className="block text-[10px] font-semibold text-slate-400 mb-1"
+                  >
+                    Días previos límite para cancelar (opcional)
+                  </label>
+                  <input
+                    id="bar-direct-cancel-days-input"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={365}
+                    value={cancelDaysBeforeText}
+                    onChange={(e) => setCancelDaysBeforeText(sanitizeNumericInput(e.target.value))}
+                    placeholder="Ej: 2"
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-amber-300 focus:border-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+              <EconomicTermsEditor
+                publicEntryMode={directPublicEntryMode}
+                onChangePublicEntryMode={setDirectPublicEntryMode}
+                ticketPriceARS={directTicketPriceARS}
+                onChangeTicketPriceARS={setDirectTicketPriceARS}
+                economicTerms={directEconomicTerms}
+                onChangeEconomicTerms={setDirectEconomicTerms}
+                allowPendingMode={false}
+                allowPendingPercentageNegotiation={false}
+                simplified={true}
+                showEntryModeSection={true}
+                testIdPrefix="bar-direct-econ"
+              />
+            </div>
+          ) : (
           <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5">
             <label className="block text-[11px] font-bold text-slate-300">
               Modalidad de Remuneración al Músico:
@@ -887,11 +1178,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </p>
             </div>
           </div>
+          )}
 
           {/* Genres */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-300">
-              Tipo de Música o Músico que se Busca:
+              {creationMode === 'directo' ? 'Géneros Musicales del Evento:' : 'Tipo de Música o Músico que se Busca:'}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {AVAILABLE_GENRES.map((g) => {
@@ -914,7 +1206,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             </div>
           </div>
 
-          {/* Slots Configuration (1 or more musicians for different times) */}
+          {/* Slots Configuration (only when Con convocatoria) */}
+          {creationMode === 'convocatoria' && (
           <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-200 text-xs flex items-center gap-1.5">
@@ -978,8 +1271,10 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               ))}
             </div>
           </div>
+          )}
 
-          {/* Rider and Venue Technical Setup */}
+          {/* Rider and Venue Technical Setup (only when Con convocatoria) */}
+          {creationMode === 'convocatoria' && (
           <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-200 text-xs flex items-center gap-1.5">
@@ -1065,6 +1360,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </label>
             </div>
           </div>
+          )}
 
           {formError && (
             <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 font-semibold">
@@ -1074,9 +1370,10 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
           <button
             type="submit"
+            data-testid="bar-create-event-submit"
             className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2"
           >
-            <span>Crear Propuesta de Evento</span>
+            <span>{creationMode === 'directo' ? 'Publicar Directo en Cartelera' : 'Crear Propuesta de Evento'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>

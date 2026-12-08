@@ -159,6 +159,10 @@ import {
   mergeWithSeedProfiles,
   resolveCurrentMusicianStrict,
 } from '../utils/accountIdentity.ts';
+import {
+  canConvertDirectEventToCall,
+  countActiveReservationsForEvent,
+} from '../utils/directEvents.ts';
 
 export interface NotificationItem {
   id: string;
@@ -234,6 +238,7 @@ interface AppContextType {
   publishEventProposal: (id: string) => void;
   approveAndPublishEvent: (proposalId: string) => void;
   cancelEventProposal: (eventId: string, reason?: string) => { ok: boolean; message?: string };
+  convertBarDirectEventToCall: (eventId: string) => { ok: boolean; message?: string };
   sendAdminUrgency: (params: { eventId: string; bidId?: string; reason: string }) => { ok: boolean; message: string };
   addNewVenue: (venueData: Omit<VenueProfile, 'id' | 'rating' | 'reviewCount' | 'reviews' | 'ratingBreakdown'>) => VenueProfile;
   saveVenueRiderTemplate: (venueId: string, template: EventRider) => void;
@@ -1550,23 +1555,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? Math.min(365, Math.floor(data.cancelDaysBefore))
         : undefined;
     const { cancelDaysBefore: _ignoredCancelDays, ...restProposalData } = data;
+    const isDirect = Boolean(data.isDirectEvent);
+    const directCreatorRole = data.directCreatorRole || (isDirect ? (data.originType === 'musico' ? 'musico' : 'bar') : undefined);
+    const directCreatorId =
+      data.directCreatorId ||
+      (isDirect ? (directCreatorRole === 'musico' ? currentMusician?.id : data.venueId) : undefined);
+
     const newProposal: EventProposal = {
       ...restProposalData,
       cachetType: normalizedCachetType,
       baseCachetARS: normalizedBaseCachet,
       publicEntryMode,
       ...(sanitizedEconomicTerms ? { agreedEconomicTerms: sanitizedEconomicTerms } : {}),
-      originType: data.originType || 'bar',
+      originType: data.originType || (directCreatorRole === 'musico' ? 'musico' : 'bar'),
+      ...(isDirect ? { isDirectEvent: true, directCreatorRole, directCreatorId } : {}),
       ticketPriceARS: normalizedTicketPrice,
       ...(normalizedCancelDays !== undefined ? { cancelDaysBefore: normalizedCancelDays } : {}),
       id: makeUniqueId('ev'),
       eventCode: `DG-${barTag}-${codeNumber}`,
       remainingCapacity: data.totalCapacity,
-      status: data.status || 'propuesta',
+      status: data.status || (isDirect ? 'publicada' : 'propuesta'),
       createdAt: nowIso,
       lastActionAt: nowIso,
-      lastActionActor: data.venueName,
-      lastActionSummary: 'Convocatoria abierta para músicos',
+      lastActionActor:
+        directCreatorRole === 'musico' && currentMusician
+          ? currentMusician.stageName
+          : data.venueName,
+      lastActionSummary: isDirect
+        ? 'Publicado directo en Cartelera (sin convocatoria)'
+        : 'Convocatoria abierta para músicos',
     };
     const nextEvents = [newProposal, ...eventProposalsRef.current];
     eventProposalsRef.current = nextEvents;
@@ -1579,13 +1596,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif'),
-        title: '📋 Propuesta de Evento creada',
-        message: `Has creado la propuesta "${newProposal.title}" con código ${newProposal.eventCode}.`,
+        title: isDirect
+          ? '🎟️ Evento publicado directo en Cartelera'
+          : '📋 Propuesta de Evento creada',
+        message: isDirect
+          ? `Publicaste "${newProposal.title}" en Cartelera y Ticketera (${newProposal.eventCode}) sin convocatoria abierta.`
+          : `Has creado la propuesta "${newProposal.title}" con código ${newProposal.eventCode}.`,
         timestamp: 'Recién',
         read: false,
         type: 'system',
-        targetRole: 'bar',
-        targetEntityId: newProposal.venueId,
+        targetRole: directCreatorRole === 'musico' ? 'musico' : 'bar',
+        targetEntityId:
+          directCreatorRole === 'musico' ? directCreatorId || newProposal.venueId : newProposal.venueId,
       },
       ...prev,
     ]);
@@ -1594,11 +1616,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const canManageMusicianOriginEvent = (target: EventProposal): boolean => {
     if (role === 'bar') {
+      if (target.isDirectEvent && target.directCreatorRole === 'musico') {
+        return false;
+      }
       return !currentVenue || target.venueId === currentVenue.id;
     }
     if (role === 'musico' && currentMusician) {
+      if (
+        target.isDirectEvent &&
+        target.directCreatorRole === 'musico' &&
+        target.directCreatorId === currentMusician.id
+      ) {
+        return true;
+      }
       return (
         target.originType === 'musico' &&
+        !target.isDirectEvent &&
         target.slots.some((s) => s.assignedMusicianId === currentMusician.id)
       );
     }
@@ -2376,22 +2409,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const cancelEventProposal = (eventId: string, reason?: string): { ok: boolean; message?: string } => {
-    if (role !== 'bar') {
-      return { ok: false, message: 'Solo el bar anfitrión puede cancelar este evento.' };
-    }
     const target = eventProposalsRef.current.find((e) => e.id === eventId);
     if (!target) {
       return { ok: false, message: 'Evento no encontrado.' };
     }
-    if (currentVenue && target.venueId !== currentVenue.id) {
-      return { ok: false, message: 'No podés cancelar un evento de otro bar.' };
+
+    const isMusicianDirect = Boolean(
+      target.isDirectEvent && target.directCreatorRole === 'musico'
+    );
+
+    if (isMusicianDirect) {
+      if (role !== 'musico' || !currentMusician || target.directCreatorId !== currentMusician.id) {
+        return { ok: false, message: 'Solo el músico creador puede cancelar este evento directo.' };
+      }
+    } else {
+      if (role !== 'bar') {
+        return { ok: false, message: 'Solo el bar anfitrión puede cancelar este evento.' };
+      }
+      if (currentVenue && target.venueId !== currentVenue.id) {
+        return { ok: false, message: 'No podés cancelar un evento de otro bar.' };
+      }
     }
 
     const transition = applyCancelEventTransition({
       eventProposals: eventProposalsRef.current,
       slotBids: slotBidsRef.current,
       eventId,
-      actorVenueId: currentVenue?.id,
+      actorVenueId: role === 'bar' ? currentVenue?.id : undefined,
+      actorMusicianId: isMusicianDirect ? currentMusician?.id : undefined,
+      actorLabel: isMusicianDirect
+        ? currentMusician?.stageName || target.directLineupDescription || 'Banda / Músico'
+        : currentVenue?.name || target.venueName,
       reason,
       reservations: publicEventReservationsRef.current,
     });
@@ -2404,9 +2452,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     eventProposalsRef.current = transition.eventProposals;
     setEventProposals(transition.eventProposals);
 
+    const cancelActorLabel = isMusicianDirect ? 'la banda/músico' : 'el bar';
     const cancellationReason = reason?.trim()
-      ? `Evento cancelado por el bar: ${reason.trim()}`
-      : 'Evento cancelado por el bar';
+      ? `Evento cancelado por ${cancelActorLabel}: ${reason.trim()}`
+      : `Evento cancelado por ${cancelActorLabel}`;
     const affectedReservations = publicEventReservationsRef.current.filter(
       (r) => r.eventId === eventId && r.status !== 'cancelada' && r.status !== 'expirada'
     );
@@ -2451,12 +2500,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .catch(() => setCloudSyncStatus('error'));
     }
 
-    const affectedMusicianIds = Array.from(
-      new Set([
-        ...target.slots.map((s) => s.assignedMusicianId).filter((id): id is string => Boolean(id)),
-        ...transition.closedBids.map((b) => b.musicianId),
-      ])
-    );
+    const affectedMusicianIds = isMusicianDirect
+      ? []
+      : Array.from(
+          new Set([
+            ...target.slots.map((s) => s.assignedMusicianId).filter((id): id is string => Boolean(id)),
+            ...transition.closedBids.map((b) => b.musicianId),
+          ])
+        );
     const venueEmail = resolveVenueEmail(target.venueId, venuesRef.current);
 
     affectedMusicianIds.forEach((mId) => {
@@ -2493,14 +2544,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setNotifications((prev) => [
       {
-        id: makeUniqueId('notif-cancel-bar'),
+        id: makeUniqueId('notif-cancel-owner'),
         title: '🚫 Evento Cancelado',
-        message: `Cancelaste "${target.title}". Pasó a modo lectura y se notificó a músicos y público con reserva.`,
+        message: `Cancelaste "${target.title}". Pasó a modo lectura y se notificó al público con reserva.`,
         timestamp: 'Recién',
         read: false,
         type: 'system',
-        targetRole: 'bar',
-        targetEntityId: target.venueId,
+        targetRole: isMusicianDirect ? 'musico' : 'bar',
+        targetEntityId: isMusicianDirect ? target.directCreatorId : target.venueId,
       },
       ...affectedMusicianIds.map((mId) => ({
         id: makeUniqueId('notif-cancel-mus'),
@@ -2514,7 +2565,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })),
       ...affectedReservations.map((r) => ({
         id: makeUniqueId('notif-cancel-esp'),
-        title: '🚫 Show Cancelado por el Bar',
+        title: isMusicianDirect ? '🚫 Show Cancelado' : '🚫 Show Cancelado por el Bar',
         message: `${target.venueName} canceló "${target.title}" (${target.date}). Tu reserva (${r.eventCode}) fue cancelada.${reason?.trim() ? ` Motivo: ${reason.trim()}` : ''}`,
         timestamp: 'Recién',
         read: false,
@@ -2523,6 +2574,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetEntityId: r.userId,
         targetEmail: r.userEmail,
       })),
+      ...prev,
+    ]);
+
+    return { ok: true };
+  };
+
+  const convertBarDirectEventToCall = (
+    eventId: string
+  ): { ok: boolean; message?: string } => {
+    const target = eventProposalsRef.current.find((e) => e.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'Evento no encontrado.' };
+    }
+    const activeResCount = countActiveReservationsForEvent(
+      eventId,
+      publicEventReservationsRef.current
+    );
+    const check = canConvertDirectEventToCall({
+      event: target,
+      activeReservationsCount: activeResCount,
+      actorRole: role,
+      actorVenueId: currentVenue?.id,
+      actorMusicianId: currentMusician?.id,
+    });
+    if (!check.allowed) {
+      return { ok: false, message: check.reason || 'No se puede abrir convocatoria.' };
+    }
+    if (role !== 'bar' || target.directCreatorRole === 'musico') {
+      return {
+        ok: false,
+        message: 'Para eventos de músicos usá la opción de crear oportunidad para bares.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const reopenedSlots = target.slots.map((s) => ({
+      ...s,
+      status: 'libre' as const,
+      assignedMusicianId: undefined,
+      assignedMusicianName: undefined,
+      agreedCachetARS: undefined,
+      agreedCachetType: undefined,
+    }));
+
+    const updatedEvent: EventProposal = {
+      ...target,
+      isDirectEvent: false,
+      status: 'propuesta',
+      slots: reopenedSlots,
+      lastActionAt: nowIso,
+      lastActionActor: currentVenue?.name || target.venueName,
+      lastActionSummary: 'Convocatoria de músicos activada desde evento directo',
+    };
+
+    const nextEvents = eventProposalsRef.current.map((ev) =>
+      ev.id === eventId ? updatedEvent : ev
+    );
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        {
+          isDirectEvent: false,
+          status: 'propuesta',
+          slots: reopenedSlots,
+          lastActionAt: nowIso,
+          lastActionActor: updatedEvent.lastActionActor,
+          lastActionSummary: updatedEvent.lastActionSummary,
+        },
+        updatedEvent,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-convert-call'),
+        title: '📢 Convocatoria a músicos abierta',
+        message: `"${target.title}" pasó a modalidad de propuestas y negociación para que los músicos se postulen.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'bar',
+        targetEntityId: target.venueId,
+      },
       ...prev,
     ]);
 
@@ -2846,10 +2984,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (updatedResForCloud) {
       const uploadedRes = updatedResForCloud;
+      const ev = eventProposalsRef.current.find((e) => e.id === uploadedRes.eventId);
+      const isMusicianDirectOwner = Boolean(
+        ev?.isDirectEvent && ev.directCreatorRole === 'musico' && ev.directCreatorId
+      );
       setNotifications((prev) => [
         {
           id: makeUniqueId('notif-pub'),
-          title: '📄 Comprobante enviado al bar',
+          title: '📄 Comprobante enviado al anfitrión',
           message: `El anfitrión de ${uploadedRes.venueName} recibió tu comprobante y confirmará el pago en breve.`,
           timestamp: 'Recién',
           read: false,
@@ -2865,8 +3007,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           timestamp: 'Recién',
           read: false,
           type: 'application',
-          targetRole: 'bar',
-          targetEntityId: uploadedRes.venueId,
+          targetRole: isMusicianDirectOwner ? 'musico' : 'bar',
+          targetEntityId: isMusicianDirectOwner ? ev!.directCreatorId : uploadedRes.venueId,
         },
         ...prev,
       ]);
@@ -2931,6 +3073,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       fromEmail: resolveVenueEmail(targetRes.venueId, venuesRef.current),
     });
 
+    const evOwner = eventProposalsRef.current.find((e) => e.id === targetRes.eventId);
+    const isMusicianDirectOwner = Boolean(
+      evOwner?.isDirectEvent && evOwner.directCreatorRole === 'musico' && evOwner.directCreatorId
+    );
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-pub'),
@@ -2950,8 +3096,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timestamp: 'Recién',
         read: false,
         type: 'confirmed',
-        targetRole: 'bar',
-        targetEntityId: targetRes.venueId,
+        targetRole: isMusicianDirectOwner ? 'musico' : 'bar',
+        targetEntityId: isMusicianDirectOwner ? evOwner!.directCreatorId : targetRes.venueId,
       },
       ...prev,
     ]);
@@ -3111,6 +3257,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
 
+    const evCheckIn = eventProposalsRef.current.find((e) => e.id === res.eventId);
+    const isMusicianDirectOwner = Boolean(
+      evCheckIn?.isDirectEvent && evCheckIn.directCreatorRole === 'musico' && evCheckIn.directCreatorId
+    );
     setNotifications((prev) => [
       {
         id: `notif-${Date.now()}`,
@@ -3119,8 +3269,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timestamp: 'Recién',
         read: false,
         type: 'system',
-        targetRole: 'bar',
-        targetEntityId: res.venueId,
+        targetRole: isMusicianDirectOwner ? 'musico' : 'bar',
+        targetEntityId: isMusicianDirectOwner ? evCheckIn!.directCreatorId : res.venueId,
       },
       ...prev,
     ]);
@@ -3252,7 +3402,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     >
   ): { ok: boolean; opportunity?: MusicianOpportunity; message?: string } => {
     if (role !== 'musico' || !currentMusician) {
-      return { ok: false, message: 'Cambiá al perfil de Músico para crear una oportunidad.' };
+      return { ok: false, message: 'Ingresá con una cuenta de Músico para crear una oportunidad.' };
     }
     const fullInput: CreateOpportunityInput = {
       ...input,
@@ -4613,6 +4763,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         publishEventProposal,
         approveAndPublishEvent,
         cancelEventProposal,
+        convertBarDirectEventToCall,
         sendAdminUrgency,
         addNewVenue,
         saveVenueRiderTemplate,

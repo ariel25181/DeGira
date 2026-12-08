@@ -20,12 +20,14 @@ import {
 } from '../../types/index.ts';
 import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
+import type { OpportunityPrefillDraft } from '../../utils/directEvents.ts';
 
 interface CreateMusicianOpportunityModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated?: (opportunityId: string, published: boolean) => void;
   onViewMusician?: (musicianId: string) => void;
+  initialDraft?: OpportunityPrefillDraft | null;
 }
 
 function makeDefaultProposedDates(): ProposedDateOption[] {
@@ -43,6 +45,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   onClose,
   onCreated,
   onViewMusician,
+  initialDraft,
 }) => {
   const { currentMusician, createMusicianOpportunity } = useApp();
 
@@ -79,6 +82,21 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
+    if (initialDraft) {
+      setTitle(initialDraft.title);
+      setMembersCountText(String(initialDraft.membersCount || 3));
+      setTechnicalRequirements(initialDraft.technicalRequirements);
+      setDemoLinks(initialDraft.demoLinks.length > 0 ? initialDraft.demoLinks : ['']);
+      setProposedDates(
+        initialDraft.proposedDates.length > 0
+          ? initialDraft.proposedDates
+          : makeDefaultProposedDates()
+      );
+      setPublicEntryMode(initialDraft.publicEntryMode);
+      setExpectedTicketPriceARS(initialDraft.expectedTicketPriceARS);
+      setEconomicTerms(initialDraft.expectedEconomicTerms);
+      return;
+    }
     setTitle('');
     setMembersCountText('3');
     setTechnicalRequirements(
@@ -103,7 +121,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
       },
       currency: 'ARS',
     });
-  }, [isOpen, currentMusician]);
+  }, [isOpen, currentMusician, initialDraft]);
 
   if (!isOpen) return null;
 
@@ -240,6 +258,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           }}
           className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto"
         >
+          {initialDraft && (
+            <div
+              data-testid="opp-prefill-banner"
+              className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-500/35 text-[11px] text-cyan-200"
+            >
+              Prellenado desde tu evento directo <strong>"{initialDraft.title}"</strong> para recibir propuestas de bares.
+            </div>
+          )}
           {/* 1 & 2. Título del evento + Cantidad de músicos */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">

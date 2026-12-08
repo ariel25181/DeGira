@@ -243,7 +243,6 @@ interface RoleIconMenuModalProps {
   activeTab: string;
   onSelectTab: (tabId: string) => void;
   onRestartTour: () => void;
-  onChangeRole: () => void;
   onOpenShare?: () => void;
   onOpenFeedback?: () => void;
   onSignOut?: () => void;
@@ -261,7 +260,6 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
   activeTab,
   onSelectTab,
   onRestartTour,
-  onChangeRole,
   onOpenShare,
   onOpenFeedback,
   onSignOut,
@@ -376,7 +374,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
           </div>
         </div>
 
-        {/* Footer actions: Repetir tour, Cambiar perfil, Compartir, Feedback */}
+        {/* Footer actions: Repetir tour, Compartir, Feedback, Cerrar sesión */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
@@ -388,17 +386,6 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
               <span>Tour</span>
-            </button>
-
-            <button
-              onClick={() => {
-                onClose();
-                onChangeRole();
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 font-semibold transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-              <span>Cambiar Rol</span>
             </button>
           </div>
 

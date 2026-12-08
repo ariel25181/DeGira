@@ -92,6 +92,7 @@ service cloud.firestore {
           'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
           'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
           'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
+          'isDirectEvent', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
           'platformFeePercent', 'discountsARS', 'refundsARS',
           'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
           'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
@@ -119,6 +120,12 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'originOpportunityId', 128)
         && isOptionalBoundedString(data, 'acceptedProposalId', 128)
         && (!('acceptedEconomicVersion' in data) || (data.acceptedEconomicVersion is number && data.acceptedEconomicVersion >= 1))
+        && (!('isDirectEvent' in data) || data.isDirectEvent is bool)
+        && (!('directCreatorRole' in data) || data.directCreatorRole in ['bar', 'musico'])
+        && isOptionalBoundedString(data, 'directCreatorId', 128)
+        && isOptionalBoundedString(data, 'directEventType', 140)
+        && isOptionalBoundedString(data, 'directLineupDescription', 400)
+        && isOptionalBoundedString(data, 'directPaymentSummary', 240)
         && (!('platformFeePercent' in data) || (data.platformFeePercent is number && data.platformFeePercent >= 0 && data.platformFeePercent <= 100))
         && (!('discountsARS' in data) || (data.discountsARS is number && data.discountsARS >= 0))
         && (!('refundsARS' in data) || (data.refundsARS is number && data.refundsARS >= 0))
@@ -458,7 +465,7 @@ service cloud.firestore {
             existing().status != 'archivado'
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'slots', 'status', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
+              'slots', 'status', 'isDirectEvent', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
               'feedbackSentAt', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
@@ -478,6 +485,7 @@ service cloud.firestore {
           // Action 2: Musician bid/retract syncs slot negotiation status, or musician creator publishes/pauses their confirmed originType == 'musico' event
           (
             existing().status != 'archivado'
+            && existing().get('isDirectEvent', false) != true
             && (
               (existing().status in ['propuesta', 'para_publicar'] && incoming().status in ['propuesta', 'para_publicar'])
               || (existing().status == 'publicada' && incoming().status in ['propuesta', 'publicada'])
@@ -490,6 +498,20 @@ service cloud.firestore {
             && incoming().slots.size() == existing().slots.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'slots', 'status', 'lastActionAt', 'lastActionSummary',
+              'lastActionActor', 'updatedAtTimestamp'
+            ])
+          )
+          ||
+          // Action 2b: Musician creator manages their own direct event (publish/pause/cancel)
+          (
+            existing().status != 'archivado'
+            && existing().get('isDirectEvent', false) == true
+            && existing().get('directCreatorRole', '') == 'musico'
+            && (existing().ownerUid == request.auth.uid || isDemoMusicianId(existing().get('directCreatorId', '')))
+            && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada']
+            && incoming().slots.size() == existing().slots.size()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'slots', 'status', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
           )
@@ -528,7 +550,8 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == request.time
         && incoming().updatedAtTimestamp == request.time
         && exists(/databases/$(database)/documents/eventProposals/$(incoming().eventId))
-        && get(/databases/$(database)/documents/eventProposals/$(incoming().eventId)).data.status in ['propuesta', 'para_publicar'];
+        && get(/databases/$(database)/documents/eventProposals/$(incoming().eventId)).data.status in ['propuesta', 'para_publicar']
+        && get(/databases/$(database)/documents/eventProposals/$(incoming().eventId)).data.get('isDirectEvent', false) != true;
       allow update: if isSignedIn()
         && isValidId(bidId)
         && isValidSlotBid(incoming())
@@ -655,6 +678,7 @@ service cloud.firestore {
               existing().venueOwnerUid == request.auth.uid
               || isDemoVenueId(existing().venueId)
               || get(/databases/$(database)/documents/eventProposals/$(existing().eventId)).data.ownerUid == request.auth.uid
+              || isDemoMusicianId(get(/databases/$(database)/documents/eventProposals/$(existing().eventId)).data.get('directCreatorId', ''))
             )
             && incoming().status in ['comprobante_subido', 'confirmada', 'cancelada']
             && incoming().diff(existing()).affectedKeys().hasOnly([
