@@ -174,9 +174,15 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     assert.ok(screen.getByTestId('opp-econ-gorra-only-free'));
     assert.equal(screen.queryByTestId('opp-econ-entry-paga'), null);
 
-    // Switch back to Porcentaje de entradas and enable negotiable percentage mode
+    // Switch back to Porcentaje de entradas, select ticket price ($ 5.000), and enable negotiable percentage mode
     fireEvent.click(screen.getByTestId('opp-econ-mode-porcentaje_entradas'));
+    assert.ok(screen.getByTestId('opp-econ-ticket-price'));
+    assert.ok(screen.getByTestId('opp-econ-ticket-preset-5000'));
+    fireEvent.click(screen.getByTestId('opp-econ-ticket-preset-5000'));
+    assert.equal((screen.getByTestId('opp-econ-ticket-price') as HTMLInputElement).value, '5000');
     fireEvent.click(screen.getByTestId('opp-econ-pct-negotiable'));
+    // Ticket value selector remains available even when percentage is marked negotiable
+    assert.ok(screen.getByTestId('opp-econ-ticket-price'));
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('opp-publish-btn'));
@@ -208,12 +214,13 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
       fireEvent.click(proposeBtnBefore);
     });
 
-    // Bar proposal modal also shows ONLY the 3 simplified payment options and no conflicting A la gorra entry button
+    // Bar proposal modal also shows ONLY the 3 simplified payment options and preserves musician's $ 5.000 ticket price
     assert.ok(screen.getByTestId('prop-econ-mode-fijo'));
     assert.ok(screen.getByTestId('prop-econ-mode-a_la_gorra'));
     assert.ok(screen.getByTestId('prop-econ-mode-porcentaje_entradas'));
     assert.equal(screen.queryByTestId('prop-econ-mode-mixto'), null);
     assert.equal(screen.queryByTestId('prop-econ-entry-a_la_gorra'), null);
+    assert.equal((screen.getByTestId('prop-econ-ticket-price') as HTMLInputElement).value, '5000');
 
     assert.ok(screen.getByTestId('proposal-venue-select'));
     await act(async () => {

@@ -57,7 +57,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   );
 
   const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('paga');
-  const [expectedTicketPriceARS, setExpectedTicketPriceARS] = useState<number>(0);
+  const [expectedTicketPriceARS, setExpectedTicketPriceARS] = useState<number>(8000);
   const [economicTerms, setEconomicTerms] = useState<EconomicTerms>({
     remunerationMode: 'porcentaje_entradas',
     percentageConfig: {
@@ -87,7 +87,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
     setDemoLinks(['']);
     setProposedDates(makeDefaultProposedDates());
     setPublicEntryMode('paga');
-    setExpectedTicketPriceARS(0);
+    setExpectedTicketPriceARS(8000);
     setEconomicTerms({
       remunerationMode: 'porcentaje_entradas',
       percentageConfig: {
@@ -166,6 +166,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
 
   const handleAction = (publishImmediately: boolean) => {
     setFormError(null);
+
+    if (
+      publishImmediately &&
+      economicTerms.remunerationMode === 'porcentaje_entradas' &&
+      expectedTicketPriceARS <= 0
+    ) {
+      setFormError('Seleccioná o ingresá un valor de entrada mayor a $ 0 para la modalidad Porcentaje de entradas.');
+      return;
+    }
 
     const res = createMusicianOpportunity({
       title,

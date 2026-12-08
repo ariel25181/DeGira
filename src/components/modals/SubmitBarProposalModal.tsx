@@ -119,7 +119,9 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       setPublicEntryMode(normEntry);
       setTicketPriceARS(
         normEntry === 'paga'
-          ? Math.max(8000, existingProposal.ticketPriceARS || 8000)
+          ? existingProposal.ticketPriceARS > 0
+            ? existingProposal.ticketPriceARS
+            : 8000
           : 0
       );
       setEconomicTerms(
@@ -167,7 +169,9 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     setPublicEntryMode(defaultEntry);
     setTicketPriceARS(
       defaultEntry === 'paga'
-        ? Math.max(8000, opportunity.expectedTicketPriceARS || 8000)
+        ? opportunity.expectedTicketPriceARS > 0
+          ? opportunity.expectedTicketPriceARS
+          : 8000
         : 0
     );
 
@@ -298,7 +302,9 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       const effectivePrice =
         effectiveEntry === 'paga'
           ? barDecision === 'aceptar_todo'
-            ? Math.max(8000, opportunity.expectedTicketPriceARS || 8000)
+            ? opportunity.expectedTicketPriceARS > 0
+              ? opportunity.expectedTicketPriceARS
+              : 8000
             : ticketPriceARS
           : 0;
 
@@ -326,18 +332,25 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     }
 
     if (existingProposal) {
+      const normalizedCounterEntry: PublicEntryMode =
+        economicTerms.remunerationMode === 'a_la_gorra'
+          ? 'gratuita'
+          : economicTerms.remunerationMode === 'porcentaje_entradas'
+          ? 'paga'
+          : publicEntryMode;
+      const normalizedCounterPrice =
+        normalizedCounterEntry === 'paga'
+          ? ticketPriceARS > 0
+            ? ticketPriceARS
+            : 8000
+          : 0;
       const res = counterBarOpportunityProposal({
         proposalId: existingProposal.id,
         proposedDate: existingProposal.proposedDate,
         proposedStartTime: existingProposal.proposedStartTime,
         proposedEndTime: existingProposal.proposedEndTime,
-        publicEntryMode: role === 'bar' ? publicEntryMode : existingProposal.publicEntryMode,
-        ticketPriceARS:
-          role === 'bar'
-            ? ticketPriceARS
-            : existingProposal.publicEntryMode === 'paga'
-            ? Math.max(8000, existingProposal.ticketPriceARS || 8000)
-            : 0,
+        publicEntryMode: normalizedCounterEntry,
+        ticketPriceARS: normalizedCounterPrice,
         economicTerms,
         additionalConditions: existingProposal.additionalConditions || '',
         expiresAt: existingProposal.expiresAt || effectiveExpiresAt,
@@ -551,7 +564,12 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                         : 'bg-slate-950 border-slate-700 text-slate-300'
                     }`}
                   >
-                    Aceptar fecha, horario y pago ({formatEconomicTermsSummary(opportunity.expectedEconomicTerms)})
+                    Aceptar fecha, horario y pago ({formatEconomicTermsSummary(opportunity.expectedEconomicTerms)}
+                    {opportunity.expectedEconomicTerms.remunerationMode === 'porcentaje_entradas' &&
+                    opportunity.expectedTicketPriceARS > 0
+                      ? ` · Entrada $ ${opportunity.expectedTicketPriceARS.toLocaleString('es-AR')}`
+                      : ''}
+                    )
                   </button>
                   <button
                     type="button"

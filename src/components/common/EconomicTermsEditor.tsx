@@ -42,6 +42,8 @@ const DEFAULT_PCT_CONFIG: TicketPercentageConfig = {
   currency: 'ARS',
 };
 
+const TICKET_PRICE_PRESETS = [5000, 8000, 10000, 12000, 15000] as const;
+
 export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
   publicEntryMode,
   onChangePublicEntryMode,
@@ -97,7 +99,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
     } else if (nextMode === 'porcentaje_entradas') {
       nextEntry = 'paga';
       onChangePublicEntryMode('paga');
-      if (renderEntrySection && ticketPriceARS <= 0) {
+      if (ticketPriceARS <= 0) {
         onChangeTicketPriceARS(8000);
       }
     } else if (nextMode === 'fijo') {
@@ -511,7 +513,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
             {!pct.isPendingNegotiation && (
               <div className="space-y-3">
-                <div className={`grid grid-cols-1 ${!simplified || renderEntrySection ? 'sm:grid-cols-2' : ''} gap-3`}>
+                <div className={`grid grid-cols-1 ${!simplified ? 'sm:grid-cols-2' : ''} gap-3`}>
                   <div>
                     <label
                       htmlFor={`${testIdPrefix}-pct-value`}
@@ -535,31 +537,6 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
                     />
                   </div>
-
-                  {simplified && renderEntrySection && (
-                    <div>
-                      <label
-                        htmlFor={`${testIdPrefix}-ticket-price`}
-                        className="block text-[11px] text-slate-400 mb-1"
-                      >
-                        Precio de entrada paga ({economicTerms.currency || 'ARS'})
-                      </label>
-                      <input
-                        id={`${testIdPrefix}-ticket-price`}
-                        data-testid={`${testIdPrefix}-ticket-price`}
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        value={ticketPriceARS || ''}
-                        onChange={(e) => {
-                          const clean = sanitizeNumericInput(e.target.value);
-                          onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
-                        }}
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
-                        placeholder="Ej: 8000"
-                      />
-                    </div>
-                  )}
 
                   {!simplified && (
                     <div>
@@ -797,6 +774,56 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     </div>
                   </>
                 )}
+              </div>
+            )}
+
+            {simplified && mode === 'porcentaje_entradas' && (
+              <div className="space-y-2 pt-2 border-t border-slate-800/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor={`${testIdPrefix}-ticket-price`}
+                    className="block text-[11px] font-semibold text-slate-300"
+                  >
+                    Valor de la entrada ({economicTerms.currency || 'ARS'})
+                  </label>
+                  <span className="text-[11px] font-bold text-emerald-400 tabular-nums">
+                    {ticketPriceARS > 0 ? `$ ${ticketPriceARS.toLocaleString('es-AR')}` : 'Sin definir'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {TICKET_PRICE_PRESETS.map((preset) => {
+                    const selected = ticketPriceARS === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        data-testid={`${testIdPrefix}-ticket-preset-${preset}`}
+                        onClick={() => onChangeTicketPriceARS(preset)}
+                        className={`min-h-[38px] px-2 py-1.5 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
+                          selected
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-500'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        $ {preset.toLocaleString('es-AR')}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  id={`${testIdPrefix}-ticket-price`}
+                  data-testid={`${testIdPrefix}-ticket-price`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  value={ticketPriceARS || ''}
+                  onChange={(e) => {
+                    const clean = sanitizeNumericInput(e.target.value);
+                    onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
+                  placeholder="Otro valor (ej: 8000)"
+                />
               </div>
             )}
           </div>

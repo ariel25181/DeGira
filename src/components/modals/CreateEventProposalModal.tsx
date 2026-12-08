@@ -823,6 +823,37 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </div>
             </div>
 
+            {remunerationMode === 'porcentaje_entradas' && (
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-semibold text-slate-400">
+                  Seleccionar valor de entrada sugerido:
+                </span>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {[5000, 8000, 10000, 12000, 15000].map((preset) => {
+                    const selected = !isFreeEntry && ticketPriceText === String(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        data-testid={`create-event-ticket-preset-${preset}`}
+                        onClick={() => {
+                          setIsFreeEntry(false);
+                          setTicketPriceText(String(preset));
+                        }}
+                        className={`min-h-[36px] px-2 py-1 rounded-lg border text-[11px] font-bold tabular-nums transition-colors ${
+                          selected
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-500'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        $ {preset.toLocaleString('es-AR')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Política de Cancelación del Bar (Opcional) */}
             <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
               <label
