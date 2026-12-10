@@ -93,7 +93,7 @@ service cloud.firestore {
           'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
           'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
           'isDirectEvent', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
-          'platformFeePercent', 'discountsARS', 'refundsARS',
+          'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
           'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
           'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
           'cancelledAt', 'lastActionAt', 'lastActionSummary', 'lastActionActor',
@@ -126,6 +126,7 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'directEventType', 140)
         && isOptionalBoundedString(data, 'directLineupDescription', 400)
         && isOptionalBoundedString(data, 'directPaymentSummary', 240)
+        && (!('demoLinks' in data) || isBoundedStringList(data.demoLinks, 10))
         && (!('platformFeePercent' in data) || (data.platformFeePercent is number && data.platformFeePercent >= 0 && data.platformFeePercent <= 100))
         && (!('discountsARS' in data) || (data.discountsARS is number && data.discountsARS >= 0))
         && (!('refundsARS' in data) || (data.refundsARS is number && data.refundsARS >= 0))
@@ -207,6 +208,7 @@ service cloud.firestore {
           'venueName', 'venueAddress', 'venueNeighborhood',
           'eventDate', 'eventStartTime', 'eventEndTime', 'userId', 'userName',
           'partySize', 'totalARS', 'expiresAt', 'status',
+          'paymentMethod', 'mpPaymentId', 'mpStatus', 'mpStatusDetail', 'mpPaidAt',
           'receiptImage', 'receiptUploadTime', 'receiptOcrNotes',
           'qrTicketCode', 'qrEmailSent', 'checkInStatus', 'checkedInAt', 'rejectionReason',
           'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp'
@@ -229,6 +231,11 @@ service cloud.firestore {
         && data.totalARS is number && data.totalARS >= 0
         && data.expiresAt is number && data.expiresAt > 0
         && data.status in ['pendiente_pago', 'comprobante_subido', 'confirmada', 'expirada', 'cancelada']
+        && (!('paymentMethod' in data) || data.paymentMethod in ['transferencia', 'mercadopago'])
+        && isOptionalBoundedString(data, 'mpPaymentId', 128)
+        && isOptionalBoundedString(data, 'mpStatus', 60)
+        && isOptionalBoundedString(data, 'mpStatusDetail', 120)
+        && isOptionalBoundedString(data, 'mpPaidAt', 60)
         && isOptionalBoundedString(data, 'receiptImage', 450000)
         && isOptionalBoundedString(data, 'receiptUploadTime', 60)
         && isOptionalBoundedString(data, 'receiptOcrNotes', 500)
@@ -465,7 +472,7 @@ service cloud.firestore {
             existing().status != 'archivado'
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'slots', 'status', 'isDirectEvent', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
+              'slots', 'status', 'isDirectEvent', 'demoLinks', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
               'feedbackSentAt', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
@@ -511,7 +518,19 @@ service cloud.firestore {
             && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada']
             && incoming().slots.size() == existing().slots.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'slots', 'status', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
+              'slots', 'status', 'demoLinks', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
+              'lastActionActor', 'updatedAtTimestamp'
+            ])
+          )
+          ||
+          // Action 2c: Musician creator updates demoLinks on their confirmed originType == 'musico' event
+          (
+            existing().status != 'archivado'
+            && existing().originType == 'musico'
+            && incoming().status == existing().status
+            && incoming().slots == existing().slots
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'demoLinks', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
           )
@@ -663,12 +682,28 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == existing().createdAtTimestamp
         && incoming().updatedAtTimestamp == request.time
         && (
-          // Action 1: Spectator uploads receipt, cancels, or expires (NEVER self-confirm)
+          // Action 1: Spectator uploads receipt, cancels, or expires (NEVER self-confirm transferencia)
           (
             (existing().ownerUid == request.auth.uid || isDemoPublicUserId(existing().userId))
             && incoming().status in ['pendiente_pago', 'comprobante_subido', 'expirada', 'cancelada']
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'receiptImage', 'receiptUploadTime', 'receiptOcrNotes', 'updatedAtTimestamp'
+              'status', 'paymentMethod', 'receiptImage', 'receiptUploadTime', 'receiptOcrNotes', 'updatedAtTimestamp'
+            ])
+          )
+          ||
+          // Action 1b: Spectator completes verified Mercado Pago online checkout on pending paid reservation
+          (
+            (existing().ownerUid == request.auth.uid || isDemoPublicUserId(existing().userId))
+            && existing().status == 'pendiente_pago'
+            && existing().totalARS > 0
+            && incoming().status == 'confirmada'
+            && incoming().get('paymentMethod', '') == 'mercadopago'
+            && incoming().get('mpPaymentId', '').size() >= 3
+            && incoming().get('mpStatus', '') == 'approved'
+            && incoming().get('qrTicketCode', '').size() >= 6
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentMethod', 'mpPaymentId', 'mpStatus', 'mpStatusDetail', 'mpPaidAt',
+              'qrTicketCode', 'qrEmailSent', 'checkInStatus', 'updatedAtTimestamp'
             ])
           )
           ||

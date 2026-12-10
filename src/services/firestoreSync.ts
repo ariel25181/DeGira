@@ -225,6 +225,7 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     directEventType: ev.directEventType ? clampString(ev.directEventType, 140) : undefined,
     directLineupDescription: ev.directLineupDescription ? clampString(ev.directLineupDescription, 400) : undefined,
     directPaymentSummary: ev.directPaymentSummary ? clampString(ev.directPaymentSummary, 240) : undefined,
+    demoLinks: ev.demoLinks !== undefined ? clampStringArray(ev.demoLinks, 10, 400) : undefined,
     platformFeePercent:
       ev.platformFeePercent !== undefined ? Math.max(0, Math.min(100, Number(ev.platformFeePercent) || 0)) : undefined,
     discountsARS: ev.discountsARS !== undefined ? Math.max(0, Number(ev.discountsARS) || 0) : undefined,
@@ -583,6 +584,7 @@ export async function syncEventProposalBarUpdate(
       | 'slots'
       | 'status'
       | 'isDirectEvent'
+      | 'demoLinks'
       | 'remainingCapacity'
       | 'cachetPaid'
       | 'cachetPaidAt'
@@ -609,6 +611,7 @@ export async function syncEventProposalBarUpdate(
     const patch: Record<string, any> = stripUndefined({
       ...updates,
       ...(updates.slots ? { slots: sanitizeSlots(updates.slots) } : {}),
+      ...(updates.demoLinks !== undefined ? { demoLinks: clampStringArray(updates.demoLinks, 10, 400) } : {}),
       ...(updates.cachetPaidAt !== undefined ? { cachetPaidAt: clampString(updates.cachetPaidAt, 60) } : {}),
       ...(updates.feedbackSentAt !== undefined ? { feedbackSentAt: clampString(updates.feedbackSentAt, 60) } : {}),
       ...(updates.cancelledAt !== undefined ? { cancelledAt: clampString(updates.cancelledAt, 60) } : {}),
@@ -819,9 +822,38 @@ export async function syncReservationSpectatorUpdate(
       ref,
       stripUndefined({
         status: res.status,
+        paymentMethod: res.paymentMethod,
         receiptImage: res.receiptImage ? clampString(res.receiptImage, 450000) : undefined,
         receiptUploadTime: res.receiptUploadTime ? clampString(res.receiptUploadTime, 60) : undefined,
         receiptOcrNotes: res.receiptOcrNotes ? clampString(res.receiptOcrNotes, 500) : undefined,
+        updatedAtTimestamp: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncReservationMercadoPagoConfirm(
+  res: PublicEventReservation
+): Promise<void> {
+  const path = `publicEventReservations/${res.id}`;
+  try {
+    const ref = doc(db, 'publicEventReservations', res.id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(
+      ref,
+      stripUndefined({
+        status: 'confirmada',
+        paymentMethod: 'mercadopago',
+        mpPaymentId: res.mpPaymentId ? clampString(res.mpPaymentId, 128) : undefined,
+        mpStatus: res.mpStatus ? clampString(res.mpStatus, 60) : 'approved',
+        mpStatusDetail: res.mpStatusDetail ? clampString(res.mpStatusDetail, 120) : undefined,
+        mpPaidAt: res.mpPaidAt ? clampString(res.mpPaidAt, 60) : new Date().toISOString(),
+        qrTicketCode: res.qrTicketCode ? clampString(res.qrTicketCode, 160) : undefined,
+        qrEmailSent: res.qrEmailSent ?? true,
+        checkInStatus: res.checkInStatus || 'pending',
         updatedAtTimestamp: serverTimestamp(),
       })
     );

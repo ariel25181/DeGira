@@ -1863,6 +1863,7 @@ export function acceptProposalVersionTransition(params: {
     originOpportunityId: opportunity.id,
     acceptedProposalId: proposal.id,
     acceptedEconomicVersion: targetVersion,
+    ...(Array.isArray(opportunity.demoLinks) ? { demoLinks: [...opportunity.demoLinks] } : {}),
     ticketPriceARS: proposal.ticketPriceARS,
     targetGenres: ['Jazz'],
     slots: [

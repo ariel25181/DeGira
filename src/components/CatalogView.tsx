@@ -16,16 +16,26 @@ import {
   X,
   ExternalLink,
   Music,
+  Link2,
+  Headphones,
+  Disc3,
+  CreditCard,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
-import { LiveShowConfirmed, EventProposal, MusicGenre } from '../types/index.ts';
+import { LiveShowConfirmed, EventProposal, MusicGenre, MusicianProfile, PublicEventReservation } from '../types/index.ts';
 import { formatARS, formatDateBA, getConfirmedSlotLineup } from '../utils/bookingLogic.ts';
 import {
   buildCatalogCascadingFilters,
   getSpectatorCarteleraEvents,
   getSpectatorVenueHistoryEvents,
 } from '../utils/eventHierarchy.ts';
+import {
+  buildDefaultEventDemoLinks,
+  classifyDemoLinkPlatform,
+  sanitizeEventDemoLinks,
+} from '../utils/eventDemoLinks.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
+import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -73,6 +83,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     musicians,
     role,
     createPublicEventReservation,
+    confirmMercadoPagoReservationPayment,
+    getAuthIdToken,
     joinEventWaitlist,
     currentPublicUser,
   } = useApp();
@@ -89,11 +101,22 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     code: string;
     qrCode?: string;
     isFree: boolean;
+    isMercadoPagoPaid?: boolean;
+    mpPaymentId?: string;
+    reservation?: PublicEventReservation;
   } | null>(null);
+  const [paidCheckoutMode, setPaidCheckoutMode] = useState<'mercadopago' | 'transferencia'>('mercadopago');
 
   // Modal para consultar reseñas del bar, últimos 10 eventos y músicos
   const [inspectingVenueEvent, setInspectingVenueEvent] = useState<EventProposal | null>(null);
   const [reviewModalTab, setReviewModalTab] = useState<'venue_reviews' | 'last_10_events' | 'musician_reviews'>('venue_reviews');
+
+  // Modal rápido "Ver mi música" para consultar temas/demos del músico del evento
+  const [inspectingMusicTarget, setInspectingMusicTarget] = useState<{
+    event: EventProposal;
+    musician: MusicianProfile | null;
+    musicianName: string;
+  } | null>(null);
 
   // Cartelera del público general: SOLO eventos publicados en cartelera por el bar ('publicada' o 'agotada', nunca propuestas ni archivados/cancelados)
   const carteleraEvents = getSpectatorCarteleraEvents(eventProposals);
@@ -138,6 +161,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     setReservingEvent(event);
     setSelectedPartySize(Math.min(2, Math.max(1, event.remainingCapacity)));
     setBookingSuccessInfo(null);
+    setPaidCheckoutMode('mercadopago');
   };
 
   const handleConfirmReservation = (e: React.FormEvent) => {
@@ -145,10 +169,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     if (!reservingEvent) return;
 
     const res = createPublicEventReservation(reservingEvent.id, selectedPartySize);
+    setPaidCheckoutMode('mercadopago');
     setBookingSuccessInfo({
       code: res.eventCode,
       qrCode: res.qrTicketCode,
       isFree: (reservingEvent.ticketPriceARS ?? 8000) === 0 || res.status === 'confirmada',
+      reservation: res,
     });
   };
 
@@ -280,6 +306,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             const slotLineup = getConfirmedSlotLineup(event.slots);
             const ticketPrice = event.ticketPriceARS ?? 8000;
             const isFreeEvent = ticketPrice === 0;
+            const eventDemoLinks = sanitizeEventDemoLinks(event.demoLinks);
 
             return (
               <div
@@ -354,44 +381,165 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     {(slotLineup.length > 0 || event.directLineupDescription || event.directPaymentSummary) && (
                       <div
                         data-testid="catalog-event-lineup"
-                        className="mt-2 space-y-1 rounded-xl bg-slate-950/60 border border-slate-800/80 px-2.5 py-2"
+                        className="mt-2 space-y-1.5 rounded-xl bg-slate-950/60 border border-slate-800/80 px-2.5 py-2"
                       >
-                        {slotLineup.map((item) => (
-                          <div
-                            key={item.slotId}
-                            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs"
-                          >
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-100">
-                              <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              <span>Toca: {item.musicianName}</span>
-                            </span>
-                            {item.timeRangeLabel && (
-                              <span className="inline-flex items-center gap-1 text-amber-300 font-bold text-[11px]">
+                        {slotLineup.map((item) => {
+                          const matchedMusician =
+                            musicians.find(
+                              (m) =>
+                                (item.musicianId && m.id === item.musicianId) ||
+                                m.stageName.trim().toLowerCase() === item.musicianName.trim().toLowerCase()
+                            ) || null;
+                          const resolvedMusicianId = matchedMusician?.id || item.musicianId;
+
+                          return (
+                            <div
+                              key={item.slotId}
+                              className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <span className="font-semibold text-slate-300">{'Toca: '}</span>
+                                {resolvedMusicianId ? (
+                                  <button
+                                    type="button"
+                                    data-testid={`catalog-musician-profile-btn-${event.id}-${item.slotId}`}
+                                    aria-label={`Ver perfil público de ${item.musicianName}`}
+                                    onClick={() => onViewMusician(resolvedMusicianId)}
+                                    className="min-h-[32px] inline-flex items-center font-bold text-amber-300 hover:text-amber-200 underline decoration-amber-400/60 underline-offset-2 text-left transition-colors"
+                                  >
+                                    {item.musicianName}
+                                  </button>
+                                ) : (
+                                  <span className="font-semibold text-slate-100">{item.musicianName}</span>
+                                )}
+                                <button
+                                  type="button"
+                                  data-testid={`catalog-ver-musica-btn-${event.id}-${item.slotId}`}
+                                  aria-label={`Ver mi música de ${item.musicianName}`}
+                                  onClick={() =>
+                                    setInspectingMusicTarget({
+                                      event,
+                                      musician: matchedMusician,
+                                      musicianName: item.musicianName,
+                                    })
+                                  }
+                                  className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors"
+                                >
+                                  <Headphones className="w-3 h-3 shrink-0" />
+                                  <span>Ver mi música</span>
+                                </button>
+                              </div>
+                              {item.timeRangeLabel && (
+                                <span className="inline-flex items-center gap-1 text-amber-300 font-bold text-[11px] whitespace-nowrap shrink-0">
+                                  <Clock className="w-3 h-3 shrink-0" />
+                                  <span>{item.timeRangeLabel}</span>
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {slotLineup.length === 0 && event.directLineupDescription && (() => {
+                          const directMusician =
+                            event.directCreatorRole === 'musico' && event.directCreatorId
+                              ? musicians.find((m) => m.id === event.directCreatorId) || null
+                              : null;
+                          const directMusicianId =
+                            directMusician?.id ||
+                            (event.directCreatorRole === 'musico' ? event.directCreatorId : undefined);
+                          const hasMusicToShow = Boolean(directMusician || eventDemoLinks.length > 0);
+
+                          return (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <span className="font-semibold text-slate-300">{'Toca: '}</span>
+                                {directMusicianId ? (
+                                  <button
+                                    type="button"
+                                    data-testid={`catalog-musician-profile-btn-${event.id}-direct`}
+                                    aria-label={`Ver perfil público de ${event.directLineupDescription}`}
+                                    onClick={() => onViewMusician(directMusicianId)}
+                                    className="min-h-[32px] inline-flex items-center font-bold text-amber-300 hover:text-amber-200 underline decoration-amber-400/60 underline-offset-2 text-left transition-colors"
+                                  >
+                                    {event.directLineupDescription}
+                                  </button>
+                                ) : (
+                                  <span className="font-semibold text-slate-100">
+                                    {event.directLineupDescription}
+                                  </span>
+                                )}
+                                {hasMusicToShow && (
+                                  <button
+                                    type="button"
+                                    data-testid={`catalog-ver-musica-btn-${event.id}-direct`}
+                                    aria-label={`Ver mi música de ${event.directLineupDescription}`}
+                                    onClick={() =>
+                                      setInspectingMusicTarget({
+                                        event,
+                                        musician: directMusician,
+                                        musicianName: directMusician?.stageName || event.directLineupDescription || event.title,
+                                      })
+                                    }
+                                    className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors"
+                                  >
+                                    <Headphones className="w-3 h-3 shrink-0" />
+                                    <span>Ver mi música</span>
+                                  </button>
+                                )}
+                              </div>
+                              <span className="inline-flex items-center gap-1 text-amber-300 font-bold text-[11px] whitespace-nowrap shrink-0">
                                 <Clock className="w-3 h-3 shrink-0" />
-                                <span>{item.timeRangeLabel}</span>
+                                <span>
+                                  {event.startTime} a {event.endTime} hs
+                                </span>
                               </span>
-                            )}
-                          </div>
-                        ))}
-                        {slotLineup.length === 0 && event.directLineupDescription && (
-                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-100">
-                              <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              <span>Toca: {event.directLineupDescription}</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-amber-300 font-bold text-[11px]">
-                              <Clock className="w-3 h-3 shrink-0" />
-                              <span>
-                                {event.startTime} a {event.endTime} hs
-                              </span>
-                            </span>
-                          </div>
-                        )}
+                            </div>
+                          );
+                        })()}
                         {event.directPaymentSummary && (
                           <div className="text-[11px] text-emerald-300 font-semibold">
                             Modalidad: {event.directPaymentSummary}
                           </div>
                         )}
+                      </div>
+                    )}
+                    {eventDemoLinks.length > 0 && (
+                      <div
+                        data-testid={`catalog-demo-links-${event.id}`}
+                        className="mt-2 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-1.5"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                          <Link2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                          <span>Escuchar demos del evento:</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {eventDemoLinks.map((url, idx) => {
+                            const { platform, label } = classifyDemoLinkPlatform(url);
+                            const chipClass =
+                              platform === 'spotify'
+                                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
+                                : platform === 'youtube'
+                                ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-300'
+                                : platform === 'bandcamp'
+                                ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 text-cyan-300'
+                                : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-300';
+                            return (
+                              <a
+                                key={`${url}-${idx}`}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`catalog-demo-link-${event.id}-${idx}`}
+                                title={url}
+                                className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${chipClass}`}
+                              >
+                                <span>{label}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                     {event.venueAddress && (
@@ -524,29 +672,41 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </div>
 
             {/* Body */}
-            <div className="p-5 space-y-4 text-xs text-slate-300">
+            <div className="p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto">
               {bookingSuccessInfo ? (
-                bookingSuccessInfo.isFree ? (
+                bookingSuccessInfo.isFree || bookingSuccessInfo.isMercadoPagoPaid ? (
                   <div className="text-center py-5 space-y-3">
                     <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
                       <CheckCircle className="w-6 h-6 stroke-[2.5]" />
                     </div>
                     <h4 className="text-base font-black text-slate-100">
-                      ¡Entrada Gratis Confirmada con Pase QR!
+                      {bookingSuccessInfo.isMercadoPagoPaid
+                        ? '¡Pago Aprobado con Mercado Pago!'
+                        : '¡Entrada Gratis Confirmada con Pase QR!'}
                     </h4>
                     <div className="p-4 bg-slate-950 rounded-2xl border border-emerald-500/40 space-y-2">
                       <div className="text-[11px] text-slate-400 uppercase font-semibold">
                         Pase QR Oficial (Confirmado al instante):
                       </div>
                       <div
-                        data-testid="free-ticket-qr-code"
+                        data-testid={
+                          bookingSuccessInfo.isMercadoPagoPaid
+                            ? 'mp-ticket-qr-code'
+                            : 'free-ticket-qr-code'
+                        }
                         className="text-sm font-mono font-black text-emerald-300 break-all"
                       >
                         {bookingSuccessInfo.qrCode || bookingSuccessInfo.code}
                       </div>
-                      <div className="text-xs font-bold text-emerald-300">
-                        🎟️ Total: $ 0 (Gratis) • Ya podés mostrar tu QR en puerta.
-                      </div>
+                      {bookingSuccessInfo.isMercadoPagoPaid && bookingSuccessInfo.mpPaymentId ? (
+                        <div className="text-xs font-bold text-cyan-300">
+                          💳 Comprobante MP #{bookingSuccessInfo.mpPaymentId} • Ya podés mostrar tu QR en puerta.
+                        </div>
+                      ) : (
+                        <div className="text-xs font-bold text-emerald-300">
+                          🎟️ Total: $ 0 (Gratis) • Ya podés mostrar tu QR en puerta.
+                        </div>
+                      )}
                     </div>
                     <p className="text-xs text-slate-400">
                       También te enviamos el pase por correo y quedó guardado en <strong>"Mis Reservas"</strong>.
@@ -563,34 +723,94 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="text-center py-5 space-y-3">
-                    <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
-                      <CheckCircle className="w-6 h-6 stroke-[2.5]" />
+                  <div className="py-2 space-y-3.5">
+                    <div className="text-center space-y-1.5">
+                      <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
+                        <CheckCircle className="w-5 h-5 stroke-[2.5]" />
+                      </div>
+                      <h4 className="text-base font-black text-slate-100">
+                        ¡Cupo Reservado con Éxito!
+                      </h4>
+                      <p className="text-[11px] text-amber-300 font-semibold">
+                        ⏱️ Tenés 8 minutos para pagar y confirmar tus entradas.
+                      </p>
                     </div>
-                    <h4 className="text-base font-black text-slate-100">
-                      ¡Cupo Reservado con Éxito!
-                    </h4>
-                    <div className="p-4 bg-slate-950 rounded-2xl border border-amber-500/30 space-y-2">
-                      <div className="text-[11px] text-slate-400 uppercase font-semibold">
-                        Código del bar para transferir:
-                      </div>
-                      <div className="text-xl font-mono font-black text-amber-400">
-                        {bookingSuccessInfo.code}
-                      </div>
-                      <div className="text-xs font-bold text-amber-300">
-                        ⏱️ Tenés 8 minutos para realizar el pago y subir el comprobante.
-                      </div>
+
+                    {/* Selector de medio de pago: Mercado Pago Online o Transferencia */}
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+                      <button
+                        type="button"
+                        data-testid="checkout-tab-mercadopago"
+                        onClick={() => setPaidCheckoutMode('mercadopago')}
+                        className={`py-2 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          paidCheckoutMode === 'mercadopago'
+                            ? 'bg-[#009EE3] text-white shadow'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>Mercado Pago (QR ya)</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="checkout-tab-transferencia"
+                        onClick={() => setPaidCheckoutMode('transferencia')}
+                        className={`py-2 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          paidCheckoutMode === 'transferencia'
+                            ? 'bg-amber-500 text-slate-950 shadow'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <span>Transferencia</span>
+                      </button>
                     </div>
-                    <p className="text-xs text-slate-400">
-                      Podés subir el comprobante ahora desde la sección <strong>"Mis Reservas"</strong> en tu perfil.
-                    </p>
+
+                    {paidCheckoutMode === 'mercadopago' && bookingSuccessInfo.reservation ? (
+                      <MercadoPagoPaymentPanel
+                        reservation={bookingSuccessInfo.reservation}
+                        eventTitle={reservingEvent.title}
+                        unitPriceARS={reservingEvent.ticketPriceARS ?? 8000}
+                        getAuthIdToken={getAuthIdToken}
+                        onSwitchToTransfer={() => setPaidCheckoutMode('transferencia')}
+                        onPaymentApproved={(mpResult) => {
+                          const confirmed = confirmMercadoPagoReservationPayment({
+                            reservationId: bookingSuccessInfo.reservation!.id,
+                            paymentId: mpResult.paymentId,
+                            status: mpResult.status,
+                            statusDetail: mpResult.statusDetail,
+                            paidAt: mpResult.paidAt,
+                          });
+                          setBookingSuccessInfo({
+                            code: bookingSuccessInfo.code,
+                            qrCode: confirmed?.qrTicketCode || bookingSuccessInfo.code,
+                            isFree: false,
+                            isMercadoPagoPaid: true,
+                            mpPaymentId: mpResult.paymentId,
+                            reservation: confirmed || bookingSuccessInfo.reservation,
+                          });
+                        }}
+                      />
+                    ) : (
+                      <div className="text-center p-4 bg-slate-950 rounded-2xl border border-amber-500/30 space-y-2">
+                        <div className="text-[11px] text-slate-400 uppercase font-semibold">
+                          Código del bar para transferir:
+                        </div>
+                        <div className="text-xl font-mono font-black text-amber-400">
+                          {bookingSuccessInfo.code}
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          Podés subir el comprobante ahora desde <strong>"Mis Reservas"</strong> en tu perfil.
+                        </p>
+                      </div>
+                    )}
+
                     <button
                       onClick={() => {
                         setReservingEvent(null);
                         setBookingSuccessInfo(null);
                         onGoToReservations?.();
                       }}
-                      className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all"
+                      className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 transition-all"
                     >
                       Entendido, ir a mis reservas
                     </button>
@@ -985,6 +1205,191 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <Ticket className="w-4 h-4" />
                   <span>Reservar Mesa en este Bar</span>
                 </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL: VER MI MÚSICA / TEMAS Y DEMOS DEL MÚSICO */}
+      {inspectingMusicTarget && (() => {
+        const { event, musician, musicianName } = inspectingMusicTarget;
+        const musicianPlatformLinks = buildDefaultEventDemoLinks(musician);
+        const eventLinks = sanitizeEventDemoLinks(event.demoLinks);
+        const extraEventLinks = eventLinks.filter(
+          (url) => !musicianPlatformLinks.some((mUrl) => mUrl.toLowerCase() === url.toLowerCase())
+        );
+
+        const renderPlatformLinkRow = (url: string, idx: number, testIdPrefix: string) => {
+          const { platform, label } = classifyDemoLinkPlatform(url);
+          const actionText =
+            platform === 'spotify'
+              ? 'Escuchar en Spotify'
+              : platform === 'youtube'
+              ? 'Ver en YouTube'
+              : platform === 'bandcamp'
+              ? 'Escuchar en Bandcamp'
+              : platform === 'soundcloud'
+              ? 'Escuchar en SoundCloud'
+              : 'Abrir Demo';
+          const badgeClass =
+            platform === 'spotify'
+              ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+              : platform === 'youtube'
+              ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+              : platform === 'bandcamp'
+              ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300'
+              : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300';
+
+          return (
+            <a
+              key={`${testIdPrefix}-${idx}-${url}`}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid={`${testIdPrefix}-${idx}`}
+              className={`min-h-[40px] flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors ${badgeClass}`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 shrink-0" />
+                  <span>{actionText}</span>
+                </div>
+                <span className="text-[10px] opacity-80 font-mono truncate block">
+                  {url.replace(/^https?:\/\//i, '')}
+                </span>
+              </div>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          );
+        };
+
+        return (
+          <div
+            data-testid="catalog-musician-music-modal"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto"
+          >
+            <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[85vh] flex flex-col">
+              {/* Header */}
+              <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {musician?.avatarUrl ? (
+                    <img
+                      src={musician.avatarUrl}
+                      alt={musicianName}
+                      referrerPolicy="no-referrer"
+                      className="w-11 h-11 rounded-2xl object-cover border border-emerald-500/40 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0">
+                      <Headphones className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                      Música & Temas en Cartelera
+                    </span>
+                    <h3 className="text-base font-extrabold text-slate-100 font-display truncate">
+                      {musicianName}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {musician
+                        ? `${musician.format} • ${musician.genres.join(', ')}`
+                        : `${event.title} • ${event.venueName}`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectingMusicTarget(null)}
+                  aria-label="Cerrar modal de música"
+                  className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-100 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-300">
+                {musician?.spotifyDemoTitle && (
+                  <div
+                    data-testid="music-modal-featured-demo"
+                    className="p-3.5 rounded-2xl bg-slate-950 border border-emerald-500/35 space-y-1.5"
+                  >
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-400 flex items-center gap-1.5">
+                      <Disc3 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Tema / Lanzamiento Destacado</span>
+                    </span>
+                    <div className="text-sm font-extrabold text-slate-100">
+                      {musician.spotifyDemoTitle}
+                    </div>
+                    {musician.instagramHandle && (
+                      <div className="text-[11px] text-slate-400">
+                        Artista: {musician.instagramHandle}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {musicianPlatformLinks.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Escuchá sus temas y demos:
+                    </span>
+                    <div className="space-y-2">
+                      {musicianPlatformLinks.map((url, idx) =>
+                        renderPlatformLinkRow(url, idx, 'music-modal-artist-link')
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {extraEventLinks.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-slate-800">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 block">
+                      Demos agregados para este evento ({event.title}):
+                    </span>
+                    <div className="space-y-2">
+                      {extraEventLinks.map((url, idx) =>
+                        renderPlatformLinkRow(url, idx, 'music-modal-event-link')
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {!musician?.spotifyDemoTitle &&
+                  musicianPlatformLinks.length === 0 &&
+                  extraEventLinks.length === 0 && (
+                    <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center text-slate-400">
+                      Este músico todavía no cargó temas o links públicos en Spotify o YouTube.
+                    </div>
+                  )}
+              </div>
+
+              {/* Footer */}
+              <div className="p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInspectingMusicTarget(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-xl transition"
+                >
+                  Cerrar
+                </button>
+                {musician?.id && (
+                  <button
+                    type="button"
+                    data-testid="music-modal-open-profile-btn"
+                    onClick={() => {
+                      const targetId = musician.id;
+                      setInspectingMusicTarget(null);
+                      onViewMusician(targetId);
+                    }}
+                    className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl shadow transition flex items-center gap-1.5"
+                  >
+                    <span>Ver perfil completo del músico</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>

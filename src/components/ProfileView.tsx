@@ -34,6 +34,7 @@ import {
   Gift,
   Bell,
   Lock,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatARS, formatCachet, formatDateBA } from '../utils/bookingLogic.ts';
@@ -48,6 +49,7 @@ import {
   computeEventBorderaux,
   getEventAgreedCachetTotal,
   getPendingReviewMapForActor,
+  getSpectatorCarteleraEvents,
   groupBarBidsByEventAndStatus,
   groupEventsByDisplayState,
   groupMusicianInteractionsByVenueEventAndStatus,
@@ -63,7 +65,13 @@ import {
   computeExtendedBorderaux,
   formatEconomicTermsSummary,
 } from '../utils/musicianOpportunities.ts';
+import {
+  buildDefaultEventDemoLinks,
+  classifyDemoLinkPlatform,
+} from '../utils/eventDemoLinks.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
+import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
+import { canPayReservationWithMercadoPago } from '../utils/mercadoPago.ts';
 import { MusicGenre, NeighborhoodBA, PublicEventReservation, MusicianInputChannel, MusicianMusicLinks, EventProposal } from '../types/index.ts';
 import { UploadReceiptModal } from './modals/UploadReceiptModal.tsx';
 import { BarDoorCheckInModal } from './modals/BarDoorCheckInModal.tsx';
@@ -113,6 +121,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     slotBids,
     liveShows,
     confirmReservationPayment,
+    confirmMercadoPagoReservationPayment,
+    getAuthIdToken,
     rejectReservationPayment,
     liquidateMusicianCachet,
     cancelPublicEventReservation,
@@ -138,8 +148,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [confirmCancelResId, setConfirmCancelResId] = useState<string | null>(null);
 
-  // Upload receipt modal state
+  // Upload receipt & Mercado Pago checkout modal state
   const [selectedResForUpload, setSelectedResForUpload] = useState<PublicEventReservation | null>(null);
+  const [selectedResForMercadoPago, setSelectedResForMercadoPago] = useState<PublicEventReservation | null>(null);
   const [showDoorCheckInModal, setShowDoorCheckInModal] = useState(false);
 
   // Reject receipt prompt
@@ -150,6 +161,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [activeTab, setActiveTab] = useState<
     | 'reviews'
     | 'backline'
+    | 'musica_publica'
     | 'eventos_estados'
     | 'eventos_interacciones'
     | 'comprobantes'
@@ -193,25 +205,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Guard activeTab when switching between bar/musico or viewing another profile
   useEffect(() => {
     const viewingAsVenue = viewingTarget ? viewingTarget.type === 'venue' : role === 'bar';
-    if (
-      viewingTarget &&
-      (activeTab === 'comprobantes' ||
-        activeTab === 'borderaux' ||
-        activeTab === 'links_musica' ||
-        activeTab === 'eventos_estados' ||
-        activeTab === 'eventos_interacciones')
-    ) {
-      setActiveTab('reviews');
+    if (viewingTarget) {
+      const isPublicViewingMusician = role === 'espectador' && viewingTarget.type === 'musician';
+      if (isPublicViewingMusician) {
+        if (activeTab !== 'reviews' && activeTab !== 'musica_publica') {
+          setActiveTab('reviews');
+        }
+        return;
+      }
+      if (activeTab !== 'reviews' && activeTab !== 'backline') {
+        setActiveTab('reviews');
+      }
       return;
     }
     if (
       viewingAsVenue &&
-      (activeTab === 'links_musica' || activeTab === 'eventos_interacciones')
+      (activeTab === 'links_musica' || activeTab === 'eventos_interacciones' || activeTab === 'musica_publica')
     ) {
       setActiveTab('reviews');
     } else if (
       !viewingAsVenue &&
-      (activeTab === 'comprobantes' || activeTab === 'borderaux' || activeTab === 'eventos_estados')
+      (activeTab === 'comprobantes' || activeTab === 'borderaux' || activeTab === 'eventos_estados' || activeTab === 'musica_publica')
     ) {
       setActiveTab('reviews');
     }
@@ -730,7 +744,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         {res.status === 'confirmada' && (
                                           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
                                             <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
-                                            <span>Pago Confirmado por el Bar</span>
+                                            <span>
+                                              {res.paymentMethod === 'mercadopago'
+                                                ? 'Pagado con Mercado Pago'
+                                                : 'Pago Confirmado por el Bar'}
+                                            </span>
                                           </div>
                                         )}
 
@@ -839,7 +857,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         )}
                                       </div>
 
-                                      <div className="flex items-center gap-2 ml-auto">
+                                      <div className="flex flex-wrap items-center justify-end gap-2 ml-auto w-full sm:w-auto">
                                         {res.status === 'pendiente_pago' && !isExpired && (
                                           <>
                                             {confirmCancelResId === res.id ? (
@@ -885,6 +903,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                               <Upload className="w-3.5 h-3.5" />
                                               <span>Subir Comprobante</span>
                                             </button>
+                                            {canPayReservationWithMercadoPago(res, currentTime) && (
+                                              <button
+                                                type="button"
+                                                data-testid={`pay-mp-res-${res.id}`}
+                                                onClick={() => setSelectedResForMercadoPago(res)}
+                                                className="px-3.5 py-2 rounded-xl bg-[#009EE3] hover:bg-[#008ed0] text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-colors"
+                                              >
+                                                <CreditCard className="w-3.5 h-3.5" />
+                                                <span>Pagar con Mercado Pago</span>
+                                              </button>
+                                            )}
                                           </>
                                         )}
 
@@ -1371,6 +1400,70 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onClose={() => setSelectedResForUpload(null)}
           reservation={selectedResForUpload}
         />
+
+        {/* Modal de Pago Online con Mercado Pago */}
+        {selectedResForMercadoPago && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pagar entrada con Mercado Pago"
+              data-testid="mp-profile-checkout-modal"
+              className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto"
+            >
+              <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-100 truncate">
+                    Pagar Entrada con Mercado Pago
+                  </h3>
+                  <p className="text-xs text-slate-400 truncate">
+                    {selectedResForMercadoPago.eventTitle} • {selectedResForMercadoPago.venueName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Cerrar modal de Mercado Pago"
+                  onClick={() => setSelectedResForMercadoPago(null)}
+                  className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-100 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 sm:p-5 max-h-[80vh] overflow-y-auto">
+                <MercadoPagoPaymentPanel
+                  reservation={selectedResForMercadoPago}
+                  eventTitle={selectedResForMercadoPago.eventTitle}
+                  unitPriceARS={
+                    Math.max(
+                      1,
+                      Math.round(
+                        selectedResForMercadoPago.totalARS /
+                          Math.max(1, selectedResForMercadoPago.partySize)
+                      )
+                    )
+                  }
+                  getAuthIdToken={getAuthIdToken}
+                  onSwitchToTransfer={() => {
+                    const target = selectedResForMercadoPago;
+                    setSelectedResForMercadoPago(null);
+                    setSelectedResForUpload(target);
+                  }}
+                  onPaymentApproved={(mpResult) => {
+                    confirmMercadoPagoReservationPayment({
+                      reservationId: selectedResForMercadoPago.id,
+                      paymentId: mpResult.paymentId,
+                      status: mpResult.status,
+                      statusDetail: mpResult.statusDetail,
+                      paidAt: mpResult.paidAt,
+                    });
+                    setVisibleQrResId(selectedResForMercadoPago.id);
+                    setSelectedResForMercadoPago(null);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1460,12 +1553,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   return (
     <div className="space-y-5 pb-24 animate-in fade-in duration-200">
       {viewingTarget && onClearTarget && (
-        <button
-          onClick={onClearTarget}
-          className="text-xs text-amber-400 hover:text-amber-300 flex items-center space-x-1 font-semibold"
-        >
-          <span>← Volver a mi perfil ({role === 'espectador' ? 'Público General' : isVenue ? 'Bar' : 'Músico'})</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            data-testid={role === 'espectador' ? 'profile-back-cartelera-btn' : 'profile-back-btn'}
+            onClick={() => {
+              onClearTarget();
+              if (role === 'espectador' && onSelectTab) {
+                onSelectTab('cartelera');
+              }
+            }}
+            className="text-xs text-amber-400 hover:text-amber-300 flex items-center space-x-1 font-semibold"
+          >
+            <span>
+              {role === 'espectador'
+                ? '← Volver a Cartelera'
+                : `← Volver a mi perfil (${isVenue ? 'Bar' : 'Músico'})`}
+            </span>
+          </button>
+          {role === 'espectador' && (
+            <button
+              type="button"
+              data-testid="profile-back-btn"
+              onClick={onClearTarget}
+              className="text-xs text-slate-400 hover:text-slate-200 font-semibold"
+            >
+              Ir a mi perfil (Público General)
+            </button>
+          )}
+        </div>
       )}
 
       {/* Main Profile Header Card */}
@@ -1572,20 +1688,58 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {isVenue ? venueProfile?.bio : musicianProfile?.bio}
           </p>
 
-          {!isVenue && musicianProfile && (
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/80 text-slate-300">
-                <Instagram className="w-3.5 h-3.5 mr-1.5 text-pink-400" />
-                {musicianProfile.instagramHandle}
-              </span>
-              {musicianProfile.spotifyDemoTitle && (
-                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/80 text-emerald-400">
-                  <Disc3 className="w-3.5 h-3.5 mr-1.5" />
-                  {musicianProfile.spotifyDemoTitle}
-                </span>
-              )}
-            </div>
-          )}
+          {!isVenue && musicianProfile && (() => {
+            const publicMusicLinks = buildDefaultEventDemoLinks(musicianProfile);
+            return (
+              <div className="space-y-2.5" data-testid="public-musician-header-music">
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/80 text-slate-300">
+                    <Instagram className="w-3.5 h-3.5 mr-1.5 text-pink-400" />
+                    {musicianProfile.instagramHandle}
+                  </span>
+                  {musicianProfile.spotifyDemoTitle && (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/80 text-emerald-400">
+                      <Disc3 className="w-3.5 h-3.5 mr-1.5" />
+                      {musicianProfile.spotifyDemoTitle}
+                    </span>
+                  )}
+                </div>
+
+                {publicMusicLinks.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-400 inline-flex items-center gap-1 mr-1">
+                      <Headphones className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Escuchar música:</span>
+                    </span>
+                    {publicMusicLinks.map((url, idx) => {
+                      const { platform, label } = classifyDemoLinkPlatform(url);
+                      const chipClass =
+                        platform === 'spotify'
+                          ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                          : platform === 'youtube'
+                          ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+                          : platform === 'bandcamp'
+                          ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300'
+                          : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300';
+                      return (
+                        <a
+                          key={`${url}-${idx}`}
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid={`profile-musician-music-link-${idx}`}
+                          className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${chipClass}`}
+                        >
+                          <span>{label}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {isVenue && !viewingTarget && (
             <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
@@ -1635,16 +1789,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           Reseñas & Calificaciones ({isVenue ? venueProfile?.reviews.length : musicianProfile?.reviews.length})
         </button>
 
-        <button
-          onClick={() => setActiveTab('backline')}
-          className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
-            activeTab === 'backline'
-              ? 'bg-amber-500 text-slate-950 font-black'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {isVenue ? 'Backline & Sala' : 'Rider Técnico'}
-        </button>
+        {role === 'espectador' && viewingTarget?.type === 'musician' && !isVenue ? (
+          <button
+            type="button"
+            data-testid="profile-musician-public-music-tab"
+            onClick={() => setActiveTab('musica_publica')}
+            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+              activeTab === 'musica_publica'
+                ? 'bg-amber-500 text-slate-950 font-black'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Música & Próximos Shows
+          </button>
+        ) : (
+          <button
+            onClick={() => setActiveTab('backline')}
+            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+              activeTab === 'backline'
+                ? 'bg-amber-500 text-slate-950 font-black'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {isVenue ? 'Backline & Sala' : 'Rider Técnico'}
+          </button>
+        )}
 
         {isVenue && !viewingTarget && (
           <button
@@ -2552,6 +2721,113 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
+      {/* TAB 2B: MÚSICA & PRÓXIMOS SHOWS (PERFIL PÚBLICO DEL MÚSICO PARA ESPECTADORES) */}
+      {activeTab === 'musica_publica' && !isVenue && musicianProfile && (() => {
+        const artistLinks = buildDefaultEventDemoLinks(musicianProfile);
+        const upcomingShows = getSpectatorCarteleraEvents(eventProposals).filter(
+          (ev) =>
+            ev.directCreatorId === musicianProfile.id ||
+            ev.slots.some(
+              (s) =>
+                s.assignedMusicianId === musicianProfile.id ||
+                s.assignedMusicianName?.trim().toLowerCase() === musicianProfile.stageName.trim().toLowerCase()
+            )
+        );
+
+        return (
+          <div className="space-y-4" data-testid="public-musician-music-shows-tab">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Headphones className="w-4 h-4 text-emerald-400" />
+                <span>Música, Demos y Plataformas de {musicianProfile.stageName}</span>
+              </h3>
+
+              {musicianProfile.spotifyDemoTitle && (
+                <div className="p-3.5 bg-slate-950 rounded-xl border border-emerald-500/30 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-emerald-400 block">
+                      Tema / Demo destacado
+                    </span>
+                    <strong className="text-sm text-slate-100">{musicianProfile.spotifyDemoTitle}</strong>
+                  </div>
+                  <Disc3 className="w-5 h-5 text-emerald-400 shrink-0" />
+                </div>
+              )}
+
+              {artistLinks.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {artistLinks.map((url, idx) => {
+                    const { label } = classifyDemoLinkPlatform(url);
+                    return (
+                      <a
+                        key={`${url}-${idx}`}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-100 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-emerald-300 block">{label}</span>
+                          <span className="text-[10px] text-slate-400 font-mono truncate block">
+                            {url.replace(/^https?:\/\//i, '')}
+                          </span>
+                        </div>
+                        <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+                      </a>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  Este artista todavía no publicó links de música en Spotify o YouTube.
+                </p>
+              )}
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-amber-400" />
+                <span>Próximas Fechas en Cartelera ({upcomingShows.length})</span>
+              </h3>
+
+              {upcomingShows.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  No hay fechas publicadas en cartelera para este artista por el momento.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {upcomingShows.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-slate-100">{ev.title}</div>
+                        <div className="text-slate-400">
+                          {ev.venueName} ({ev.venueNeighborhood}) • {formatDateBA(ev.date)} • {ev.startTime} a {ev.endTime} hs
+                        </div>
+                      </div>
+                      {onSelectTab && onClearTarget && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClearTarget();
+                            onSelectTab('cartelera');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shrink-0"
+                        >
+                          Ver en Cartelera
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* TAB 2: BACKLINE & TECHNICAL RIDER */}
       {activeTab === 'backline' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
@@ -3089,7 +3365,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* Cerrar sesión */}
-      {onSignOut && (
+      {onSignOut && !viewingTarget && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between gap-3 shadow-md">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">

@@ -27,6 +27,8 @@ import {
   Lock,
   AlertTriangle,
   Ticket,
+  Link2,
+  Pencil,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { CachetMode, EventProposal, EventSlot, MusicianSlotBid } from '../types/index.ts';
@@ -71,6 +73,13 @@ import {
   isDirectEventCreator,
   type OpportunityPrefillDraft,
 } from '../utils/directEvents.ts';
+import {
+  buildDefaultEventDemoLinks,
+  canActorEditEventDemoLinks,
+  classifyDemoLinkPlatform,
+  sanitizeEventDemoLinks,
+} from '../utils/eventDemoLinks.ts';
+import { EventDemoLinksEditor } from './common/EventDemoLinksEditor.tsx';
 
 interface OpenCallsViewProps {
   onOpenPublishModal?: () => void;
@@ -102,6 +111,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     publicEventReservations,
     publishEventProposal,
     updateEventProposal,
+    updateEventDemoLinks,
     cancelEventProposal,
     convertBarDirectEventToCall,
     sendAdminUrgency,
@@ -134,6 +144,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [urgencyReason, setUrgencyReason] = useState<string>('');
   const [urgencyError, setUrgencyError] = useState<string | null>(null);
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
+  const [editingDemoEventId, setEditingDemoEventId] = useState<string | null>(null);
+  const [editingDemoLinks, setEditingDemoLinks] = useState<string[]>([]);
+  const [editingDemoError, setEditingDemoError] = useState<string | null>(null);
 
   // Expandable proposal details (Bar defaults to expanded so postulations appear directly inside each event)
   const [expandedProposalId, setExpandedProposalId] = useState<string | null>(null);
@@ -882,6 +895,142 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       </p>
                     </div>
                   )}
+
+                  {/* Event Demo Links (Spotify / YouTube) */}
+                  {(() => {
+                    const creatorCanEditDemos = canActorEditEventDemoLinks({
+                      event: proposal,
+                      role,
+                      venueId: currentVenue?.id,
+                      musicianId: resolvedViewerMusicianId,
+                      nowMs: nowTickMs,
+                    });
+                    const eventDemoLinks = sanitizeEventDemoLinks(proposal.demoLinks);
+                    const isEditingThisEventDemos = editingDemoEventId === proposal.id;
+                    const creatorDefaultLinks =
+                      role === 'musico' ? buildDefaultEventDemoLinks(currentMusician) : [];
+
+                    if (eventDemoLinks.length === 0 && !creatorCanEditDemos) {
+                      return null;
+                    }
+
+                    return (
+                      <div
+                        data-testid={`event-demo-links-panel-${proposal.id}`}
+                        className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
+                            <Link2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Demos musicales (Spotify / YouTube)</span>
+                          </span>
+                          {creatorCanEditDemos && !isEditingThisEventDemos && (
+                            <button
+                              type="button"
+                              data-testid={`edit-event-demos-btn-${proposal.id}`}
+                              onClick={() => {
+                                setEditingDemoEventId(proposal.id);
+                                setEditingDemoLinks(
+                                  eventDemoLinks.length > 0 ? [...eventDemoLinks] : []
+                                );
+                                setEditingDemoError(null);
+                              }}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>
+                                {eventDemoLinks.length > 0 ? 'Editar links' : 'Agregar links'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isEditingThisEventDemos ? (
+                          <div className="space-y-2.5">
+                            <EventDemoLinksEditor
+                              links={editingDemoLinks}
+                              onChange={(next) => {
+                                setEditingDemoLinks(next);
+                                if (editingDemoError) setEditingDemoError(null);
+                              }}
+                              defaultLinks={creatorDefaultLinks}
+                              label="Editar links del evento"
+                              helperText="Podés agregar nuevos links, modificar los actuales o eliminar los links por defecto."
+                              testIdPrefix={`event-edit-demos-${proposal.id}`}
+                              accent="amber"
+                              errorMessage={editingDemoError}
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                data-testid={`save-event-demos-btn-${proposal.id}`}
+                                onClick={() => {
+                                  const res = updateEventDemoLinks(proposal.id, editingDemoLinks);
+                                  if (!res.ok) {
+                                    setEditingDemoError(
+                                      res.message || 'No se pudieron guardar los links.'
+                                    );
+                                    return;
+                                  }
+                                  setEditingDemoEventId(null);
+                                  setEditingDemoError(null);
+                                }}
+                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-colors"
+                              >
+                                Guardar links
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`cancel-event-demos-btn-${proposal.id}`}
+                                onClick={() => {
+                                  setEditingDemoEventId(null);
+                                  setEditingDemoError(null);
+                                }}
+                                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-colors"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        ) : eventDemoLinks.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {eventDemoLinks.map((url, idx) => {
+                              const { platform, label } = classifyDemoLinkPlatform(url);
+                              const chipClass =
+                                platform === 'spotify'
+                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
+                                  : platform === 'youtube'
+                                  ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-300'
+                                  : platform === 'bandcamp'
+                                  ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 text-cyan-300'
+                                  : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-300';
+                              return (
+                                <a
+                                  key={`${url}-${idx}`}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  data-testid={`event-demo-link-chip-${proposal.id}-${idx}`}
+                                  title={url}
+                                  className={`min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${chipClass}`}
+                                >
+                                  <span>{label}</span>
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                </a>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p
+                            data-testid={`event-demo-links-empty-${proposal.id}`}
+                            className="text-[11px] text-slate-400"
+                          >
+                            Sin links de Spotify o YouTube cargados todavía. Podés agregarlos para que se vean en Cartelera.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Slots List OR Non-applicable calls notice for Direct Events */}
                   {proposal.isDirectEvent ? (

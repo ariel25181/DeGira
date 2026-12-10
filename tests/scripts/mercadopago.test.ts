@@ -1,0 +1,280 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  clearVerifiedPaymentsCacheForTests,
+  computeServerPaymentAmountARS,
+  getCachedVerifiedPayment,
+  getMercadoPagoPublicConfig,
+  handleMercadoPagoWebhookOnServer,
+  MercadoPagoHttpError,
+  processMercadoPagoPaymentOnServer,
+  verifyMercadoPagoWebhookSignature,
+} from '../../server/mercadopago.ts';
+
+function buildSignedHeader(params: { dataId: string; requestId: string; ts: string; secret: string }): string {
+  const manifest = `id:${params.dataId.toLowerCase()};request-id:${params.requestId};ts:${params.ts};`;
+  const v1 = crypto.createHmac('sha256', params.secret).update(manifest).digest('hex');
+  return `ts=${params.ts},v1=${v1}`;
+}
+
+test('getMercadoPagoPublicConfig never exposes secrets and reflects public key + token availability', () => {
+  const prevToken = process.env.MP_ACCESS_TOKEN;
+  const prevPub = process.env.VITE_MP_PUBLIC_KEY;
+  const prevSecret = process.env.MP_WEBHOOK_SECRET;
+
+  try {
+    process.env.MP_ACCESS_TOKEN = 'APP_USR-secret-token';
+    process.env.VITE_MP_PUBLIC_KEY = 'APP_USR-public-key';
+    process.env.MP_WEBHOOK_SECRET = 'whsec-123';
+
+    const cfg = getMercadoPagoPublicConfig();
+    assert.equal(cfg.enabled, true);
+    assert.equal(cfg.hasAccessToken, true);
+    assert.equal(cfg.hasWebhookSecret, true);
+    assert.equal(cfg.publicKey, 'APP_USR-public-key');
+    assert.equal((cfg as any).accessToken, undefined);
+  } finally {
+    process.env.MP_ACCESS_TOKEN = prevToken;
+    process.env.VITE_MP_PUBLIC_KEY = prevPub;
+    process.env.MP_WEBHOOK_SECRET = prevSecret;
+  }
+});
+
+test('computeServerPaymentAmountARS validates partySize and price bounds', () => {
+  assert.equal(computeServerPaymentAmountARS({ ticketPriceARS: 8500, partySize: 3 }), 25500);
+  assert.throws(
+    () => computeServerPaymentAmountARS({ ticketPriceARS: 8500, partySize: 0 }),
+    MercadoPagoHttpError
+  );
+  assert.throws(
+    () => computeServerPaymentAmountARS({ ticketPriceARS: 0, partySize: 2 }),
+    MercadoPagoHttpError
+  );
+  assert.throws(
+    () => computeServerPaymentAmountARS({ ticketPriceARS: 5000, partySize: 1.5 }),
+    MercadoPagoHttpError
+  );
+});
+
+test('verifyMercadoPagoWebhookSignature validates HMAC-SHA256 signatures and rejects tampering', () => {
+  const secret = 'test-mp-webhook-secret';
+  const header = buildSignedHeader({
+    dataId: '99887766',
+    requestId: 'req-abc-1',
+    ts: '1730000000',
+    secret,
+  });
+
+  assert.equal(
+    verifyMercadoPagoWebhookSignature({
+      xSignature: header,
+      xRequestId: 'req-abc-1',
+      dataId: '99887766',
+      secret,
+    }),
+    true
+  );
+
+  assert.equal(
+    verifyMercadoPagoWebhookSignature({
+      xSignature: header,
+      xRequestId: 'req-abc-1',
+      dataId: '99887767',
+      secret,
+    }),
+    false
+  );
+
+  assert.equal(
+    verifyMercadoPagoWebhookSignature({
+      xSignature: header,
+      xRequestId: 'req-abc-1',
+      dataId: '99887766',
+      secret: 'wrong-secret',
+    }),
+    false
+  );
+});
+
+test('processMercadoPagoPaymentOnServer uses authoritative Firestore price, blocks offline cash, and is idempotent', async () => {
+  const prevToken = process.env.MP_ACCESS_TOKEN;
+  clearVerifiedPaymentsCacheForTests();
+
+  try {
+    process.env.MP_ACCESS_TOKEN = 'TEST-ACCESS-TOKEN';
+    let mpCalls = 0;
+    let capturedMpBody: any = null;
+
+    const mockFetch: typeof fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr.includes('firestore.googleapis.com')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              ticketPriceARS: { integerValue: '12000' },
+              remainingCapacity: { integerValue: '40' },
+              status: { stringValue: 'publicada' },
+              title: { stringValue: 'Noche de Jazz en Palermo' },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (urlStr === 'https://api.mercadopago.com/v1/payments') {
+        mpCalls += 1;
+        capturedMpBody = JSON.parse(String(init?.body || '{}'));
+        return new Response(
+          JSON.stringify({
+            id: 123456789,
+            status: 'approved',
+            status_detail: 'accredited',
+            date_approved: '2026-12-10T01:00:00.000Z',
+          }),
+          { status: 201 }
+        );
+      }
+
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    // 1. Offline cash must be rejected
+    await assert.rejects(
+      () =>
+        processMercadoPagoPaymentOnServer(
+          {
+            reservationId: 'res-cash-1',
+            eventId: 'ev-jazz-1',
+            partySize: 2,
+            unitPriceARS: 12000,
+            formData: { payment_method_id: 'rapipago' },
+          },
+          mockFetch
+        ),
+      (err: any) => err instanceof MercadoPagoHttpError && err.statusCode === 400
+    );
+
+    // 2. Tampered client unitPriceARS=100 is overridden by Firestore's 12000 * 2 = 24000
+    const res1 = await processMercadoPagoPaymentOnServer(
+      {
+        reservationId: 'res-mp-1',
+        eventId: 'ev-jazz-1',
+        partySize: 2,
+        unitPriceARS: 100,
+        payerEmail: 'fan@degira.com.ar',
+        bearerToken: 'fake-firebase-id-token',
+        formData: {
+          token: 'card-tok-xyz',
+          payment_method_id: 'visa',
+          installments: 1,
+          payer: { email: 'fan@degira.com.ar' },
+        },
+        appUrl: 'https://degira.example.run.app',
+      },
+      mockFetch
+    );
+
+    assert.equal(res1.ok, true);
+    assert.equal(res1.paymentId, '123456789');
+    assert.equal(res1.transactionAmount, 24000);
+    assert.equal(capturedMpBody.transaction_amount, 24000);
+    assert.equal(capturedMpBody.external_reference, 'res-mp-1');
+    assert.equal(capturedMpBody.notification_url, 'https://degira.example.run.app/api/mercadopago/webhook');
+    assert.equal(mpCalls, 1);
+
+    // 3. Second submit for same reservationId returns cached verified payment without double-charging
+    const res2 = await processMercadoPagoPaymentOnServer(
+      {
+        reservationId: 'res-mp-1',
+        eventId: 'ev-jazz-1',
+        partySize: 2,
+        unitPriceARS: 12000,
+        formData: { token: 'card-tok-xyz', payment_method_id: 'visa' },
+      },
+      mockFetch
+    );
+    assert.equal(res2.ok, true);
+    assert.equal(res2.paymentId, '123456789');
+    assert.equal(mpCalls, 1);
+  } finally {
+    process.env.MP_ACCESS_TOKEN = prevToken;
+    clearVerifiedPaymentsCacheForTests();
+  }
+});
+
+test('handleMercadoPagoWebhookOnServer verifies HMAC signature and fetches real payment status from MP API', async () => {
+  const prevToken = process.env.MP_ACCESS_TOKEN;
+  const prevSecret = process.env.MP_WEBHOOK_SECRET;
+  clearVerifiedPaymentsCacheForTests();
+
+  try {
+    process.env.MP_ACCESS_TOKEN = 'TEST-ACCESS-TOKEN';
+    process.env.MP_WEBHOOK_SECRET = 'whsec-prod-123';
+
+    const mockFetch: typeof fetch = (async (url: string | URL | Request) => {
+      if (String(url) === 'https://api.mercadopago.com/v1/payments/777888') {
+        return new Response(
+          JSON.stringify({
+            id: 777888,
+            status: 'approved',
+            status_detail: 'accredited',
+            transaction_amount: 16000,
+            external_reference: 'res-webhook-1',
+            date_approved: '2026-12-10T02:00:00.000Z',
+            metadata: { event_id: 'ev-1' },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    // Invalid signature -> 401
+    await assert.rejects(
+      () =>
+        handleMercadoPagoWebhookOnServer(
+          {
+            headers: {
+              'x-signature': 'ts=1730000000,v1=deadbeef',
+              'x-request-id': 'req-1',
+            },
+            query: { 'data.id': '777888' },
+            body: { type: 'payment', data: { id: '777888' } },
+          },
+          mockFetch
+        ),
+      (err: any) => err instanceof MercadoPagoHttpError && err.statusCode === 401
+    );
+
+    // Valid signature -> processes and caches payment
+    const sig = buildSignedHeader({
+      dataId: '777888',
+      requestId: 'req-1',
+      ts: '1730000000',
+      secret: 'whsec-prod-123',
+    });
+    const out = await handleMercadoPagoWebhookOnServer(
+      {
+        headers: {
+          'x-signature': sig,
+          'x-request-id': 'req-1',
+        },
+        query: { 'data.id': '777888' },
+        body: { type: 'payment', data: { id: '777888' } },
+      },
+      mockFetch
+    );
+
+    assert.equal(out.processed, true);
+    assert.equal(out.reservationId, 'res-webhook-1');
+    assert.equal(out.status, 'approved');
+    const cached = getCachedVerifiedPayment('res-webhook-1');
+    assert.equal(cached?.paymentId, '777888');
+    assert.equal(cached?.transactionAmount, 16000);
+  } finally {
+    process.env.MP_ACCESS_TOKEN = prevToken;
+    process.env.MP_WEBHOOK_SECRET = prevSecret;
+    clearVerifiedPaymentsCacheForTests();
+  }
+});

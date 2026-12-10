@@ -43,7 +43,7 @@ import {
   PublicEntryMode,
   OpportunityVisibility,
 } from '../types/index.ts';
-import { calculateNewRating, calculateNewBreakdown, formatCachet, offsetIsoDate } from '../utils/bookingLogic.ts';
+import { calculateNewRating, calculateNewBreakdown, formatARS, formatCachet, offsetIsoDate } from '../utils/bookingLogic.ts';
 import {
   applyPaymentConfirmationToEvent,
   restoreCapacityOnReservationRelease,
@@ -85,6 +85,11 @@ import {
   type CreateOpportunityInput,
 } from '../utils/musicianOpportunities.ts';
 import {
+  canActorEditEventDemoLinks,
+  sanitizeEventDemoLinks,
+  validateEventDemoLinkInputs,
+} from '../utils/eventDemoLinks.ts';
+import {
   auth,
   testFirestoreConnection,
   connectWithGoogle,
@@ -108,6 +113,7 @@ import {
   syncSlotBidBarResponse,
   syncReservationCreate,
   syncReservationSpectatorUpdate,
+  syncReservationMercadoPagoConfirm,
   syncReservationBarUpdate,
   syncReview360Create,
   syncMusicianOpportunityCreate,
@@ -235,6 +241,7 @@ interface AppContextType {
   // Acciones DeGira Eventos, Propuestas, Bids, Comprobantes y Calificaciones 360
   createEventProposal: (data: Omit<EventProposal, 'id' | 'createdAt' | 'eventCode' | 'remainingCapacity'>) => EventProposal;
   updateEventProposal: (id: string, updates: Partial<EventProposal>) => void;
+  updateEventDemoLinks: (eventId: string, rawLinks: string[]) => { ok: boolean; message?: string };
   publishEventProposal: (id: string) => void;
   approveAndPublishEvent: (proposalId: string) => void;
   cancelEventProposal: (eventId: string, reason?: string) => { ok: boolean; message?: string };
@@ -276,6 +283,14 @@ interface AppContextType {
   updatePublicUserProfile: (updates: Partial<PublicUserProfile>) => void;
   uploadPaymentReceipt: (reservationId: string, imageDataUrl: string, ocrNotes?: string) => void;
   confirmReservationPayment: (reservationId: string) => void;
+  confirmMercadoPagoReservationPayment: (params: {
+    reservationId: string;
+    paymentId: string;
+    status: string;
+    statusDetail?: string;
+    paidAt?: string;
+  }) => PublicEventReservation | null;
+  getAuthIdToken: () => Promise<string | null>;
   rejectReservationPayment: (reservationId: string, reason: string) => void;
   expireReservation: (reservationId: string) => void;
   checkInReservation: (qrCodeOrReservationId: string) => { success: boolean; message: string; reservation?: PublicEventReservation };
@@ -1561,6 +1576,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       data.directCreatorId ||
       (isDirect ? (directCreatorRole === 'musico' ? currentMusician?.id : data.venueId) : undefined);
 
+    const normalizedDemoLinks =
+      data.demoLinks !== undefined ? sanitizeEventDemoLinks(data.demoLinks) : undefined;
+
     const newProposal: EventProposal = {
       ...restProposalData,
       cachetType: normalizedCachetType,
@@ -1569,6 +1587,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(sanitizedEconomicTerms ? { agreedEconomicTerms: sanitizedEconomicTerms } : {}),
       originType: data.originType || (directCreatorRole === 'musico' ? 'musico' : 'bar'),
       ...(isDirect ? { isDirectEvent: true, directCreatorRole, directCreatorId } : {}),
+      ...(normalizedDemoLinks !== undefined ? { demoLinks: normalizedDemoLinks } : {}),
       ticketPriceARS: normalizedTicketPrice,
       ...(normalizedCancelDays !== undefined ? { cancelDaysBefore: normalizedCancelDays } : {}),
       id: makeUniqueId('ev'),
@@ -1862,6 +1881,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         {
           ...(auditedUpdates.slots ? { slots: auditedUpdates.slots } : {}),
           ...(auditedUpdates.status ? { status: auditedUpdates.status } : {}),
+          ...(auditedUpdates.demoLinks !== undefined ? { demoLinks: auditedUpdates.demoLinks } : {}),
           ...(auditedUpdates.remainingCapacity !== undefined ? { remainingCapacity: auditedUpdates.remainingCapacity } : {}),
           ...(auditedUpdates.cachetPaid !== undefined ? { cachetPaid: auditedUpdates.cachetPaid } : {}),
           ...(auditedUpdates.cachetPaidAt !== undefined ? { cachetPaidAt: auditedUpdates.cachetPaidAt } : {}),
@@ -1874,6 +1894,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         firebaseUser.uid
       ).catch(() => setCloudSyncStatus('error'));
     }
+  };
+
+  const updateEventDemoLinks = (
+    eventId: string,
+    rawLinks: string[]
+  ): { ok: boolean; message?: string } => {
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'No se encontró el evento seleccionado.' };
+    }
+    if (
+      !canActorEditEventDemoLinks({
+        event: target,
+        role,
+        venueId: currentVenue?.id,
+        musicianId: currentMusician?.id,
+      })
+    ) {
+      return {
+        ok: false,
+        message: 'Solo el creador del evento puede modificar o eliminar los links de demos.',
+      };
+    }
+
+    const validation = validateEventDemoLinkInputs(rawLinks);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        message: validation.error || 'Revisá los links ingresados.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorName =
+      role === 'musico' && currentMusician
+        ? currentMusician.stageName
+        : currentVenue?.name || target.venueName;
+    const summary =
+      validation.sanitized.length > 0
+        ? `Links de demos actualizados (${validation.sanitized.length})`
+        : 'Links de demos eliminados';
+
+    const nextEvents = eventProposalsRef.current.map((ev) =>
+      ev.id === eventId
+        ? {
+            ...ev,
+            demoLinks: validation.sanitized,
+            lastActionAt: nowIso,
+            lastActionActor: actorName,
+            lastActionSummary: summary,
+          }
+        : ev
+    );
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        {
+          demoLinks: validation.sanitized,
+          lastActionAt: nowIso,
+          lastActionActor: actorName,
+          lastActionSummary: summary,
+        },
+        target,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    return { ok: true, message: summary };
   };
 
   const publishEventProposal = (id: string) => {
@@ -3101,6 +3192,123 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...prev,
     ]);
+  };
+
+  const confirmMercadoPagoReservationPayment = (params: {
+    reservationId: string;
+    paymentId: string;
+    status: string;
+    statusDetail?: string;
+    paidAt?: string;
+  }): PublicEventReservation | null => {
+    const targetRes = publicEventReservationsRef.current.find(
+      (r) => r.id === params.reservationId
+    );
+    if (!targetRes) return null;
+    if (targetRes.status === 'confirmada') {
+      return targetRes;
+    }
+    if (params.status !== 'approved' || !params.paymentId) {
+      return null;
+    }
+
+    const previousStatus = targetRes.status;
+    const qrCode = `DeGira:Reserva:${targetRes.eventId}:${targetRes.eventCode}:${targetRes.userId}:${targetRes.partySize}p`;
+    const updatedRes: PublicEventReservation = {
+      ...targetRes,
+      status: 'confirmada' as const,
+      paymentMethod: 'mercadopago',
+      mpPaymentId: params.paymentId,
+      mpStatus: params.status,
+      mpStatusDetail: params.statusDetail || 'accredited',
+      mpPaidAt: params.paidAt || new Date().toISOString(),
+      qrTicketCode: qrCode,
+      qrEmailSent: true,
+      checkInStatus: 'pending',
+    };
+
+    const nextReservations = publicEventReservationsRef.current.map((res) =>
+      res.id === params.reservationId && res.status !== 'confirmada' ? updatedRes : res
+    );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
+
+    let updatedEventForCloud: EventProposal | undefined;
+    const nextEvents = eventProposalsRef.current.map((ev) => {
+      if (ev.id === targetRes.eventId) {
+        const updatedEv = applyPaymentConfirmationToEvent(ev, targetRes.partySize, previousStatus);
+        updatedEventForCloud = updatedEv;
+        return updatedEv;
+      }
+      return ev;
+    });
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncReservationMercadoPagoConfirm(updatedRes)
+        .then(() => {
+          if (updatedEventForCloud) {
+            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid);
+          }
+        })
+        .catch(() => setCloudSyncStatus('error'));
+    }
+
+    sendQrTicketEmail({
+      toEmail: targetRes.userEmail,
+      userName: targetRes.userName,
+      eventTitle: targetRes.eventTitle,
+      venueName: targetRes.venueName,
+      venueAddress: targetRes.venueAddress,
+      eventDate: targetRes.eventDate,
+      eventTime: targetRes.eventStartTime,
+      partySize: targetRes.partySize,
+      qrTicketCode: qrCode,
+      targetEntityId: targetRes.userId,
+      senderEntityId: targetRes.venueId,
+      fromEmail: resolveVenueEmail(targetRes.venueId, venuesRef.current),
+    });
+
+    const evOwner = eventProposalsRef.current.find((e) => e.id === targetRes.eventId);
+    const isMusicianDirectOwner = Boolean(
+      evOwner?.isDirectEvent && evOwner.directCreatorRole === 'musico' && evOwner.directCreatorId
+    );
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-pub-mp'),
+        title: '🎟️ Pago con Mercado Pago Aprobado & Pase QR',
+        message: `Se acreditó tu pago de ${formatARS(targetRes.totalARS)} para "${targetRes.eventTitle}". Ya tenés tu Pase QR listo.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'confirmed',
+        targetRole: 'espectador',
+        targetEntityId: targetRes.userId,
+        targetEmail: targetRes.userEmail,
+      },
+      {
+        id: makeUniqueId('notif-host-mp'),
+        title: '💳 Entrada Abonada vía Mercado Pago',
+        message: `${targetRes.userName} abonó ${targetRes.partySize} ${targetRes.partySize === 1 ? 'entrada' : 'entradas'} (${formatARS(targetRes.totalARS)}) por Mercado Pago para ${targetRes.eventTitle}.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'confirmed',
+        targetRole: isMusicianDirectOwner ? 'musico' : 'bar',
+        targetEntityId: isMusicianDirectOwner ? evOwner!.directCreatorId : targetRes.venueId,
+      },
+      ...prev,
+    ]);
+
+    return updatedRes;
+  };
+
+  const getAuthIdToken = async (): Promise<string | null> => {
+    if (!firebaseUser) return null;
+    try {
+      return await firebaseUser.getIdToken();
+    } catch {
+      return null;
+    }
   };
 
   const expireReservation = (reservationId: string) => {
@@ -4760,6 +4968,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cancelReservation,
         createEventProposal,
         updateEventProposal,
+        updateEventDemoLinks,
         publishEventProposal,
         approveAndPublishEvent,
         cancelEventProposal,
@@ -4778,6 +4987,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updatePublicUserProfile,
         uploadPaymentReceipt,
         confirmReservationPayment,
+        confirmMercadoPagoReservationPayment,
+        getAuthIdToken,
         rejectReservationPayment,
         expireReservation,
         checkInReservation,

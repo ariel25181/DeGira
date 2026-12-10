@@ -7,6 +7,13 @@ import webpush from 'web-push';
 import { createServer as createViteServer } from 'vite';
 import { analyzePaymentReceiptOnServer, GeminiHttpError } from './server/gemini.ts';
 import {
+  getCachedVerifiedPayment,
+  getMercadoPagoPublicConfig,
+  handleMercadoPagoWebhookOnServer,
+  MercadoPagoHttpError,
+  processMercadoPagoPaymentOnServer,
+} from './server/mercadopago.ts';
+import {
   DEFAULT_GITHUB_BRANCH,
   DEFAULT_GITHUB_WEB_URL,
   GitHubPushHttpError,
@@ -213,6 +220,85 @@ app.post('/api/opportunities/validate-publish', handleValidatePublishOpportunity
 app.post('/api/opportunities/validate-proposal', handleValidateSubmitBarProposal);
 app.post('/api/opportunities/validate-counter', handleValidateCounterProposal);
 app.post('/api/opportunities/confirm-bilateral', handleConfirmBilateralProposal);
+
+// Mercado Pago API endpoints (Checkout Bricks & Webhooks)
+app.get('/api/mercadopago/config', (_req, res) => {
+  res.json(getMercadoPagoPublicConfig());
+});
+
+app.post('/api/mercadopago/process-payment', async (req, res) => {
+  const {
+    reservationId,
+    eventId,
+    eventTitle,
+    partySize,
+    unitPriceARS,
+    payerEmail,
+    formData,
+  } = req.body || {};
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  try {
+    const result = await processMercadoPagoPaymentOnServer({
+      reservationId: String(reservationId || ''),
+      eventId: String(eventId || ''),
+      eventTitle: typeof eventTitle === 'string' ? eventTitle : undefined,
+      partySize: Number(partySize),
+      unitPriceARS: unitPriceARS !== undefined ? Number(unitPriceARS) : undefined,
+      payerEmail: typeof payerEmail === 'string' ? payerEmail : undefined,
+      formData: formData || {},
+      bearerToken,
+      appUrl: process.env.APP_URL,
+    });
+    res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof MercadoPagoHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    res.status(status).json({
+      ok: false,
+      error: err?.message || 'Error al procesar el pago con Mercado Pago.',
+    });
+  }
+});
+
+app.post('/api/mercadopago/webhook', async (req, res) => {
+  try {
+    const result = await handleMercadoPagoWebhookOnServer({
+      headers: req.headers,
+      query: req.query as Record<string, any>,
+      body: req.body || {},
+    });
+    res.status(200).json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof MercadoPagoHttpError ? err.statusCode : 500;
+    res.status(status).json({
+      received: false,
+      error: err?.message || 'Error procesando webhook de Mercado Pago.',
+    });
+  }
+});
+
+app.get('/api/mercadopago/payment-status/:reservationId', (req, res) => {
+  const reservationId = String(req.params.reservationId || '').trim();
+  const cached = getCachedVerifiedPayment(reservationId);
+  if (!cached) {
+    return res.json({ found: false, reservationId });
+  }
+  return res.json({
+    found: true,
+    ...cached,
+  });
+});
 
 // AI Studio / Dev-only GitHub Push endpoints (never exposed in static production builds)
 app.get('/api/dev/github-push/status', (_req, res) => {

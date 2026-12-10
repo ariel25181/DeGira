@@ -32,7 +32,9 @@ import {
   validateEconomicTerms,
 } from '../../utils/musicianOpportunities.ts';
 import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
+import { validateEventDemoLinkInputs } from '../../utils/eventDemoLinks.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
+import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
 
 interface CreateEventProposalModalProps {
   isOpen: boolean;
@@ -95,6 +97,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     hatEnabled: false,
     currency: 'ARS',
   });
+  const [demoLinks, setDemoLinks] = useState<string[]>([]);
 
   // Rider details
   const [stageSize, setStageSize] = useState('6x4 metros');
@@ -151,6 +154,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       hatEnabled: false,
       currency: 'ARS',
     });
+    setDemoLinks([]);
   }, [isOpen, currentVenue?.id, barOwnedVenues.length]);
 
   if (!isOpen) return null;
@@ -186,6 +190,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     const parsedCapacity = Number(totalCapacityText);
     if (!Number.isFinite(parsedCapacity) || parsedCapacity < 1) {
       setFormError('Ingresá una capacidad de sala válida (mínimo 1 persona).');
+      return;
+    }
+
+    const demoValidation = validateEventDemoLinkInputs(demoLinks);
+    if (!demoValidation.valid) {
+      setFormError(demoValidation.error || 'Revisá los links de demos (Spotify / YouTube).');
       return;
     }
 
@@ -294,6 +304,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         directEventType: directEventType.trim(),
         directLineupDescription: directLineupDescription.trim(),
         directPaymentSummary,
+        demoLinks: demoValidation.sanitized,
         ticketPriceARS: effectiveDirectTicketPrice,
         ...(parsedDirectCancelDays !== undefined ? { cancelDaysBefore: parsedDirectCancelDays } : {}),
         targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Jazz'],
@@ -463,6 +474,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       publicEntryMode,
       agreedEconomicTerms,
       originType: 'bar',
+      demoLinks: demoValidation.sanitized,
       ticketPriceARS: parsedTicketPrice,
       ...(parsedCancelDays !== undefined ? { cancelDaysBefore: parsedCancelDays } : {}),
       targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Jazz'],
@@ -1179,6 +1191,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             </div>
           </div>
           )}
+
+          {/* Spotify / YouTube Demo Links */}
+          <EventDemoLinksEditor
+            links={demoLinks}
+            onChange={setDemoLinks}
+            accent={creationMode === 'directo' ? 'cyan' : 'amber'}
+            testIdPrefix="bar-event-demos"
+            helperText="Agregá enlaces de Spotify o YouTube de las bandas que tocan en el evento para que se muestren en la Cartelera."
+          />
 
           {/* Genres */}
           <div className="space-y-1.5">

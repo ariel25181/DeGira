@@ -303,11 +303,17 @@ function MainApp() {
   const handleViewVenueProfile = (venueId: string) => {
     setViewingTarget({ type: 'venue', id: venueId });
     setActiveTab('perfil');
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const handleViewMusicianProfile = (musicianId: string) => {
     setViewingTarget({ type: 'musician', id: musicianId });
     setActiveTab('perfil');
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const handleClearViewingTarget = () => {
@@ -378,7 +384,12 @@ function MainApp() {
           isMobileFrame={isMobileFrame}
           setIsMobileFrame={setIsMobileFrame}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
-          onSelectTab={setActiveTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            if (tab !== 'perfil') {
+              setViewingTarget(null);
+            }
+          }}
           onOpenIconMenu={() => setIsIconMenuOpen(true)}
           onRestartTour={handleRestartTour}
           onOpenShare={() => setIsShareOpen(true)}

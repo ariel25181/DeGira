@@ -11,7 +11,12 @@ import {
 import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
 import { sanitizeEconomicTermsForMode, validateEconomicTerms } from '../../utils/musicianOpportunities.ts';
 import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
+import {
+  buildDefaultEventDemoLinks,
+  validateEventDemoLinkInputs,
+} from '../../utils/eventDemoLinks.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
+import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
 
 interface CreateDirectMusicianEventModalProps {
   isOpen: boolean;
@@ -82,7 +87,10 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     },
     currency: 'ARS',
   });
+  const [demoLinks, setDemoLinks] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const defaultMusicianLinks = buildDefaultEventDemoLinks(currentMusician);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -101,6 +109,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     setSelectedGenres(
       currentMusician?.genres?.length ? currentMusician.genres : ['Indie', 'Rock']
     );
+    setDemoLinks(buildDefaultEventDemoLinks(currentMusician));
     setPublicEntryMode('paga');
     setTicketPriceARS(8000);
     setEconomicTerms({
@@ -184,6 +193,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       parsedCancelDays = n;
     }
 
+    const demoValidation = validateEventDemoLinkInputs(demoLinks);
+    if (!demoValidation.valid) {
+      setFormError(demoValidation.error || 'Revisá los links de demos (Spotify / YouTube).');
+      return;
+    }
+
     const cachetType: CachetMode =
       sanitizedTerms.remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
     const baseCachetARS =
@@ -219,6 +234,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       directEventType: directEventType.trim(),
       directLineupDescription: directLineupDescription.trim(),
       directPaymentSummary,
+      demoLinks: demoValidation.sanitized,
       ticketPriceARS: effectiveTicketPrice,
       ...(parsedCancelDays !== undefined ? { cancelDaysBefore: parsedCancelDays } : {}),
       targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Indie'],
@@ -491,6 +507,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               })}
             </div>
           </div>
+
+          <EventDemoLinksEditor
+            links={demoLinks}
+            onChange={setDemoLinks}
+            defaultLinks={defaultMusicianLinks}
+            accent="cyan"
+            testIdPrefix="direct-mus-demos"
+            helperText="Se precargan los links de tu perfil como base. Podés modificarlos, eliminar los que no apliquen o agregar más enlaces de Spotify/YouTube."
+          />
 
           <div className="space-y-1.5">
             <span className="block text-xs font-semibold text-slate-200">

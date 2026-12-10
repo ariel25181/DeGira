@@ -317,11 +317,19 @@ export function buildPrefilledOpportunityDraftFromDirectEvent(
     musician?.technicalRider || event.rider?.soundSystem || '',
   ].filter(Boolean);
 
-  const links = [
+  const profileLinks = [
     musician?.musicLinks?.spotifyUrl,
     musician?.musicLinks?.youtubeUrl,
     musician?.musicLinks?.bandcampUrl,
   ].filter((x): x is string => Boolean(x && x.trim()));
+
+  const eventDefinedLinks = Array.isArray(event.demoLinks)
+    ? event.demoLinks.filter((x): x is string => Boolean(x && x.trim()))
+    : null;
+  const links =
+    eventDefinedLinks !== null
+      ? eventDefinedLinks
+      : profileLinks;
 
   return {
     sourceDirectEventId: event.id,

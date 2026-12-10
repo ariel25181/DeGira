@@ -480,6 +480,7 @@ export interface EventProposal {
   directEventType?: string;
   directLineupDescription?: string;
   directPaymentSummary?: string;
+  demoLinks?: string[];
   platformFeePercent?: number;
   discountsARS?: number;
   refundsARS?: number;
@@ -542,6 +543,8 @@ export type ReservationStatus =
   | 'expirada'            // vencieron los 8 min sin comprobante, cupo liberado
   | 'cancelada';
 
+export type ReservationPaymentMethod = 'transferencia' | 'mercadopago';
+
 export interface PublicEventReservation {
   id: string;
   eventId: string;
@@ -561,6 +564,11 @@ export interface PublicEventReservation {
   totalARS: number;
   expiresAt: number; // timestamp ms (Date.now() + 8*60*1000)
   status: ReservationStatus;
+  paymentMethod?: ReservationPaymentMethod;
+  mpPaymentId?: string;
+  mpStatus?: string;
+  mpStatusDetail?: string;
+  mpPaidAt?: string;
   receiptImage?: string; // data URL o URL de comprobante
   receiptUploadTime?: string;
   receiptOcrNotes?: string;
