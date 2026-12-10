@@ -1106,7 +1106,7 @@ export function buildOpenCallsMusicianCascade(params: {
       ? selectedStatus
       : 'abiertas';
 
-  if (selectedVenueId !== 'todos' && countFor(effectiveStatus) === 0 && venueScoped.length > 0) {
+  if (countFor(effectiveStatus) === 0 && venueScoped.length > 0) {
     const firstNonEmpty = (['abiertas', 'cerradas', 'a_calificar'] as const).find(
       (st) => countFor(st) > 0
     );

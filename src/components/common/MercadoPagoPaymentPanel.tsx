@@ -39,6 +39,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
   const brickContainerId = `mp-payment-brick-${reactId}`;
 
   const [config, setConfig] = useState<MercadoPagoConfigResponse | null>(null);
+  const [apiReachable, setApiReachable] = useState<boolean>(true);
   const [loadingConfig, setLoadingConfig] = useState<boolean>(true);
   const [brickReady, setBrickReady] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -65,11 +66,19 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
 
     fetch('/api/mercadopago/config')
       .then(async (res) => {
-        if (!res.ok) throw new Error('No se pudo consultar la configuración de Mercado Pago.');
-        return (await res.json()) as MercadoPagoConfigResponse;
+        const contentType = res.headers?.get?.('content-type') || '';
+        if (!res.ok || contentType.includes('text/html')) {
+          throw new Error('No se pudo consultar la configuración del servidor.');
+        }
+        const raw = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
+        if (raw.trim().startsWith('<')) {
+          throw new Error('Respuesta HTML inesperada desde el servidor.');
+        }
+        return JSON.parse(raw) as MercadoPagoConfigResponse;
       })
       .then((data) => {
         if (cancelled) return;
+        setApiReachable(true);
         const resolvedPublicKey = data.publicKey || envPublicKey || null;
         setConfig({
           ...data,
@@ -79,6 +88,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
       })
       .catch(() => {
         if (cancelled) return;
+        setApiReachable(false);
         setConfig({
           enabled: false,
           hasAccessToken: false,
@@ -358,11 +368,22 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
             <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h4 className="font-bold text-slate-100">
-                Faltan credenciales de Mercado Pago para habilitar el cobro online
+                {!apiReachable
+                  ? 'El servidor de pagos no está disponible en esta URL estática'
+                  : 'Faltan credenciales de Mercado Pago para habilitar el cobro online'}
               </h4>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                Para cobrar con Payment Brick desde acá, cargá en{' '}
-                <strong className="text-slate-200">Settings → Secrets</strong>:
+                {!apiReachable ? (
+                  <>
+                    Esta versión no tiene activo el backend <code className="text-amber-300">/api</code>{' '}
+                    (por ejemplo, en un sitio estático sin servidor). Usá la app con servidor activo o aboná por transferencia.
+                  </>
+                ) : (
+                  <>
+                    Para cobrar con Payment Brick desde acá (incluyendo la app compartida), cargá en{' '}
+                    <strong className="text-slate-200">Settings → Secrets</strong>:
+                  </>
+                )}
               </p>
               <ul className="text-[11px] space-y-0.5 text-slate-300">
                 <li>
@@ -370,7 +391,9 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
                   {config?.hasAccessToken ? (
                     <span className="text-emerald-400 font-bold">Configurado</span>
                   ) : (
-                    <span className="text-amber-300">Pendiente</span>
+                    <span className="text-amber-300">
+                      {!apiReachable ? 'Sin conexión al servidor' : 'Pendiente'}
+                    </span>
                   )}
                 </li>
                 <li>

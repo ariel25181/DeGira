@@ -399,4 +399,62 @@ describe('Bar venue ownership isolation & Musician Convocatorias tabs (UI)', () 
     assert.ok(screen.getByText('Noche de Cantautores Acordada'));
     assert.equal(screen.queryByText(/Show de Otra Banda/i), null);
   });
+
+  it('Musician OpenCallsView auto-switches to cerradas even on Todos los locales when Abiertas is 0', async () => {
+    localStorage.clear();
+    localStorage.setItem('suena_ba_v3_role', 'musico');
+    localStorage.setItem('suena_ba_v3_activeMusicianId', 'mus-2');
+    localStorage.setItem(
+      'suena_ba_v3_eventProposals',
+      JSON.stringify([
+        {
+          id: 'ev-subasta-only-1',
+          eventCode: 'DG-SUB-777',
+          venueId: 'venue-la-subasta',
+          venueName: 'La Subasta',
+          venueNeighborhood: 'Caballito',
+          venueAddress: 'Rivadavia 4900',
+          venuePhoto: 'https://example.com/c.jpg',
+          title: 'Fecha Publicada La Subasta',
+          date: '2028-12-20',
+          startTime: '22:00',
+          endTime: '23:30',
+          totalCapacity: 60,
+          remainingCapacity: 60,
+          baseCachetARS: 90000,
+          ticketPriceARS: 8000,
+          targetGenres: ['Jazz'],
+          rider: { stageSize: '4x3m', soundSystem: 'Consola', micCount: 2, backline: [], lighting: 'Cálida' },
+          status: 'publicada',
+          slots: [
+            {
+              id: 'slot-sub-1',
+              startTime: '22:00',
+              endTime: '23:30',
+              requiredMusicians: 1,
+              status: 'confirmado',
+              assignedMusicianId: 'mus-2',
+              assignedMusicianName: 'Músico Test 2',
+              agreedCachetARS: 90000,
+            },
+          ],
+          createdAt: '2026-11-01',
+        },
+      ])
+    );
+
+    render(
+      <SessionProvider client={mockClient}>
+        <AppProvider>
+          <IsolationHarness />
+        </AppProvider>
+      </SessionProvider>
+    );
+
+    const venueSelect = screen.getByTestId('musician-calls-venue-select') as HTMLSelectElement;
+    const statusSelect = screen.getByTestId('musician-calls-status-select') as HTMLSelectElement;
+    assert.equal(venueSelect.value, 'todos');
+    assert.equal(statusSelect.value, 'cerradas');
+    assert.ok(screen.getByText('Fecha Publicada La Subasta'));
+  });
 });

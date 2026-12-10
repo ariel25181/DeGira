@@ -605,6 +605,20 @@ test('Cascading filter builders dynamically scope counts, child dropdown options
     ['todos', 'ev-sub-closed']
   );
 
+  // 1b. When Todos los locales is selected and abiertas is 0, auto-switch to first non-empty state (cerradas)
+  const todosOnlyClosedCascade = buildOpenCallsMusicianCascade({
+    eventProposals: [evClosedSubasta],
+    venues: sampleVenues,
+    pendingReviewByEventId: new Map(),
+    classifyProposal: classify,
+    selectedVenueId: 'todos',
+    selectedStatus: 'abiertas',
+    selectedEventId: 'todos',
+  });
+  assert.equal(todosOnlyClosedCascade.effectiveStatus, 'cerradas');
+  assert.equal(todosOnlyClosedCascade.filteredProposals.length, 1);
+  assert.equal(todosOnlyClosedCascade.filteredProposals[0]?.id, 'ev-sub-closed');
+
   // 2. OpenCalls Bar cascade: selecting 'propuesta' filters eventOptions and resets stale eventId
   const barOcCascade = buildOpenCallsBarCascade({
     barScopedEvents: [evOpenB1, evPastRateB1],
