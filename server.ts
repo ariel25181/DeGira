@@ -243,6 +243,15 @@ app.post('/api/mercadopago/process-payment', async (req, res) => {
       ? authHeader.slice(7).trim()
       : undefined;
 
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const inferredAppUrl =
+    process.env.APP_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    (forwardedHost && !forwardedHost.startsWith('localhost') && !forwardedHost.startsWith('127.0.0.1')
+      ? `${forwardedProto}://${forwardedHost}`
+      : undefined);
+
   try {
     const result = await processMercadoPagoPaymentOnServer({
       reservationId: String(reservationId || ''),
@@ -253,7 +262,7 @@ app.post('/api/mercadopago/process-payment', async (req, res) => {
       payerEmail: typeof payerEmail === 'string' ? payerEmail : undefined,
       formData: formData || {},
       bearerToken,
-      appUrl: process.env.APP_URL,
+      appUrl: inferredAppUrl,
     });
     res.json(result);
   } catch (err: any) {
@@ -385,8 +394,11 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        return res.status(404).json({ error: 'API endpoint not found' });
+      }
+      return res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   }
 
