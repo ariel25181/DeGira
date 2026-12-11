@@ -4,6 +4,7 @@ import type { EventProposal } from '../types/index.ts';
 import {
   applyPaymentConfirmationToEvent,
   restoreCapacityOnReservationRelease,
+  computeTransactionalCapacityPatch,
 } from './capacityLogic.ts';
 
 function makeEvent(overrides: Partial<EventProposal> = {}): EventProposal {
@@ -45,6 +46,24 @@ test('applyPaymentConfirmationToEvent decrements remainingCapacity when confirmi
   assert.equal(updated.status, 'publicada');
 });
 
+test('applyPaymentConfirmationToEvent accurately deducts 6 from 76 -> 70 and 6 from 78 -> 72', () => {
+  const from76 = applyPaymentConfirmationToEvent(
+    makeEvent({ totalCapacity: 80, remainingCapacity: 76 }),
+    6,
+    'pendiente_pago'
+  );
+  assert.equal(from76.remainingCapacity, 70);
+
+  const step1 = applyPaymentConfirmationToEvent(
+    makeEvent({ totalCapacity: 80, remainingCapacity: 80 }),
+    2,
+    'pendiente_pago'
+  );
+  assert.equal(step1.remainingCapacity, 78);
+  const step2 = applyPaymentConfirmationToEvent(step1, 6, 'pendiente_pago');
+  assert.equal(step2.remainingCapacity, 72);
+});
+
 test('applyPaymentConfirmationToEvent flips event status to agotada when remainingCapacity hits 0', () => {
   const ev = makeEvent({ totalCapacity: 80, remainingCapacity: 3 });
   const updated = applyPaymentConfirmationToEvent(ev, 5, 'comprobante_subido');
@@ -73,4 +92,40 @@ test('restoreCapacityOnReservationRelease restores seats and flips agotada back 
   const restored = restoreCapacityOnReservationRelease(soldOut, 4, 'confirmada');
   assert.equal(restored.remainingCapacity, 4);
   assert.equal(restored.status, 'publicada');
+});
+
+test('computeTransactionalCapacityPatch applies seatDelta atomically against live cloudRemaining', () => {
+  // Concurrent buyer already took 2 spots (76 -> 74); our -6 delta yields 68 rather than 70
+  const concurrentBuy = computeTransactionalCapacityPatch({
+    cloudRemaining: 74,
+    localRemaining: 70,
+    totalCapacity: 80,
+    cloudStatus: 'publicada',
+    localStatus: 'publicada',
+    seatDelta: -6,
+  });
+  assert.equal(concurrentBuy.remainingCapacity, 68);
+  assert.equal(concurrentBuy.status, 'publicada');
+
+  // Another buyer cancelled +2 spots (74 -> 76) before our -6 purchase; yields 70 without clobbering release
+  const concurrentRelease = computeTransactionalCapacityPatch({
+    cloudRemaining: 76,
+    localRemaining: 68,
+    totalCapacity: 80,
+    cloudStatus: 'publicada',
+    localStatus: 'publicada',
+    seatDelta: -6,
+  });
+  assert.equal(concurrentRelease.remainingCapacity, 70);
+
+  // Waitlist-only update (no seatDelta) preserves live cloudRemaining
+  const waitlistOnly = computeTransactionalCapacityPatch({
+    cloudRemaining: 0,
+    localRemaining: 2,
+    totalCapacity: 80,
+    cloudStatus: 'agotada',
+    localStatus: 'publicada',
+  });
+  assert.equal(waitlistOnly.remainingCapacity, 0);
+  assert.equal(waitlistOnly.status, 'agotada');
 });

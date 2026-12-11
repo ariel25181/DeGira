@@ -19,10 +19,11 @@ const mockClient = {
   },
 } as any;
 
-const MpCatalogHarness: React.FC<{ ticketPriceARS?: number; musicianDirect?: boolean }> = ({
-  ticketPriceARS = 10000,
-  musicianDirect = false,
-}) => {
+const MpCatalogHarness: React.FC<{
+  ticketPriceARS?: number;
+  musicianDirect?: boolean;
+  totalCapacity?: number;
+}> = ({ ticketPriceARS = 10000, musicianDirect = false, totalCapacity = 50 }) => {
   const {
     loginAsAccount,
     addNewVenue,
@@ -119,7 +120,7 @@ const MpCatalogHarness: React.FC<{ ticketPriceARS?: number; musicianDirect?: boo
             date: d,
             startTime: '21:00',
             endTime: '23:30',
-            totalCapacity: 50,
+            totalCapacity,
             baseCachetARS: 0,
             cachetType: 'fijo',
             publicEntryMode: 'paga',
@@ -532,5 +533,135 @@ describe('Mercado Pago Checkout UI integration', () => {
     });
     assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':confirmada:'));
     assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':48__'));
+  });
+
+  it('deducts sequential 4-ticket and 6-ticket Mercado Pago purchases from 80 -> 76 -> 70 accurately', async () => {
+    let capturedBrickOnSubmit: ((submission: any) => Promise<void>) | null = null;
+    let paymentSeq = 0;
+
+    (window as any).MercadoPago = class MockMercadoPago {
+      constructor(_pk: string) {}
+      bricks() {
+        return {
+          create: async (_type: string, _containerId: string, options: any) => {
+            options.callbacks?.onReady?.();
+            capturedBrickOnSubmit = options.callbacks?.onSubmit;
+            return { unmount: () => {} };
+          },
+        };
+      }
+    };
+
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/mercadopago/config')) {
+        return new Response(
+          JSON.stringify({
+            enabled: true,
+            hasAccessToken: true,
+            hasWebhookSecret: true,
+            publicKey: 'TEST-PK-80',
+          }),
+          { status: 200 }
+        );
+      }
+      if (urlStr.includes('/api/mercadopago/process-payment')) {
+        paymentSeq += 1;
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            paymentId: `PAY-SEQ-${paymentSeq}`,
+            status: 'approved',
+            statusDetail: 'accredited',
+            transactionAmount: (Number(body.partySize) || 1) * 8000,
+            paidAt: '2026-12-11T17:40:00.000Z',
+            reservationId: body.reservationId || `res-${paymentSeq}`,
+            message: '¡Pago aprobado con Mercado Pago!',
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    await act(async () => {
+      render(
+        <SessionProvider client={mockClient}>
+          <AppProvider>
+            <MpCatalogHarness ticketPriceARS={8000} totalCapacity={80} />
+          </AppProvider>
+        </SessionProvider>
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-create-venue'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-create-paid-event'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-login-pub1'));
+    });
+
+    // Purchase #1: select 4 personas -> 80 - 4 = 76
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reservar Lugar/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^4 personas$/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar Reserva y Obtener Código/i }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    await act(async () => {
+      await capturedBrickOnSubmit!({
+        formData: {
+          token: 'card-tok-4',
+          payment_method_id: 'visa',
+          installments: 1,
+          payer: { email: 'publico1@degira.com.ar' },
+        },
+      });
+    });
+
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':76__'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }));
+    });
+
+    // Purchase #2: select 6 personas -> 76 - 6 = 70
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reservar Lugar/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^6 personas$/i }));
+    });
+    assert.ok(screen.getByTestId('booking-modal-total').textContent?.includes('48.000'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar Reserva y Obtener Código/i }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    await act(async () => {
+      await capturedBrickOnSubmit!({
+        formData: {
+          token: 'card-tok-6',
+          payment_method_id: 'visa',
+          installments: 1,
+          payer: { email: 'publico1@degira.com.ar' },
+        },
+      });
+    });
+
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':70__'));
   });
 });

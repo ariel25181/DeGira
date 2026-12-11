@@ -7,12 +7,14 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
   Unsubscribe,
 } from 'firebase/firestore';
+import { computeTransactionalCapacityPatch } from '../utils/capacityLogic.ts';
 import {
   db,
   OperationType,
@@ -634,62 +636,56 @@ export async function syncEventCapacityOrWaitlist(
   ev: EventProposal,
   uid?: string,
   options?: { seatDelta?: number }
-): Promise<void> {
+): Promise<{ remainingCapacity: number; status: EventProposal['status'] } | null> {
   const path = `eventProposals/${ev.id}`;
   try {
     const ref = doc(db, 'eventProposals', ev.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      if (uid) {
-        await setDoc(ref, sanitizeEventProposalPayload(ev, uid));
+    const result = await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists()) {
+        if (uid) {
+          transaction.set(ref, sanitizeEventProposalPayload(ev, uid));
+          return {
+            remainingCapacity: Math.max(0, Math.min(ev.totalCapacity || 80, ev.remainingCapacity ?? ev.totalCapacity ?? 80)),
+            status: ev.status,
+          };
+        }
+        return null;
       }
-      return;
-    }
-    const snapData = snap.data() as Partial<EventProposal>;
-    const totalCap = Math.max(1, Number(snapData.totalCapacity) || Number(ev.totalCapacity) || 80);
-    const cloudCurrent = Math.max(
-      0,
-      Math.min(totalCap, Number(snapData.remainingCapacity ?? ev.remainingCapacity) || 0)
-    );
-    const localTarget = Math.max(0, Math.min(totalCap, Number(ev.remainingCapacity) || 0));
 
-    let nextRemaining = localTarget;
-    if (typeof options?.seatDelta === 'number' && options.seatDelta !== 0) {
-      const deltaApplied = Math.max(0, Math.min(totalCap, cloudCurrent + options.seatDelta));
-      nextRemaining =
-        options.seatDelta < 0
-          ? Math.min(localTarget, deltaApplied)
-          : Math.max(localTarget, deltaApplied);
-    }
+      const snapData = snap.data() as Partial<EventProposal>;
+      const totalCap = Math.max(1, Number(snapData.totalCapacity) || Number(ev.totalCapacity) || 80);
+      const cloudRemaining = Number(snapData.remainingCapacity ?? ev.remainingCapacity) || 0;
+      const cloudStatus = (snapData.status || ev.status) as EventProposal['status'];
 
-    const currentCloudStatus = snapData.status || ev.status;
-    let nextStatus = ev.status;
-    if (currentCloudStatus !== 'cancelada' && currentCloudStatus !== 'archivado') {
-      if (
-        nextRemaining === 0 &&
-        (currentCloudStatus === 'publicada' || currentCloudStatus === 'agotada' || nextStatus === 'publicada')
-      ) {
-        nextStatus = 'agotada';
-      } else if (nextRemaining > 0 && (currentCloudStatus === 'agotada' || nextStatus === 'agotada')) {
-        nextStatus = 'publicada';
+      const { remainingCapacity: nextRemaining, status: nextStatus } = computeTransactionalCapacityPatch({
+        cloudRemaining,
+        localRemaining: ev.remainingCapacity,
+        totalCapacity: totalCap,
+        cloudStatus,
+        localStatus: ev.status,
+        seatDelta: options?.seatDelta,
+      });
+
+      const patch: Record<string, any> = {
+        remainingCapacity: nextRemaining,
+        status: nextStatus,
+        updatedAtTimestamp: serverTimestamp(),
+      };
+      if (Array.isArray(ev.waitlist) && (ev.waitlist.length > 0 || !Array.isArray(snapData.waitlist))) {
+        patch.waitlist = clampStringArray(ev.waitlist, 100, 80).map((item) =>
+          item.includes('@')
+            ? `wl-${Math.abs(item.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}`
+            : item
+        );
       }
-    }
-
-    const patch: Record<string, any> = {
-      remainingCapacity: nextRemaining,
-      status: nextStatus,
-      updatedAtTimestamp: serverTimestamp(),
-    };
-    if (Array.isArray(ev.waitlist) && (ev.waitlist.length > 0 || !Array.isArray(snapData.waitlist))) {
-      patch.waitlist = clampStringArray(ev.waitlist, 100, 80).map((item) =>
-        item.includes('@')
-          ? `wl-${Math.abs(item.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}`
-          : item
-      );
-    }
-    await updateDoc(ref, patch);
+      transaction.update(ref, patch);
+      return { remainingCapacity: nextRemaining, status: nextStatus };
+    });
+    return result;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+    return null;
   }
 }
 

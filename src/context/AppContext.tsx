@@ -666,6 +666,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
   };
+  const applyCloudCapacityResult = (
+    eventId: string,
+    result: { remainingCapacity: number; status: EventProposal['status'] } | null | undefined
+  ) => {
+    if (!result) return;
+    const current = eventProposalsRef.current.find((e) => e.id === eventId);
+    if (!current) return;
+    pendingCapacityOverridesRef.current.set(eventId, {
+      remainingCapacity: result.remainingCapacity,
+      status: result.status,
+      baseCloudTs: getEventTsSeconds(current),
+      updatedAtMs: Date.now(),
+    });
+    if (
+      current.remainingCapacity !== result.remainingCapacity ||
+      current.status !== result.status
+    ) {
+      const synced = eventProposalsRef.current.map((ev) =>
+        ev.id === eventId
+          ? { ...ev, remainingCapacity: result.remainingCapacity, status: result.status }
+          : ev
+      );
+      eventProposalsRef.current = synced;
+      setEventProposals(synced);
+    }
+  };
   const sentCancelAlertsRef = useRef<Set<string>>(
     (() => {
       try {
@@ -3035,7 +3061,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (isFree && updatedEventForCapacity) {
             return syncEventCapacityOrWaitlist(updatedEventForCapacity, firebaseUser.uid, {
               seatDelta: -partySize,
-            });
+            }).then((capRes) => applyCloudCapacityResult(eventId, capRes));
           }
         })
         .catch(() => setCloudSyncStatus('error'));
@@ -3212,7 +3238,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (updatedEventForCloud) {
             return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
               seatDelta: -targetRes.partySize,
-            });
+            }).then((capRes) => applyCloudCapacityResult(targetRes.eventId, capRes));
           }
         })
         .catch(() => setCloudSyncStatus('error'));
@@ -3324,14 +3350,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (updatedEventForCloud) {
               return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
                 seatDelta: -targetRes.partySize,
-              });
+              }).then((capRes) => applyCloudCapacityResult(targetRes.eventId, capRes));
             }
           },
           async (err) => {
             if (updatedEventForCloud) {
               await syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
                 seatDelta: -targetRes.partySize,
-              }).catch(() => {});
+              })
+                .then((capRes) => applyCloudCapacityResult(targetRes.eventId, capRes))
+                .catch(() => {});
             }
             throw err;
           }
@@ -3483,7 +3511,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (updatedEventForCloud) {
             return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
               seatDelta: target.partySize,
-            });
+            }).then((capRes) => applyCloudCapacityResult(target.eventId, capRes));
           }
         })
         .catch(() => setCloudSyncStatus('error'));
@@ -4678,7 +4706,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (updatedEventForCloud) {
             return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
               seatDelta: target.partySize,
-            });
+            }).then((capRes) => applyCloudCapacityResult(target.eventId, capRes));
           }
         })
         .catch(() => setCloudSyncStatus('error'));

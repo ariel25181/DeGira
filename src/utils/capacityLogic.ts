@@ -52,3 +52,49 @@ export function restoreCapacityOnReservationRelease(
     status: nextStatus,
   };
 }
+
+export interface TransactionalCapacityInput {
+  cloudRemaining: number;
+  localRemaining: number;
+  totalCapacity: number;
+  cloudStatus: EventProposal['status'];
+  localStatus: EventProposal['status'];
+  seatDelta?: number;
+}
+
+/**
+ * Computes authoritative remainingCapacity and status inside a Firestore transaction.
+ * When seatDelta is provided, applies it atomically to Firestore's live cloudRemaining so
+ * concurrent ticket purchases and cancellations never overwrite each other.
+ * When seatDelta is omitted/zero (e.g. waitlist-only updates), preserves cloudRemaining.
+ */
+export function computeTransactionalCapacityPatch(input: TransactionalCapacityInput): {
+  remainingCapacity: number;
+  status: EventProposal['status'];
+} {
+  const totalCap = Math.max(1, Number(input.totalCapacity) || 80);
+  const cloudCurrent = Math.max(0, Math.min(totalCap, Number(input.cloudRemaining) || 0));
+
+  const nextRemaining =
+    typeof input.seatDelta === 'number' && input.seatDelta !== 0
+      ? Math.max(0, Math.min(totalCap, cloudCurrent + input.seatDelta))
+      : cloudCurrent;
+
+  let nextStatus: EventProposal['status'] =
+    input.cloudStatus === 'publicada' || input.cloudStatus === 'agotada'
+      ? input.cloudStatus
+      : input.localStatus;
+
+  if (input.cloudStatus !== 'cancelada' && input.cloudStatus !== 'archivado') {
+    if (nextRemaining === 0 && (nextStatus === 'publicada' || nextStatus === 'agotada')) {
+      nextStatus = 'agotada';
+    } else if (nextRemaining > 0 && nextStatus === 'agotada') {
+      nextStatus = 'publicada';
+    }
+  }
+
+  return {
+    remainingCapacity: nextRemaining,
+    status: nextStatus,
+  };
+}
