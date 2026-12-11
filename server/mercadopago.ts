@@ -31,6 +31,7 @@ export interface ProcessMercadoPagoPaymentInput {
     token?: string;
     issuer_id?: string | number;
     payment_method_id?: string;
+    payment_type_id?: string;
     installments?: number;
     payer?: {
       email?: string;
@@ -40,6 +41,7 @@ export interface ProcessMercadoPagoPaymentInput {
       };
     };
   };
+  paymentType?: string;
   bearerToken?: string;
   appUrl?: string;
 }
@@ -242,6 +244,40 @@ export function clearVerifiedPaymentsCacheForTests(): void {
   verifiedPaymentsByReservationId.clear();
 }
 
+export function resolveOrdersPaymentMethodType(
+  paymentMethodId: string,
+  rawType?: string
+): 'credit_card' | 'debit_card' | 'prepaid_card' {
+  const normalizedRaw = (rawType || '').trim().toLowerCase();
+  if (
+    normalizedRaw === 'debit_card' ||
+    normalizedRaw === 'credit_card' ||
+    normalizedRaw === 'prepaid_card'
+  ) {
+    return normalizedRaw;
+  }
+  const pm = paymentMethodId.trim().toLowerCase();
+  if (pm.startsWith('deb') || pm === 'maestro') {
+    return 'debit_card';
+  }
+  return 'credit_card';
+}
+
+export function normalizeOrderStatusToPaymentStatus(
+  orderStatus?: string,
+  orderStatusDetail?: string
+): 'approved' | 'in_process' | 'rejected' {
+  const s = (orderStatus || '').trim().toLowerCase();
+  const d = (orderStatusDetail || '').trim().toLowerCase();
+  if (s === 'processed' || s === 'paid' || s === 'accredited' || d === 'accredited') {
+    return 'approved';
+  }
+  if (s === 'action_required' || s === 'in_process' || s === 'pending') {
+    return 'in_process';
+  }
+  return 'rejected';
+}
+
 export async function processMercadoPagoPaymentOnServer(
   input: ProcessMercadoPagoPaymentInput,
   fetchImpl: typeof fetch = fetch
@@ -375,6 +411,18 @@ export async function processMercadoPagoPaymentOnServer(
     .digest('hex')
     .slice(0, 48);
 
+  const publicKey = (process.env.VITE_MP_PUBLIC_KEY || process.env.MP_PUBLIC_KEY || '').trim();
+  const tokenIsTest = accessToken.startsWith('TEST-');
+  const tokenIsLive = accessToken.startsWith('APP_USR-');
+  const pubIsTest = publicKey.startsWith('TEST-');
+  const pubIsLive = publicKey.startsWith('APP_USR-');
+  if ((tokenIsTest && pubIsLive) || (tokenIsLive && pubIsTest)) {
+    throw new MercadoPagoHttpError(
+      'Las credenciales de Mercado Pago están mezcladas (una es TEST- de prueba y la otra APP_USR- de producción). Usá ambas TEST- para pruebas o ambas APP_USR- activadas para producción.',
+      400
+    );
+  }
+
   const mpResponse = await fetchImpl('https://api.mercadopago.com/v1/payments', {
     method: 'POST',
     headers: {
@@ -386,18 +434,110 @@ export async function processMercadoPagoPaymentOnServer(
   });
 
   const mpData: any = await mpResponse.json().catch(() => ({}));
-  if (!mpResponse.ok) {
-    const mpMessage =
+
+  let paymentId = '';
+  let status = 'rejected';
+  let statusDetail = '';
+  let paidAt = new Date().toISOString();
+
+  if (mpResponse.ok) {
+    paymentId = String(mpData.id || '');
+    status = String(mpData.status || 'rejected');
+    statusDetail = String(mpData.status_detail || '');
+    paidAt = mpData.date_approved || paidAt;
+  } else {
+    const rawMpMessage =
       mpData?.message ||
       mpData?.cause?.[0]?.description ||
       'Mercado Pago no pudo procesar el pago.';
-    throw new MercadoPagoHttpError(mpMessage, mpResponse.status >= 400 && mpResponse.status < 500 ? mpResponse.status : 502);
-  }
+    const isUnauthorizedLiveErr =
+      mpResponse.status === 401 ||
+      /unauthorized use of live credentials/i.test(String(rawMpMessage));
 
-  const paymentId = String(mpData.id || '');
-  const status = String(mpData.status || 'rejected');
-  const statusDetail = String(mpData.status_detail || '');
-  const paidAt = mpData.date_approved || new Date().toISOString();
+    if (isUnauthorizedLiveErr && formData?.token) {
+      const orderPaymentType = resolveOrdersPaymentMethodType(
+        paymentMethodId,
+        formData?.payment_type_id || input.paymentType
+      );
+      const orderPayload: Record<string, any> = {
+        type: 'online',
+        external_reference: reservationId,
+        description: `DeGira - ${resolvedTitle} (${partySize} ${partySize === 1 ? 'entrada' : 'entradas'})`,
+        total_amount: transactionAmount.toFixed(2),
+        payer: {
+          email: resolvedEmail,
+          ...(formData?.payer?.identification?.type && formData?.payer?.identification?.number
+            ? {
+                identification: {
+                  type: String(formData.payer.identification.type).slice(0, 20),
+                  number: String(formData.payer.identification.number).slice(0, 32),
+                },
+              }
+            : {}),
+        },
+        transactions: {
+          payments: [
+            {
+              amount: transactionAmount.toFixed(2),
+              payment_method: {
+                id: paymentMethodId,
+                type: orderPaymentType,
+                token: String(formData.token).trim(),
+                installments:
+                  orderPaymentType === 'debit_card'
+                    ? 1
+                    : Math.max(1, Math.min(24, Math.floor(Number(formData?.installments) || 1))),
+              },
+            },
+          ],
+        },
+      };
+
+      const orderResp = await fetchImpl('https://api.mercadopago.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': `${idempotencyKey}-ord`,
+        },
+        body: JSON.stringify(orderPayload),
+      });
+
+      const orderJson: any = await orderResp.json().catch(() => ({}));
+      const orderObj = orderJson?.id ? orderJson : orderJson?.data;
+
+      if (orderObj && (orderResp.ok || orderResp.status === 402)) {
+        const orderPayment = Array.isArray(orderObj.transactions?.payments)
+          ? orderObj.transactions.payments[0]
+          : undefined;
+        paymentId = String(orderPayment?.id || orderObj.id || '');
+        statusDetail = String(orderPayment?.status_detail || orderObj.status_detail || '');
+        status = normalizeOrderStatusToPaymentStatus(
+          orderPayment?.status || orderObj.status,
+          statusDetail
+        );
+        paidAt = orderObj.last_updated_date || orderObj.created_date || paidAt;
+      } else {
+        const orderErrMsg =
+          orderJson?.errors?.[0]?.details?.[0] ||
+          orderJson?.errors?.[0]?.message ||
+          orderJson?.message ||
+          'Mercado Pago rechazó las credenciales ("Unauthorized use of live credentials"). Verificá que MP_ACCESS_TOKEN y VITE_MP_PUBLIC_KEY pertenezcan a la misma aplicación en Mercado Pago Developers.';
+        throw new MercadoPagoHttpError(
+          orderErrMsg,
+          orderResp.status >= 400 && orderResp.status < 500 ? orderResp.status : 502
+        );
+      }
+    } else {
+      const friendlyMpMessage = /unauthorized use of live credentials/i.test(String(rawMpMessage))
+        ? 'Mercado Pago rechazó las credenciales ("Unauthorized use of live credentials"): verificá que MP_ACCESS_TOKEN y VITE_MP_PUBLIC_KEY pertenezcan a la misma aplicación y modo (Prueba o Producción) en Mercado Pago Developers.'
+        : rawMpMessage;
+      throw new MercadoPagoHttpError(
+        friendlyMpMessage,
+        mpResponse.status >= 400 && mpResponse.status < 500 ? mpResponse.status : 502
+      );
+    }
+  }
 
   if (status === 'approved' && paymentId) {
     const verificationToken = signVerificationToken({
@@ -480,7 +620,8 @@ export async function handleMercadoPagoWebhookOnServer(
     }
   }
 
-  if (!dataId || (eventType && eventType !== 'payment')) {
+  const isOrderEvent = dataId.startsWith('ORD') || eventType.includes('order');
+  if (!dataId || (eventType && eventType !== 'payment' && !isOrderEvent)) {
     return { received: true, processed: false };
   }
 
@@ -489,40 +630,59 @@ export async function handleMercadoPagoWebhookOnServer(
     return { received: true, processed: false };
   }
 
-  const resp = await fetchImpl(
-    `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`,
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    }
-  );
+  const lookupUrl = isOrderEvent
+    ? `https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataId)}`
+    : `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`;
+
+  const resp = await fetchImpl(lookupUrl, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
   if (!resp.ok) {
     return { received: true, processed: false, paymentId: dataId };
   }
 
-  const payment: any = await resp.json().catch(() => null);
-  const reservationId = payment?.external_reference ? String(payment.external_reference) : '';
-  const status = payment?.status ? String(payment.status) : '';
-  const statusDetail = payment?.status_detail ? String(payment.status_detail) : '';
-  const transactionAmount = Number(payment?.transaction_amount) || 0;
+  const rawBody: any = await resp.json().catch(() => null);
+  const orderPayment = isOrderEvent && Array.isArray(rawBody?.transactions?.payments)
+    ? rawBody.transactions.payments[0]
+    : null;
+
+  const reservationId = rawBody?.external_reference ? String(rawBody.external_reference) : '';
+  const statusDetail = isOrderEvent
+    ? String(orderPayment?.status_detail || rawBody?.status_detail || '')
+    : String(rawBody?.status_detail || '');
+  const status = isOrderEvent
+    ? normalizeOrderStatusToPaymentStatus(orderPayment?.status || rawBody?.status, statusDetail)
+    : rawBody?.status
+    ? String(rawBody.status)
+    : '';
+  const transactionAmount = isOrderEvent
+    ? Number(rawBody?.total_paid_amount || rawBody?.total_amount || orderPayment?.amount) || 0
+    : Number(rawBody?.transaction_amount) || 0;
+  const resolvedPaymentId = isOrderEvent
+    ? String(orderPayment?.id || rawBody?.id || dataId)
+    : String(rawBody?.id || dataId);
+  const resolvedPaidAt = isOrderEvent
+    ? rawBody?.last_updated_date || rawBody?.created_date || undefined
+    : rawBody?.date_approved || undefined;
 
   if (reservationId && SAFE_ID_REGEX.test(reservationId)) {
     const verificationToken = signVerificationToken({
-      paymentId: String(payment.id || dataId),
+      paymentId: resolvedPaymentId,
       reservationId,
       status,
       transactionAmount,
     });
     recordVerifiedPayment({
-      paymentId: String(payment.id || dataId),
+      paymentId: resolvedPaymentId,
       reservationId,
-      eventId: payment?.metadata?.event_id ? String(payment.metadata.event_id) : undefined,
+      eventId: rawBody?.metadata?.event_id ? String(rawBody.metadata.event_id) : undefined,
       status,
       statusDetail,
       transactionAmount,
-      paidAt: payment?.date_approved || undefined,
+      paidAt: resolvedPaidAt,
       verificationToken,
       updatedAt: new Date().toISOString(),
     });
@@ -531,7 +691,7 @@ export async function handleMercadoPagoWebhookOnServer(
   return {
     received: true,
     processed: Boolean(reservationId),
-    paymentId: String(payment?.id || dataId),
+    paymentId: resolvedPaymentId,
     reservationId: reservationId || undefined,
     status: status || undefined,
   };

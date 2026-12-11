@@ -172,6 +172,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
                     partySize: reservation.partySize,
                     unitPriceARS,
                     payerEmail: reservation.userEmail,
+                    paymentType: submission?.paymentType,
                     formData: submission?.formData || {},
                   }),
                 });

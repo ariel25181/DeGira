@@ -278,3 +278,138 @@ test('handleMercadoPagoWebhookOnServer verifies HMAC signature and fetches real 
     clearVerifiedPaymentsCacheForTests();
   }
 });
+
+test('processMercadoPagoPaymentOnServer falls back to Orders API (/v1/orders) when /v1/payments rejects with Unauthorized use of live credentials', async () => {
+  const prevToken = process.env.MP_ACCESS_TOKEN;
+  const prevPub = process.env.VITE_MP_PUBLIC_KEY;
+  clearVerifiedPaymentsCacheForTests();
+
+  try {
+    process.env.MP_ACCESS_TOKEN = 'APP_USR-live-token';
+    process.env.VITE_MP_PUBLIC_KEY = 'TEST-public-key';
+
+    await assert.rejects(
+      () =>
+        processMercadoPagoPaymentOnServer(
+          {
+            reservationId: 'res-mismatch-1',
+            eventId: 'ev-jazz-1',
+            partySize: 1,
+            unitPriceARS: 5000,
+            formData: { token: 'tok-1', payment_method_id: 'visa' },
+          },
+          (async () => new Response('{}', { status: 200 })) as any
+        ),
+      (err: any) =>
+        err instanceof MercadoPagoHttpError &&
+        err.statusCode === 400 &&
+        /mezcladas/i.test(err.message)
+    );
+
+    process.env.MP_ACCESS_TOKEN = 'APP_USR-testapp-token';
+    process.env.VITE_MP_PUBLIC_KEY = 'APP_USR-testapp-pk';
+
+    let capturedOrderBody: any = null;
+    const fallbackFetch: typeof fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr === 'https://api.mercadopago.com/v1/payments') {
+        return new Response(
+          JSON.stringify({ message: 'Unauthorized use of live credentials' }),
+          { status: 401 }
+        );
+      }
+      if (urlStr === 'https://api.mercadopago.com/v1/orders') {
+        capturedOrderBody = JSON.parse(String(init?.body || '{}'));
+        return new Response(
+          JSON.stringify({
+            id: 'ORDTST01TESTORDER',
+            status: 'processed',
+            status_detail: 'accredited',
+            last_updated_date: '2026-12-11T04:24:49.032Z',
+            transactions: {
+              payments: [
+                {
+                  id: 'PAY01TESTPAYMENT',
+                  amount: '16000.00',
+                  status: 'processed',
+                  status_detail: 'accredited',
+                },
+              ],
+            },
+          }),
+          { status: 201 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    const okOrderResult = await processMercadoPagoPaymentOnServer(
+      {
+        reservationId: 'res-orders-ok-1',
+        eventId: 'ev-jazz-1',
+        partySize: 2,
+        unitPriceARS: 8000,
+        paymentType: 'debit_card',
+        formData: { token: 'card-tok-1', payment_method_id: 'debmaster', installments: 3 },
+      },
+      fallbackFetch
+    );
+
+    assert.equal(okOrderResult.ok, true);
+    assert.equal(okOrderResult.status, 'approved');
+    assert.equal(okOrderResult.paymentId, 'PAY01TESTPAYMENT');
+    assert.equal(capturedOrderBody.total_amount, '16000.00');
+    assert.equal(capturedOrderBody.transactions.payments[0].payment_method.type, 'debit_card');
+    assert.equal(capturedOrderBody.transactions.payments[0].payment_method.installments, 1);
+
+    const rejectedOrderFetch: typeof fetch = (async (url: string | URL | Request) => {
+      const urlStr = String(url);
+      if (urlStr === 'https://api.mercadopago.com/v1/payments') {
+        return new Response(
+          JSON.stringify({ message: 'Unauthorized use of live credentials' }),
+          { status: 401 }
+        );
+      }
+      if (urlStr === 'https://api.mercadopago.com/v1/orders') {
+        return new Response(
+          JSON.stringify({
+            errors: [{ code: 'failed', message: 'The following transactions failed' }],
+            data: {
+              id: 'ORDTST01REJECTED',
+              status: 'failed',
+              transactions: {
+                payments: [
+                  {
+                    id: 'PAY01REJECTED',
+                    status: 'failed',
+                    status_detail: 'cc_rejected_insufficient_amount',
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 402 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    const rejectedOut = await processMercadoPagoPaymentOnServer(
+      {
+        reservationId: 'res-orders-rej-1',
+        eventId: 'ev-jazz-1',
+        partySize: 1,
+        unitPriceARS: 5000,
+        formData: { token: 'card-tok-2', payment_method_id: 'master' },
+      },
+      rejectedOrderFetch
+    );
+    assert.equal(rejectedOut.ok, false);
+    assert.equal(rejectedOut.status, 'rejected');
+    assert.match(rejectedOut.message, /saldo o límite suficiente/i);
+  } finally {
+    process.env.MP_ACCESS_TOKEN = prevToken;
+    process.env.VITE_MP_PUBLIC_KEY = prevPub;
+    clearVerifiedPaymentsCacheForTests();
+  }
+});

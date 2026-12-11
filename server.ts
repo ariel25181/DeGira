@@ -234,6 +234,7 @@ app.post('/api/mercadopago/process-payment', async (req, res) => {
     partySize,
     unitPriceARS,
     payerEmail,
+    paymentType,
     formData,
   } = req.body || {};
 
@@ -260,6 +261,7 @@ app.post('/api/mercadopago/process-payment', async (req, res) => {
       partySize: Number(partySize),
       unitPriceARS: unitPriceARS !== undefined ? Number(unitPriceARS) : undefined,
       payerEmail: typeof payerEmail === 'string' ? payerEmail : undefined,
+      paymentType: typeof paymentType === 'string' ? paymentType : undefined,
       formData: formData || {},
       bearerToken,
       appUrl: inferredAppUrl,
