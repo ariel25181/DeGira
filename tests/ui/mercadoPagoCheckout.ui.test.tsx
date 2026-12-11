@@ -27,6 +27,8 @@ const MpCatalogHarness: React.FC<{ ticketPriceARS?: number; musicianDirect?: boo
     loginAsAccount,
     addNewVenue,
     createEventProposal,
+    uploadPaymentReceipt,
+    confirmReservationPayment,
     eventProposals,
     publicEventReservations,
   } = useApp();
@@ -38,6 +40,26 @@ const MpCatalogHarness: React.FC<{ ticketPriceARS?: number; musicianDirect?: boo
         {eventProposals.map((e) => `${e.id}:${e.remainingCapacity}`).join('|')}__
         {publicEventReservations.map((r) => `${r.id}:${r.status}:${r.paymentMethod || 'none'}`).join('|')}
       </div>
+      <button
+        type="button"
+        data-testid="mp-upload-first-receipt"
+        onClick={() => {
+          const latest = publicEventReservations[0];
+          if (latest) uploadPaymentReceipt(latest.id, 'data:image/png;base64,iVBORw0KGgo=', 'Comprobante OK');
+        }}
+      >
+        UploadReceipt
+      </button>
+      <button
+        type="button"
+        data-testid="mp-bar-confirm-first-res"
+        onClick={() => {
+          const latest = publicEventReservations[0];
+          if (latest) confirmReservationPayment(latest.id);
+        }}
+      >
+        BarConfirmRes
+      </button>
 
       <button
         type="button"
@@ -443,6 +465,72 @@ describe('Mercado Pago Checkout UI integration', () => {
     // Modal closes and card updates to Pagado con Mercado Pago
     assert.strictEqual(screen.queryByTestId('mp-profile-checkout-modal'), null);
     screen.getByText(/Pagado con Mercado Pago/i);
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':48__'));
+  });
+
+  it('deducts remainingCapacity immediately when Bar confirms a bank transfer reservation', async () => {
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url).includes('/api/mercadopago/config')) {
+        return new Response(
+          JSON.stringify({
+            enabled: false,
+            hasAccessToken: false,
+            hasWebhookSecret: false,
+            publicKey: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    await act(async () => {
+      render(
+        <SessionProvider client={mockClient}>
+          <AppProvider>
+            <MpCatalogHarness ticketPriceARS={8000} />
+          </AppProvider>
+        </SessionProvider>
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-create-venue'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-create-paid-event'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-login-pub1'));
+    });
+
+    // Spectator reserves 2 spots (remains 50 while pendiente_pago)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reservar Lugar/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar Reserva y Obtener Código/i }));
+    });
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':50__'));
+
+    // Spectator uploads transfer receipt -> still 50 until Bar approves
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-upload-first-receipt'));
+    });
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':comprobante_subido:'));
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':50__'));
+
+    // Bar confirms bank transfer -> remainingCapacity immediately drops 50 -> 48
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-bar-confirm-first-res'));
+    });
+    assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':confirmada:'));
     assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':48__'));
   });
 });

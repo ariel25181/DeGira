@@ -27,7 +27,7 @@ import { PWAUpdateBanner } from './components/PWAUpdateBanner.tsx';
 import { SessionProvider, useSession } from './context/SessionContext.tsx';
 
 import { VenueOpenCall, MusicianAvailability, LiveShowConfirmed, UserRole, EventProposal } from './types/index.ts';
-import { Wifi, Battery, Signal, Sparkles, LayoutGrid, HelpCircle, RefreshCw, Share2, LogOut, Star, Clock, Cloud, CloudOff, Loader2 } from 'lucide-react';
+import { Wifi, Battery, Signal, Sparkles, LayoutGrid, HelpCircle, RefreshCw, Share2, Star, Clock, Cloud, CloudOff, Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { OnboardingFlow } from './components/flow/OnboardingFlow.tsx';
 import { RoleIconMenuModal, ROLE_ACTIVITIES } from './components/flow/RoleActivityNav.tsx';
@@ -421,19 +421,6 @@ function MainApp() {
                 ? 'Perfil Bar'
                 : 'Público General'}
             </span>
-          </div>
-
-          <div className="flex items-center space-x-2 shrink-0">
-            <button
-              type="button"
-              data-testid="greeting-signout-btn"
-              onClick={requestSignOut}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 hover:text-red-300 font-bold text-xs transition-colors"
-              title="Cerrar sesión"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Cerrar sesión</span>
-            </button>
           </div>
         </div>
 

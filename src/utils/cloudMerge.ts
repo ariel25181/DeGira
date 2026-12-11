@@ -3,7 +3,102 @@ import type {
   EventProposal,
   MusicianOpportunity,
   MusicianSlotBid,
+  PublicEventReservation,
 } from '../types/index.ts';
+
+export interface PendingCapacityOverride {
+  remainingCapacity: number;
+  status: EventProposal['status'];
+  baseCloudTs: number;
+  updatedAtMs: number;
+}
+
+function getReservationStatusRank(status: PublicEventReservation['status']): number {
+  switch (status) {
+    case 'cancelada':
+      return 5;
+    case 'expirada':
+      return 4;
+    case 'confirmada':
+      return 3;
+    case 'comprobante_subido':
+      return 2;
+    case 'pendiente_pago':
+    default:
+      return 1;
+  }
+}
+
+function chooseMostProgressedReservation(
+  localRes: PublicEventReservation,
+  cloudRes: PublicEventReservation
+): PublicEventReservation {
+  const localRank = getReservationStatusRank(localRes.status);
+  const cloudRank = getReservationStatusRank(cloudRes.status);
+
+  // A confirmed reservation can only move to 'cancelada' (never back to pending/expirada)
+  if (localRes.status === 'confirmada' && cloudRes.status !== 'confirmada' && cloudRes.status !== 'cancelada') {
+    return localRes;
+  }
+  if (cloudRes.status === 'confirmada' && localRes.status !== 'confirmada' && localRes.status !== 'cancelada') {
+    return {
+      ...localRes,
+      ...cloudRes,
+      userEmail: cloudRes.userEmail || localRes.userEmail,
+    };
+  }
+
+  if (cloudRank > localRank) {
+    return {
+      ...localRes,
+      ...cloudRes,
+      userEmail: cloudRes.userEmail || localRes.userEmail,
+    };
+  }
+  if (localRank > cloudRank) {
+    return localRes;
+  }
+
+  // Same status: preserve check-in progression and PII fields stripped from cloud
+  const localCheckedIn = localRes.checkInStatus === 'checked_in';
+  const cloudCheckedIn = cloudRes.checkInStatus === 'checked_in';
+  return {
+    ...localRes,
+    ...cloudRes,
+    userEmail: cloudRes.userEmail || localRes.userEmail,
+    qrTicketCode: cloudRes.qrTicketCode || localRes.qrTicketCode,
+    mpPaymentId: cloudRes.mpPaymentId || localRes.mpPaymentId,
+    mpStatus: cloudRes.mpStatus || localRes.mpStatus,
+    mpStatusDetail: cloudRes.mpStatusDetail || localRes.mpStatusDetail,
+    mpPaidAt: cloudRes.mpPaidAt || localRes.mpPaidAt,
+    receiptImage: cloudRes.receiptImage || localRes.receiptImage,
+    checkInStatus: localCheckedIn || cloudCheckedIn ? 'checked_in' : cloudRes.checkInStatus || localRes.checkInStatus,
+    checkedInAt: cloudRes.checkedInAt || localRes.checkedInAt,
+  };
+}
+
+export function mergeReservationsMonotonic(
+  localReservations: PublicEventReservation[],
+  cloudReservations: PublicEventReservation[]
+): PublicEventReservation[] {
+  if (cloudReservations.length === 0) return localReservations;
+  const byId = new Map<string, PublicEventReservation>();
+  localReservations.forEach((r) => byId.set(r.id, r));
+  cloudReservations.forEach((cloudRes) => {
+    const existing = byId.get(cloudRes.id);
+    if (!existing) {
+      byId.set(cloudRes.id, cloudRes);
+    } else {
+      byId.set(cloudRes.id, chooseMostProgressedReservation(existing, cloudRes));
+    }
+  });
+  return Array.from(byId.values()).sort((a, b) => {
+    const da = a.createdAt || '';
+    const dbStr = b.createdAt || '';
+    if (da && dbStr && da !== dbStr) return dbStr.localeCompare(da);
+    return b.id.localeCompare(a.id);
+  });
+}
 
 function getBidStatusRank(bid: Pick<MusicianSlotBid, 'status' | 'retracted'>): number {
   if (bid.retracted || bid.status === 'rechazada') return 5;
@@ -94,16 +189,18 @@ function getEventStatusRank(status: EventProposal['status']): number {
 export function mergeEventProposalsMonotonic(
   localEvents: EventProposal[],
   cloudEvents: EventProposal[],
-  mergedBids: MusicianSlotBid[] = []
+  mergedBids: MusicianSlotBid[] = [],
+  mergedReservations: PublicEventReservation[] = [],
+  pendingCapacityOverrides: Map<string, PendingCapacityOverride> = new Map()
 ): EventProposal[] {
-  if (cloudEvents.length === 0) return localEvents;
+  if (cloudEvents.length === 0 && mergedReservations.length === 0) return localEvents;
 
   const byId = new Map<string, EventProposal>();
   localEvents.forEach((e) => byId.set(e.id, e));
 
   cloudEvents.forEach((cloudEv) => {
     const existing = byId.get(cloudEv.id);
-    if (!existing && mergedBids.length === 0) {
+    if (!existing && mergedBids.length === 0 && mergedReservations.length === 0) {
       byId.set(cloudEv.id, cloudEv);
       return;
     }
@@ -228,6 +325,41 @@ export function mergeEventProposalsMonotonic(
       finalStatus = 'propuesta';
     }
 
+    // Reconcile remainingCapacity monotonically so stale snapshots never erase confirmed ticket deductions or local releases
+    const confirmedSeatsKnown = mergedReservations
+      .filter((r) => r.eventId === cloudEv.id && r.status === 'confirmada')
+      .reduce((sum, r) => sum + Math.max(0, Number(r.partySize) || 0), 0);
+    const maxAllowedRemaining = Math.max(0, baseMerged.totalCapacity - confirmedSeatsKnown);
+
+    const pendingCap = pendingCapacityOverrides.get(cloudEv.id);
+    let candidateRemaining = cloudEv.remainingCapacity;
+    if (existing) {
+      if (
+        pendingCap &&
+        cloudTs <= pendingCap.baseCloudTs &&
+        cloudEv.remainingCapacity !== pendingCap.remainingCapacity
+      ) {
+        candidateRemaining = existing.remainingCapacity;
+      } else if (cloudTs < localTs) {
+        candidateRemaining = existing.remainingCapacity;
+      } else if (cloudTs === localTs && existing.remainingCapacity < cloudEv.remainingCapacity) {
+        candidateRemaining = existing.remainingCapacity;
+      }
+    }
+
+    const finalRemaining = Math.max(
+      0,
+      Math.min(baseMerged.totalCapacity, candidateRemaining, maxAllowedRemaining)
+    );
+
+    if (finalStatus !== 'cancelada' && finalStatus !== 'archivado') {
+      if (finalRemaining === 0 && finalStatus === 'publicada') {
+        finalStatus = 'agotada';
+      } else if (finalRemaining > 0 && finalStatus === 'agotada') {
+        finalStatus = 'publicada';
+      }
+    }
+
     const localActionMs = existing?.lastActionAt ? new Date(existing.lastActionAt).getTime() : NaN;
     const cloudActionMs = cloudEv.lastActionAt ? new Date(cloudEv.lastActionAt).getTime() : NaN;
     const keepLocalAction =
@@ -243,10 +375,32 @@ export function mergeEventProposalsMonotonic(
             lastActionActor: existing.lastActionActor,
           }
         : {}),
+      remainingCapacity: finalRemaining,
       slots: mergedSlots,
       status: finalStatus,
     });
   });
+
+  // Also ensure any local-only events respect confirmed reservations known locally
+  if (mergedReservations.length > 0) {
+    byId.forEach((ev, evId) => {
+      const confirmedSeatsKnown = mergedReservations
+        .filter((r) => r.eventId === evId && r.status === 'confirmada')
+        .reduce((sum, r) => sum + Math.max(0, Number(r.partySize) || 0), 0);
+      if (confirmedSeatsKnown > 0) {
+        const maxAllowedRemaining = Math.max(0, ev.totalCapacity - confirmedSeatsKnown);
+        if (ev.remainingCapacity > maxAllowedRemaining) {
+          const nextStatus =
+            maxAllowedRemaining === 0 && ev.status === 'publicada' ? ('agotada' as const) : ev.status;
+          byId.set(evId, {
+            ...ev,
+            remainingCapacity: maxAllowedRemaining,
+            status: nextStatus,
+          });
+        }
+      }
+    });
+  }
 
   return Array.from(byId.values()).sort((a, b) => {
     const da = a.createdAt || '';

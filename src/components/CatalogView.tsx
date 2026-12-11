@@ -734,6 +734,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       <p className="text-[11px] text-amber-300 font-semibold">
                         ⏱️ Tenés 8 minutos para pagar y confirmar tus entradas.
                       </p>
+                      <p className="text-[11px] text-slate-400 leading-snug">
+                        Los lugares de la sala se descuentan cuando se acredita el pago (al instante con Mercado Pago o cuando el anfitrión aprueba la transferencia).
+                      </p>
                     </div>
 
                     {/* Selector de medio de pago: Mercado Pago Online o Transferencia */}
@@ -799,7 +802,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                           {bookingSuccessInfo.code}
                         </div>
                         <p className="text-[11px] text-slate-400">
-                          Podés subir el comprobante ahora desde <strong>"Mis Reservas"</strong> en tu perfil.
+                          Podés subir el comprobante ahora desde <strong>"Mis Reservas"</strong>. El cupo se descuenta ni bien el bar confirme tu pago.
                         </p>
                       </div>
                     )}

@@ -632,7 +632,8 @@ export async function syncEventProposalBarUpdate(
 
 export async function syncEventCapacityOrWaitlist(
   ev: EventProposal,
-  uid?: string
+  uid?: string,
+  options?: { seatDelta?: number }
 ): Promise<void> {
   const path = `eventProposals/${ev.id}`;
   try {
@@ -644,14 +645,49 @@ export async function syncEventCapacityOrWaitlist(
       }
       return;
     }
-    await updateDoc(ref, {
-      remainingCapacity: Math.max(0, Number(ev.remainingCapacity) || 0),
-      status: ev.status,
-      waitlist: clampStringArray(ev.waitlist, 100, 80).map((item) =>
-        item.includes('@') ? `wl-${Math.abs(item.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}` : item
-      ),
+    const snapData = snap.data() as Partial<EventProposal>;
+    const totalCap = Math.max(1, Number(snapData.totalCapacity) || Number(ev.totalCapacity) || 80);
+    const cloudCurrent = Math.max(
+      0,
+      Math.min(totalCap, Number(snapData.remainingCapacity ?? ev.remainingCapacity) || 0)
+    );
+    const localTarget = Math.max(0, Math.min(totalCap, Number(ev.remainingCapacity) || 0));
+
+    let nextRemaining = localTarget;
+    if (typeof options?.seatDelta === 'number' && options.seatDelta !== 0) {
+      const deltaApplied = Math.max(0, Math.min(totalCap, cloudCurrent + options.seatDelta));
+      nextRemaining =
+        options.seatDelta < 0
+          ? Math.min(localTarget, deltaApplied)
+          : Math.max(localTarget, deltaApplied);
+    }
+
+    const currentCloudStatus = snapData.status || ev.status;
+    let nextStatus = ev.status;
+    if (currentCloudStatus !== 'cancelada' && currentCloudStatus !== 'archivado') {
+      if (
+        nextRemaining === 0 &&
+        (currentCloudStatus === 'publicada' || currentCloudStatus === 'agotada' || nextStatus === 'publicada')
+      ) {
+        nextStatus = 'agotada';
+      } else if (nextRemaining > 0 && (currentCloudStatus === 'agotada' || nextStatus === 'agotada')) {
+        nextStatus = 'publicada';
+      }
+    }
+
+    const patch: Record<string, any> = {
+      remainingCapacity: nextRemaining,
+      status: nextStatus,
       updatedAtTimestamp: serverTimestamp(),
-    });
+    };
+    if (Array.isArray(ev.waitlist) && (ev.waitlist.length > 0 || !Array.isArray(snapData.waitlist))) {
+      patch.waitlist = clampStringArray(ev.waitlist, 100, 80).map((item) =>
+        item.includes('@')
+          ? `wl-${Math.abs(item.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}`
+          : item
+      );
+    }
+    await updateDoc(ref, patch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -757,67 +793,113 @@ export async function syncSlotBidBarResponse(
   }
 }
 
+const reservationCreatePromises = new Map<string, Promise<void>>();
+
 export async function syncReservationCreate(
   res: PublicEventReservation,
   parentEvent: EventProposal | undefined,
   uid: string
 ): Promise<void> {
-  const path = `publicEventReservations/${res.id}`;
-  try {
-    if (parentEvent) {
-      await ensureEventProposalInCloud(parentEvent, uid);
+  const existingPromise = reservationCreatePromises.get(res.id);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const run = (async () => {
+    const path = `publicEventReservations/${res.id}`;
+    try {
+      if (parentEvent) {
+        await ensureEventProposalInCloud(parentEvent, uid);
+      }
+      const eventSnap = await getDoc(doc(db, 'eventProposals', res.eventId));
+      const venueOwnerUid = eventSnap.exists() ? (eventSnap.data()?.ownerUid as string | undefined) : undefined;
+
+      const safeTotal = Math.max(0, Number(res.totalARS) || 0);
+      const isFreeConfirmed = safeTotal === 0 && res.status === 'confirmada';
+      const safeVenueId = res.venueId || parentEvent?.venueId || 'venue-custom';
+
+      await setDoc(
+        doc(db, 'publicEventReservations', res.id),
+        stripUndefined({
+          id: clampString(res.id, 128),
+          eventId: clampString(res.eventId, 128),
+          eventTitle: clampString(res.eventTitle, 160, 'Show en Vivo'),
+          eventCode: clampString(res.eventCode, 40, 'DG-BAR-0000'),
+          venueId: clampString(safeVenueId, 128),
+          venueOwnerUid: venueOwnerUid ? clampString(venueOwnerUid, 128) : undefined,
+          venueName: clampString(res.venueName, 140),
+          venueAddress: res.venueAddress ? clampString(res.venueAddress, 200) : undefined,
+          venueNeighborhood: res.venueNeighborhood ? clampString(res.venueNeighborhood, 80) : undefined,
+          eventDate: res.eventDate ? clampString(res.eventDate, 20) : undefined,
+          eventStartTime: res.eventStartTime ? clampString(res.eventStartTime, 10) : undefined,
+          eventEndTime: res.eventEndTime ? clampString(res.eventEndTime, 10) : undefined,
+          userId: clampString(res.userId, 128, 'user-pub-1'),
+          userName: clampString(res.userName, 120, 'Espectador'),
+          // Sin userEmail en documento compartido (aislamiento PII)
+          partySize: Math.max(1, Math.min(50, Number(res.partySize) || 1)),
+          totalARS: safeTotal,
+          expiresAt: Number(res.expiresAt) || Date.now() + 8 * 60 * 1000,
+          status: isFreeConfirmed ? 'confirmada' : 'pendiente_pago',
+          qrTicketCode:
+            isFreeConfirmed && res.qrTicketCode ? clampString(res.qrTicketCode, 160) : undefined,
+          qrEmailSent: isFreeConfirmed && res.qrEmailSent ? true : undefined,
+          checkInStatus: isFreeConfirmed ? 'pending' : undefined,
+          ownerUid: uid,
+          createdAt: clampString(res.createdAt, 60, new Date().toISOString()),
+          createdAtTimestamp: serverTimestamp(),
+          updatedAtTimestamp: serverTimestamp(),
+        })
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
     }
-    const eventSnap = await getDoc(doc(db, 'eventProposals', res.eventId));
-    const venueOwnerUid = eventSnap.exists() ? (eventSnap.data()?.ownerUid as string | undefined) : undefined;
+  })();
 
-    const safeTotal = Math.max(0, Number(res.totalARS) || 0);
-    const isFreeConfirmed = safeTotal === 0 && res.status === 'confirmada';
-
-    await setDoc(
-      doc(db, 'publicEventReservations', res.id),
-      stripUndefined({
-        id: clampString(res.id, 128),
-        eventId: clampString(res.eventId, 128),
-        eventTitle: clampString(res.eventTitle, 160, 'Show en Vivo'),
-        eventCode: clampString(res.eventCode, 40, 'DG-BAR-0000'),
-        venueId: clampString(res.venueId, 128),
-        venueOwnerUid: venueOwnerUid ? clampString(venueOwnerUid, 128) : undefined,
-        venueName: clampString(res.venueName, 140),
-        venueAddress: res.venueAddress ? clampString(res.venueAddress, 200) : undefined,
-        venueNeighborhood: res.venueNeighborhood ? clampString(res.venueNeighborhood, 80) : undefined,
-        eventDate: res.eventDate ? clampString(res.eventDate, 20) : undefined,
-        eventStartTime: res.eventStartTime ? clampString(res.eventStartTime, 10) : undefined,
-        eventEndTime: res.eventEndTime ? clampString(res.eventEndTime, 10) : undefined,
-        userId: clampString(res.userId, 128, 'user-pub-1'),
-        userName: clampString(res.userName, 120, 'Espectador'),
-        // Sin userEmail en documento compartido (aislamiento PII)
-        partySize: Math.max(1, Math.min(50, Number(res.partySize) || 1)),
-        totalARS: safeTotal,
-        expiresAt: Number(res.expiresAt) || Date.now() + 8 * 60 * 1000,
-        status: isFreeConfirmed ? 'confirmada' : 'pendiente_pago',
-        qrTicketCode:
-          isFreeConfirmed && res.qrTicketCode ? clampString(res.qrTicketCode, 160) : undefined,
-        qrEmailSent: isFreeConfirmed && res.qrEmailSent ? true : undefined,
-        checkInStatus: isFreeConfirmed ? 'pending' : undefined,
-        ownerUid: uid,
-        createdAt: clampString(res.createdAt, 60, new Date().toISOString()),
-        createdAtTimestamp: serverTimestamp(),
-        updatedAtTimestamp: serverTimestamp(),
-      })
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+  reservationCreatePromises.set(res.id, run);
+  try {
+    await run;
+  } finally {
+    if (reservationCreatePromises.get(res.id) === run) {
+      reservationCreatePromises.delete(res.id);
+    }
   }
 }
 
+async function ensureReservationDocExists(
+  res: PublicEventReservation,
+  parentEvent?: EventProposal,
+  uid?: string
+): Promise<boolean> {
+  const pendingCreate = reservationCreatePromises.get(res.id);
+  if (pendingCreate) {
+    await pendingCreate.catch(() => {});
+  }
+  const ref = doc(db, 'publicEventReservations', res.id);
+  const snap = await getDoc(ref);
+  if (snap.exists()) return true;
+  if (!uid) return false;
+
+  await syncReservationCreate(
+    {
+      ...res,
+      status: res.totalARS === 0 && res.status === 'confirmada' ? 'confirmada' : 'pendiente_pago',
+    },
+    parentEvent,
+    uid
+  );
+  return true;
+}
+
 export async function syncReservationSpectatorUpdate(
-  res: PublicEventReservation
+  res: PublicEventReservation,
+  parentEvent?: EventProposal,
+  uid?: string
 ): Promise<void> {
   const path = `publicEventReservations/${res.id}`;
   try {
+    const exists = await ensureReservationDocExists(res, parentEvent, uid);
+    if (!exists) return;
     const ref = doc(db, 'publicEventReservations', res.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
     await updateDoc(
       ref,
       stripUndefined({
@@ -835,13 +917,20 @@ export async function syncReservationSpectatorUpdate(
 }
 
 export async function syncReservationMercadoPagoConfirm(
-  res: PublicEventReservation
+  res: PublicEventReservation,
+  parentEvent?: EventProposal,
+  uid?: string
 ): Promise<void> {
   const path = `publicEventReservations/${res.id}`;
   try {
+    const exists = await ensureReservationDocExists(res, parentEvent, uid);
+    if (!exists) return;
     const ref = doc(db, 'publicEventReservations', res.id);
     const snap = await getDoc(ref);
     if (!snap.exists()) return;
+    if (snap.data()?.status === 'confirmada') {
+      return;
+    }
     await updateDoc(
       ref,
       stripUndefined({
@@ -863,13 +952,15 @@ export async function syncReservationMercadoPagoConfirm(
 }
 
 export async function syncReservationBarUpdate(
-  res: PublicEventReservation
+  res: PublicEventReservation,
+  parentEvent?: EventProposal,
+  uid?: string
 ): Promise<void> {
   const path = `publicEventReservations/${res.id}`;
   try {
+    const exists = await ensureReservationDocExists(res, parentEvent, uid);
+    if (!exists) return;
     const ref = doc(db, 'publicEventReservations', res.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
     await updateDoc(
       ref,
       stripUndefined({
@@ -1328,6 +1419,7 @@ export async function pushLocalCustomItemsToCloud(params: {
   eventProposals: EventProposal[];
   slotBids: MusicianSlotBid[];
   reviews360: EventReview360[];
+  publicEventReservations?: PublicEventReservation[];
   musicianOpportunities?: MusicianOpportunity[];
   barOpportunityProposals?: BarOpportunityProposal[];
 }): Promise<void> {
@@ -1337,6 +1429,7 @@ export async function pushLocalCustomItemsToCloud(params: {
     eventProposals,
     slotBids,
     reviews360,
+    publicEventReservations = [],
     musicianOpportunities = [],
     barOpportunityProposals = [],
   } = params;
@@ -1347,6 +1440,22 @@ export async function pushLocalCustomItemsToCloud(params: {
 
   for (const ev of eventProposals) {
     await ensureEventProposalInCloud(ev, uid);
+  }
+
+  for (const res of publicEventReservations) {
+    const ref = doc(db, 'publicEventReservations', res.id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const parentEvent = eventProposals.find((e) => e.id === res.eventId);
+      await syncReservationCreate(res, parentEvent, uid);
+      if (res.status === 'confirmada' && res.paymentMethod === 'mercadopago' && res.mpPaymentId) {
+        await syncReservationMercadoPagoConfirm(res, parentEvent, uid);
+      } else if (res.status === 'comprobante_subido') {
+        await syncReservationSpectatorUpdate(res, parentEvent, uid);
+      } else if (res.status === 'confirmada' && res.totalARS > 0) {
+        await syncReservationBarUpdate(res, parentEvent, uid);
+      }
+    }
   }
 
   for (const bid of slotBids) {

@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeSlotBidsMonotonic, mergeEventProposalsMonotonic } from './cloudMerge.ts';
-import type { EventProposal, MusicianSlotBid } from '../types/index.ts';
+import {
+  mergeSlotBidsMonotonic,
+  mergeEventProposalsMonotonic,
+  mergeReservationsMonotonic,
+  type PendingCapacityOverride,
+} from './cloudMerge.ts';
+import type { EventProposal, MusicianSlotBid, PublicEventReservation } from '../types/index.ts';
 
 function makeProposal(overrides: Partial<EventProposal> = {}): EventProposal {
   return {
@@ -48,6 +53,31 @@ function makeBid(overrides: Partial<MusicianSlotBid> = {}): MusicianSlotBid {
       { id: 'h1', actor: 'musico', actorName: 'Músico Test 1', cachetARS: 80000, note: 'Postulación', createdAt: '2026-11-22T18:10:00.000Z' },
     ],
     createdAt: '2026-11-22T18:10:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeReservation(overrides: Partial<PublicEventReservation> = {}): PublicEventReservation {
+  return {
+    id: 'res-1',
+    eventId: 'ev-subasta',
+    eventTitle: 'Noche de blues',
+    eventCode: 'DG-LASU-4997',
+    venueId: 'venue-subasta',
+    venueName: 'La Subasta',
+    venueAddress: 'Río de Janeiro 54',
+    venueNeighborhood: 'Almagro',
+    eventDate: '2026-12-17',
+    eventStartTime: '21:00',
+    eventEndTime: '23:00',
+    userId: 'user-pub-1',
+    userName: 'Usuario Público 1',
+    userEmail: 'publico1@degira.com.ar',
+    partySize: 2,
+    totalARS: 16000,
+    expiresAt: Date.now() + 480000,
+    status: 'pendiente_pago',
+    createdAt: '2026-12-11T04:40:00.000Z',
     ...overrides,
   };
 }
@@ -179,4 +209,76 @@ test('mergeEventProposalsMonotonic releases slot to libre when assigned musician
   assert.equal(merged[0].slots[1].status, 'libre');
   assert.equal(merged[0].slots[1].assignedMusicianId, undefined);
 });
+
+test('mergeReservationsMonotonic prevents stale pendiente_pago cloud snapshot from reverting local confirmada', () => {
+  const localConfirmed = makeReservation({
+    status: 'confirmada',
+    paymentMethod: 'mercadopago',
+    mpPaymentId: 'PAY01M9HNN',
+    mpStatus: 'approved',
+    qrTicketCode: 'DeGira:Reserva:ev-subasta:DG-LASU-4997:user-pub-1:2p',
+  });
+  const staleCloudPending = makeReservation({
+    status: 'pendiente_pago',
+    userEmail: undefined,
+  });
+
+  const merged = mergeReservationsMonotonic([localConfirmed], [staleCloudPending]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].status, 'confirmada');
+  assert.equal(merged[0].mpPaymentId, 'PAY01M9HNN');
+  assert.equal(merged[0].userEmail, 'publico1@degira.com.ar');
+});
+
+test('mergeEventProposalsMonotonic never reverts remainingCapacity to 80 after ticket confirmation when stale cloud snapshot arrives', () => {
+  const confirmedRes = makeReservation({
+    status: 'confirmada',
+    partySize: 2,
+    paymentMethod: 'mercadopago',
+    mpPaymentId: 'PAY123',
+  });
+  const localDeducted = makeProposal({
+    status: 'publicada',
+    totalCapacity: 80,
+    remainingCapacity: 78,
+  });
+  (localDeducted as any).updatedAtTimestamp = { seconds: 1000 };
+
+  const staleCloudEv = makeProposal({
+    status: 'publicada',
+    totalCapacity: 80,
+    remainingCapacity: 80,
+  });
+  (staleCloudEv as any).updatedAtTimestamp = { seconds: 1005 }; // Even if another event field bumped server timestamp
+
+  const overrides = new Map<string, PendingCapacityOverride>([
+    ['ev-subasta', { remainingCapacity: 78, status: 'publicada', baseCloudTs: 1000, updatedAtMs: Date.now() }],
+  ]);
+
+  const merged = mergeEventProposalsMonotonic(
+    [localDeducted],
+    [staleCloudEv],
+    [],
+    [confirmedRes],
+    overrides
+  );
+  assert.equal(merged[0].remainingCapacity, 78);
+
+  // When another user also buys 3 seats in cloud (remainingCapacity -> 75), the stricter cloud value applies cleanly
+  const otherBuyerCloudEv = makeProposal({
+    status: 'publicada',
+    totalCapacity: 80,
+    remainingCapacity: 75,
+  });
+  (otherBuyerCloudEv as any).updatedAtTimestamp = { seconds: 1010 };
+  const mergedWithOtherBuyer = mergeEventProposalsMonotonic(
+    [localDeducted],
+    [otherBuyerCloudEv],
+    [],
+    [confirmedRes],
+    overrides
+  );
+  assert.equal(mergedWithOtherBuyer[0].remainingCapacity, 75);
+});
+
 

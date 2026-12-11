@@ -141,8 +141,10 @@ import { TestAccount } from '../data/testAccounts.ts';
 import {
   mergeSlotBidsMonotonic,
   mergeEventProposalsMonotonic,
+  mergeReservationsMonotonic,
   mergeMusicianOpportunitiesMonotonic,
   mergeBarProposalsMonotonic,
+  type PendingCapacityOverride,
 } from '../utils/cloudMerge.ts';
 import {
   resolveVenueEmail,
@@ -637,6 +639,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const reviews360Ref = useRef<EventReview360[]>(reviews360);
   const musicianOpportunitiesRef = useRef<MusicianOpportunity[]>(musicianOpportunities);
   const barOpportunityProposalsRef = useRef<BarOpportunityProposal[]>(barOpportunityProposals);
+  const pendingCapacityOverridesRef = useRef<Map<string, PendingCapacityOverride>>(new Map());
+  const getEventTsSeconds = (ev?: any): number => {
+    const ts = ev?.updatedAtTimestamp;
+    if (ts && typeof ts.seconds === 'number') return ts.seconds;
+    if (ts && typeof ts.toMillis === 'function') return Math.floor(ts.toMillis() / 1000);
+    return 0;
+  };
+  const recordPendingCapacityOverride = (ev: EventProposal) => {
+    pendingCapacityOverridesRef.current.set(ev.id, {
+      remainingCapacity: ev.remainingCapacity,
+      status: ev.status,
+      baseCloudTs: getEventTsSeconds(ev),
+      updatedAtMs: Date.now(),
+    });
+  };
+  const clearPendingCapacityOverrideIfMatched = (cloudEvents: EventProposal[]) => {
+    cloudEvents.forEach((cloudEv) => {
+      const pending = pendingCapacityOverridesRef.current.get(cloudEv.id);
+      if (!pending) return;
+      if (
+        cloudEv.remainingCapacity === pending.remainingCapacity ||
+        Date.now() - pending.updatedAtMs > 30000
+      ) {
+        pendingCapacityOverridesRef.current.delete(cloudEv.id);
+      }
+    });
+  };
   const sentCancelAlertsRef = useRef<Set<string>>(
     (() => {
       try {
@@ -728,6 +757,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             eventProposals: eventProposalsRef.current,
             slotBids: slotBidsRef.current,
             reviews360: reviews360Ref.current,
+            publicEventReservations: publicEventReservationsRef.current,
             musicianOpportunities: musicianOpportunitiesRef.current,
             barOpportunityProposals: barOpportunityProposalsRef.current,
           });
@@ -746,10 +776,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
             onEventProposals: (cloudEvents) => {
               const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
+              clearPendingCapacityOverrideIfMatched(normalizedCloud);
               const merged = mergeEventProposalsMonotonic(
                 eventProposalsRef.current,
                 normalizedCloud,
-                slotBidsRef.current
+                slotBidsRef.current,
+                publicEventReservationsRef.current,
+                pendingCapacityOverridesRef.current
               );
               const { events: nextEvents, archivedEvents } = archivePastEvents(merged);
               eventProposalsRef.current = nextEvents;
@@ -778,14 +811,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const reconciledEvents = mergeEventProposalsMonotonic(
                 eventProposalsRef.current,
                 eventProposalsRef.current,
-                nextBids
+                nextBids,
+                publicEventReservationsRef.current,
+                pendingCapacityOverridesRef.current
               );
               const { events: nextEvents } = archivePastEvents(reconciledEvents);
               eventProposalsRef.current = nextEvents;
               setEventProposals(nextEvents);
             },
             onReservations: (cloudRes) => {
-              setPublicEventReservations((prev) => mergeByIdWithCloudPriority(prev, cloudRes));
+              const nextReservations = mergeReservationsMonotonic(
+                publicEventReservationsRef.current,
+                cloudRes
+              );
+              publicEventReservationsRef.current = nextReservations;
+              setPublicEventReservations(nextReservations);
+
+              const reconciledEvents = mergeEventProposalsMonotonic(
+                eventProposalsRef.current,
+                eventProposalsRef.current,
+                slotBidsRef.current,
+                nextReservations,
+                pendingCapacityOverridesRef.current
+              );
+              const capacityChanged = reconciledEvents.some((ev, i) => {
+                const prevEv = eventProposalsRef.current[i];
+                return (
+                  !prevEv ||
+                  prevEv.id !== ev.id ||
+                  prevEv.remainingCapacity !== ev.remainingCapacity ||
+                  prevEv.status !== ev.status
+                );
+              });
+              if (capacityChanged) {
+                eventProposalsRef.current = reconciledEvents;
+                setEventProposals(reconciledEvents);
+              }
             },
             onReviews360: (cloudRevs) => {
               setReviews360((prev) => mergeByIdWithCloudPriority(prev, cloudRevs));
@@ -2567,11 +2628,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           syncSlotBidBarResponse(closedBid, target, firebaseUser.uid)
         ),
         ...affectedReservations.map((res) =>
-          syncReservationBarUpdate({
-            ...res,
-            status: 'cancelada',
-            rejectionReason: cancellationReason,
-          })
+          syncReservationBarUpdate(
+            {
+              ...res,
+              status: 'cancelada',
+              rejectionReason: cancellationReason,
+            },
+            target,
+            firebaseUser.uid
+          )
         ),
       ])
         .then(() =>
@@ -2921,7 +2986,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       eventId,
       eventTitle: event?.title || 'Show en Vivo',
       eventCode: resolvedEventCode,
-      venueId: event?.venueId || '',
+      venueId: event?.venueId || 'venue-custom',
       venueName: event?.venueName || 'Local DeGira',
       venueAddress: event?.venueAddress || 'Buenos Aires',
       venueNeighborhood: event?.venueNeighborhood || 'Palermo Soho',
@@ -2956,6 +3021,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         partySize,
         'pendiente_pago'
       );
+      recordPendingCapacityOverride(updatedEventForCapacity);
       const nextEvents = eventProposalsRef.current.map((ev) =>
         ev.id === eventId ? updatedEventForCapacity! : ev
       );
@@ -2967,7 +3033,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       syncReservationCreate(newReservation, event, firebaseUser.uid)
         .then(() => {
           if (isFree && updatedEventForCapacity) {
-            return syncEventCapacityOrWaitlist(updatedEventForCapacity, firebaseUser.uid);
+            return syncEventCapacityOrWaitlist(updatedEventForCapacity, firebaseUser.uid, {
+              seatDelta: -partySize,
+            });
           }
         })
         .catch(() => setCloudSyncStatus('error'));
@@ -3036,74 +3104,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const uploadPaymentReceipt = (reservationId: string, imageDataUrl: string, ocrNotes?: string) => {
-    let updatedResForCloud: PublicEventReservation | undefined;
-    setPublicEventReservations((prev) =>
-      prev.map((res) => {
-        if (res.id === reservationId) {
-          const updated: PublicEventReservation = {
-            ...res,
-            receiptImage: imageDataUrl,
-            receiptUploadTime: new Date().toISOString(),
-            receiptOcrNotes: ocrNotes || 'Comprobante recibido. Aguarda confirmación del bar.',
-            status: 'comprobante_subido',
-          };
-          updatedResForCloud = updated;
+    const targetRes = publicEventReservationsRef.current.find((r) => r.id === reservationId);
+    if (!targetRes) return;
 
-          sendPaymentUploadedAlertToBar({
-            barEmail: resolveVenueEmail(res.venueId, venuesRef.current),
-            venueName: res.venueName,
-            eventTitle: res.eventTitle,
-            eventCode: res.eventCode,
-            userName: res.userName,
-            amountARS: res.totalARS,
-            targetEntityId: res.venueId,
-            senderEntityId: res.userId,
-            fromEmail: res.userEmail,
-          });
+    const updatedResForCloud: PublicEventReservation = {
+      ...targetRes,
+      receiptImage: imageDataUrl,
+      receiptUploadTime: new Date().toISOString(),
+      receiptOcrNotes: ocrNotes || 'Comprobante recibido. Aguarda confirmación del bar.',
+      status: 'comprobante_subido',
+    };
 
-          return updated;
-        }
-        return res;
-      })
+    const nextReservations = publicEventReservationsRef.current.map((res) =>
+      res.id === reservationId ? updatedResForCloud : res
     );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
 
-    if (firebaseUser && updatedResForCloud) {
-      syncReservationSpectatorUpdate(updatedResForCloud).catch(() =>
+    sendPaymentUploadedAlertToBar({
+      barEmail: resolveVenueEmail(updatedResForCloud.venueId, venuesRef.current),
+      venueName: updatedResForCloud.venueName,
+      eventTitle: updatedResForCloud.eventTitle,
+      eventCode: updatedResForCloud.eventCode,
+      userName: updatedResForCloud.userName,
+      amountARS: updatedResForCloud.totalARS,
+      targetEntityId: updatedResForCloud.venueId,
+      senderEntityId: updatedResForCloud.userId,
+      fromEmail: updatedResForCloud.userEmail,
+    });
+
+    const ev = eventProposalsRef.current.find((e) => e.id === updatedResForCloud.eventId);
+
+    if (firebaseUser) {
+      syncReservationSpectatorUpdate(updatedResForCloud, ev, firebaseUser.uid).catch(() =>
         setCloudSyncStatus('error')
       );
     }
 
-    if (updatedResForCloud) {
-      const uploadedRes = updatedResForCloud;
-      const ev = eventProposalsRef.current.find((e) => e.id === uploadedRes.eventId);
-      const isMusicianDirectOwner = Boolean(
-        ev?.isDirectEvent && ev.directCreatorRole === 'musico' && ev.directCreatorId
-      );
-      setNotifications((prev) => [
-        {
-          id: makeUniqueId('notif-pub'),
-          title: '📄 Comprobante enviado al anfitrión',
-          message: `El anfitrión de ${uploadedRes.venueName} recibió tu comprobante y confirmará el pago en breve.`,
-          timestamp: 'Recién',
-          read: false,
-          type: 'confirmed',
-          targetRole: 'espectador',
-          targetEntityId: uploadedRes.userId,
-          targetEmail: uploadedRes.userEmail,
-        },
-        {
-          id: makeUniqueId('notif-bar'),
-          title: '🔔 Nuevo Comprobante Recibido',
-          message: `${uploadedRes.userName} subió su comprobante ($${uploadedRes.totalARS.toLocaleString('es-AR')}) para ${uploadedRes.eventTitle}.`,
-          timestamp: 'Recién',
-          read: false,
-          type: 'application',
-          targetRole: isMusicianDirectOwner ? 'musico' : 'bar',
-          targetEntityId: isMusicianDirectOwner ? ev!.directCreatorId : uploadedRes.venueId,
-        },
-        ...prev,
-      ]);
-    }
+    const isMusicianDirectOwner = Boolean(
+      ev?.isDirectEvent && ev.directCreatorRole === 'musico' && ev.directCreatorId
+    );
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-pub'),
+        title: '📄 Comprobante enviado al anfitrión',
+        message: `El anfitrión de ${updatedResForCloud.venueName} recibió tu comprobante y confirmará el pago en breve.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'confirmed',
+        targetRole: 'espectador',
+        targetEntityId: updatedResForCloud.userId,
+        targetEmail: updatedResForCloud.userEmail,
+      },
+      {
+        id: makeUniqueId('notif-bar'),
+        title: '🔔 Nuevo Comprobante Recibido',
+        message: `${updatedResForCloud.userName} subió su comprobante ($${updatedResForCloud.totalARS.toLocaleString('es-AR')}) para ${updatedResForCloud.eventTitle}.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'application',
+        targetRole: isMusicianDirectOwner ? 'musico' : 'bar',
+        targetEntityId: isMusicianDirectOwner ? ev!.directCreatorId : updatedResForCloud.venueId,
+      },
+      ...prev,
+    ]);
   };
 
   const confirmReservationPayment = (reservationId: string) => {
@@ -3121,29 +3185,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       qrEmailSent: true,
     };
 
-    setPublicEventReservations((prev) =>
-      prev.map((res) =>
-        res.id === reservationId && res.status !== 'confirmada' ? updatedRes : res
-      )
+    const nextReservations = publicEventReservationsRef.current.map((res) =>
+      res.id === reservationId && res.status !== 'confirmada' ? updatedRes : res
     );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
 
     let updatedEventForCloud: EventProposal | undefined;
-    setEventProposals((events) =>
-      events.map((ev) => {
-        if (ev.id === targetRes.eventId) {
-          const updatedEv = applyPaymentConfirmationToEvent(ev, targetRes.partySize, previousStatus);
-          updatedEventForCloud = updatedEv;
-          return updatedEv;
-        }
-        return ev;
-      })
-    );
+    const nextEvents = eventProposalsRef.current.map((ev) => {
+      if (ev.id === targetRes.eventId) {
+        const updatedEv = applyPaymentConfirmationToEvent(ev, targetRes.partySize, previousStatus);
+        updatedEventForCloud = updatedEv;
+        return updatedEv;
+      }
+      return ev;
+    });
+    if (updatedEventForCloud) {
+      recordPendingCapacityOverride(updatedEventForCloud);
+    }
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
 
     if (firebaseUser) {
-      syncReservationBarUpdate(updatedRes)
+      syncReservationBarUpdate(updatedRes, updatedEventForCloud, firebaseUser.uid)
         .then(() => {
           if (updatedEventForCloud) {
-            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid);
+            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
+              seatDelta: -targetRes.partySize,
+            });
           }
         })
         .catch(() => setCloudSyncStatus('error'));
@@ -3242,16 +3311,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return ev;
     });
+    if (updatedEventForCloud) {
+      recordPendingCapacityOverride(updatedEventForCloud);
+    }
     eventProposalsRef.current = nextEvents;
     setEventProposals(nextEvents);
 
     if (firebaseUser) {
-      syncReservationMercadoPagoConfirm(updatedRes)
-        .then(() => {
-          if (updatedEventForCloud) {
-            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid);
+      syncReservationMercadoPagoConfirm(updatedRes, updatedEventForCloud, firebaseUser.uid)
+        .then(
+          () => {
+            if (updatedEventForCloud) {
+              return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
+                seatDelta: -targetRes.partySize,
+              });
+            }
+          },
+          async (err) => {
+            if (updatedEventForCloud) {
+              await syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
+                seatDelta: -targetRes.partySize,
+              }).catch(() => {});
+            }
+            throw err;
           }
-        })
+        )
         .catch(() => setCloudSyncStatus('error'));
     }
 
@@ -3318,14 +3402,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const updatedRes: PublicEventReservation = { ...target, status: 'expirada' as const };
-    setPublicEventReservations((prev) =>
-      prev.map((res) =>
-        res.id === reservationId && res.status === 'pendiente_pago' ? updatedRes : res
-      )
+    const nextReservations = publicEventReservationsRef.current.map((res) =>
+      res.id === reservationId && res.status === 'pendiente_pago' ? updatedRes : res
     );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
 
     if (firebaseUser) {
-      syncReservationSpectatorUpdate(updatedRes).catch(() =>
+      const parentEvent = eventProposalsRef.current.find((e) => e.id === target.eventId);
+      syncReservationSpectatorUpdate(updatedRes, parentEvent, firebaseUser.uid).catch(() =>
         setCloudSyncStatus('error')
       );
     }
@@ -3368,29 +3453,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       rejectionReason: reason,
     };
 
-    setPublicEventReservations((prev) =>
-      prev.map((res) => (res.id === reservationId ? updatedRes : res))
+    const nextReservations = publicEventReservationsRef.current.map((res) =>
+      res.id === reservationId ? updatedRes : res
     );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
 
     let updatedEventForCloud: EventProposal | undefined;
+    const parentEvent = eventProposalsRef.current.find((e) => e.id === target.eventId);
     if (previousStatus === 'confirmada') {
-      setEventProposals((events) =>
-        events.map((ev) => {
-          if (ev.id === target.eventId) {
-            const updatedEv = restoreCapacityOnReservationRelease(ev, target.partySize, previousStatus);
-            updatedEventForCloud = updatedEv;
-            return updatedEv;
-          }
-          return ev;
-        })
-      );
+      const nextEvents = eventProposalsRef.current.map((ev) => {
+        if (ev.id === target.eventId) {
+          const updatedEv = restoreCapacityOnReservationRelease(ev, target.partySize, previousStatus);
+          updatedEventForCloud = updatedEv;
+          return updatedEv;
+        }
+        return ev;
+      });
+      if (updatedEventForCloud) {
+        recordPendingCapacityOverride(updatedEventForCloud);
+      }
+      eventProposalsRef.current = nextEvents;
+      setEventProposals(nextEvents);
     }
 
     if (firebaseUser) {
-      syncReservationBarUpdate(updatedRes)
+      syncReservationBarUpdate(updatedRes, updatedEventForCloud || parentEvent, firebaseUser.uid)
         .then(() => {
           if (updatedEventForCloud) {
-            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid);
+            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
+              seatDelta: target.partySize,
+            });
           }
         })
         .catch(() => setCloudSyncStatus('error'));
@@ -3455,17 +3548,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       checkedInAt: checkInTime,
     };
 
-    setPublicEventReservations((prev) =>
-      prev.map((r) => (r.id === res.id ? updatedRes : r))
+    const nextReservations = publicEventReservationsRef.current.map((r) =>
+      r.id === res.id ? updatedRes : r
     );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
+
+    const evCheckIn = eventProposalsRef.current.find((e) => e.id === res.eventId);
 
     if (firebaseUser) {
-      syncReservationBarUpdate(updatedRes).catch(() =>
+      syncReservationBarUpdate(updatedRes, evCheckIn, firebaseUser.uid).catch(() =>
         setCloudSyncStatus('error')
       );
     }
-
-    const evCheckIn = eventProposalsRef.current.find((e) => e.id === res.eventId);
     const isMusicianDirectOwner = Boolean(
       evCheckIn?.isDirectEvent && evCheckIn.directCreatorRole === 'musico' && evCheckIn.directCreatorId
     );
@@ -3496,21 +3591,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const tokenId = activePublicUserId || `wl-${Date.now()}`;
     let updatedEventForCloud: EventProposal | undefined;
-
-    setEventProposals((prev) =>
-      prev.map((ev) => {
-        if (ev.id === proposalId) {
-          const list = ev.waitlist || [];
-          const entry = firebaseUser ? tokenId : email;
-          if (!list.includes(entry)) {
-            const updatedEv = { ...ev, waitlist: [...list, entry] };
-            updatedEventForCloud = updatedEv;
-            return updatedEv;
-          }
+    const entry = firebaseUser ? tokenId : email;
+    const nextEvents = eventProposalsRef.current.map((ev) => {
+      if (ev.id === proposalId) {
+        const list = ev.waitlist || [];
+        if (!list.includes(entry)) {
+          const updatedEv = { ...ev, waitlist: [...list, entry] };
+          updatedEventForCloud = updatedEv;
+          return updatedEv;
         }
-        return ev;
-      })
-    );
+      }
+      return ev;
+    });
+    if (updatedEventForCloud) {
+      eventProposalsRef.current = nextEvents;
+      setEventProposals(nextEvents);
+    }
 
     if (firebaseUser && updatedEventForCloud) {
       syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid).catch(() =>
@@ -4552,29 +4648,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const previousStatus = target.status;
     const updatedRes: PublicEventReservation = { ...target, status: 'cancelada' as const };
 
-    setPublicEventReservations((prev) =>
-      prev.map((res) => (res.id === reservationId ? updatedRes : res))
+    const nextReservations = publicEventReservationsRef.current.map((res) =>
+      res.id === reservationId ? updatedRes : res
     );
+    publicEventReservationsRef.current = nextReservations;
+    setPublicEventReservations(nextReservations);
 
     let updatedEventForCloud: EventProposal | undefined;
+    const parentEvent = eventProposalsRef.current.find((e) => e.id === target.eventId);
     if (previousStatus === 'confirmada') {
-      setEventProposals((events) =>
-        events.map((ev) => {
-          if (ev.id === target.eventId) {
-            const updatedEv = restoreCapacityOnReservationRelease(ev, target.partySize, previousStatus);
-            updatedEventForCloud = updatedEv;
-            return updatedEv;
-          }
-          return ev;
-        })
-      );
+      const nextEvents = eventProposalsRef.current.map((ev) => {
+        if (ev.id === target.eventId) {
+          const updatedEv = restoreCapacityOnReservationRelease(ev, target.partySize, previousStatus);
+          updatedEventForCloud = updatedEv;
+          return updatedEv;
+        }
+        return ev;
+      });
+      if (updatedEventForCloud) {
+        recordPendingCapacityOverride(updatedEventForCloud);
+      }
+      eventProposalsRef.current = nextEvents;
+      setEventProposals(nextEvents);
     }
 
     if (firebaseUser) {
-      syncReservationSpectatorUpdate(updatedRes)
+      syncReservationSpectatorUpdate(updatedRes, updatedEventForCloud || parentEvent, firebaseUser.uid)
         .then(() => {
           if (updatedEventForCloud) {
-            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid);
+            return syncEventCapacityOrWaitlist(updatedEventForCloud, firebaseUser.uid, {
+              seatDelta: target.partySize,
+            });
           }
         })
         .catch(() => setCloudSyncStatus('error'));
