@@ -18,7 +18,6 @@ describe('ShareModal Component', () => {
         <ShareModal
           isOpen={true}
           onClose={() => { closed = true; }}
-          appUrl="https://ariel25181.github.io/DeGira/"
         />
       );
     });
@@ -27,8 +26,8 @@ describe('ShareModal Component', () => {
     screen.getByText('Compartir DeGira');
     screen.getByText('Enlace directo a la app:');
 
-    // Verify input contains app URL
-    const input = screen.getByDisplayValue('https://ariel25181.github.io/DeGira/');
+    // Verify input contains default Render production app URL
+    const input = screen.getByDisplayValue('https://degira.onrender.com/');
     assert.ok(input);
 
     // Verify Social links

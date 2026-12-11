@@ -848,8 +848,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const code = typeof err?.code === 'string' ? err.code : '';
       let friendly = 'No se pudo completar el acceso con Google.';
       if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'este dominio';
-        friendly = `El dominio "${host}" no está autorizado en Firebase Authentication (Authorized domains).`;
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'degira.onrender.com';
+        friendly = `Falta autorizar "${host}" en Firebase Console → Authentication → Settings → Authorized domains.`;
       } else if (code === 'auth/popup-blocked') {
         friendly = 'El navegador bloqueó la ventana emergente de Google. Permití popups e intentá de nuevo.';
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {

@@ -44,6 +44,15 @@ test('resolveAuthRedirectUrl returns production URL for local networks (.local)'
 });
 
 test('resolveAuthRedirectUrl preserves canonical production origin when hosted publicly', () => {
+  assert.strictEqual(PROD_AUTH_REDIRECT_URL, 'https://degira.onrender.com/');
+
+  const renderProd = resolveAuthRedirectUrl({
+    origin: 'https://degira.onrender.com',
+    hostname: 'degira.onrender.com',
+    pathname: '/',
+  });
+  assert.strictEqual(renderProd, 'https://degira.onrender.com/');
+
   const ghPages = resolveAuthRedirectUrl({
     origin: 'https://ariel25181.github.io',
     hostname: 'ariel25181.github.io',
