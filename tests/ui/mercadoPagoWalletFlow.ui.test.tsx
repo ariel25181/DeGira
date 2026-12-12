@@ -243,6 +243,25 @@ describe('Mercado Pago Dinero en cuenta / Billetera flow', () => {
     );
     assert.equal(walletLink.getAttribute('target'), '_blank');
 
+    // User can copy the exact Checkout Pro link to open it in an incognito window
+    let copiedUrl = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (txt: string) => {
+          copiedUrl = txt;
+        },
+      },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-copy-wallet-link-btn'));
+    });
+    assert.equal(
+      copiedUrl,
+      'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-WALLET-999'
+    );
+    screen.getByText(/Link copiado \(pegar en incógnito\)/i);
+
     // User clicks direct wallet link, completes payment in MP, and clicks Verificar estado
     await act(async () => {
       fireEvent.click(walletLink);

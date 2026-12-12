@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle,
+  Copy,
   CreditCard,
   ExternalLink,
   Loader2,
@@ -50,6 +52,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
   const [preferenceId, setPreferenceId] = useState<string | null>(null);
   const [walletUrl, setWalletUrl] = useState<string | null>(null);
   const [walletAttempted, setWalletAttempted] = useState<boolean>(false);
+  const [walletLinkCopied, setWalletLinkCopied] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [checkingStatus, setCheckingStatus] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -452,32 +455,64 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
           />
 
           {walletUrl && (
-            <a
-              href={walletUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="mp-wallet-direct-link"
-              onClick={() => {
-                setWalletAttempted(true);
-                setInfoMsg(
-                  'Se abrió Mercado Pago para pagar con Dinero en cuenta / Billetera. Al volver, verificamos el pago automáticamente.'
-                );
-              }}
-              className="w-full p-2.5 rounded-xl bg-[#009EE3]/15 hover:bg-[#009EE3]/25 border border-[#009EE3]/45 text-slate-100 flex items-center justify-between gap-2 transition-colors"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Wallet className="w-4 h-4 text-[#009EE3] shrink-0" />
-                <span className="text-left min-w-0">
-                  <strong className="block text-[11px] font-bold text-[#38BDF8] leading-tight">
-                    Abrir Billetera / Dinero en cuenta en Mercado Pago
-                  </strong>
-                  <span className="block text-[10px] text-slate-300 leading-tight mt-0.5">
-                    Pagá con saldo en cuenta o cuotas de tu cuenta Mercado Pago
+            <div className="space-y-1.5">
+              <a
+                href={walletUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="mp-wallet-direct-link"
+                onClick={() => {
+                  setWalletAttempted(true);
+                  setInfoMsg(
+                    'Se abrió Mercado Pago para pagar con Dinero en cuenta / Billetera. Al volver, verificamos el pago automáticamente.'
+                  );
+                }}
+                className="w-full p-2.5 rounded-xl bg-[#009EE3]/15 hover:bg-[#009EE3]/25 border border-[#009EE3]/45 text-slate-100 flex items-center justify-between gap-2 transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Wallet className="w-4 h-4 text-[#009EE3] shrink-0" />
+                  <span className="text-left min-w-0">
+                    <strong className="block text-[11px] font-bold text-[#38BDF8] leading-tight">
+                      Abrir Billetera / Dinero en cuenta en Mercado Pago
+                    </strong>
+                    <span className="block text-[10px] text-slate-300 leading-tight mt-0.5">
+                      Pagá con saldo en cuenta o cuotas de tu cuenta Mercado Pago
+                    </span>
                   </span>
                 </span>
-              </span>
-              <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-            </a>
+                <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+              </a>
+              <button
+                type="button"
+                data-testid="mp-copy-wallet-link-btn"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard?.writeText(walletUrl);
+                    setWalletAttempted(true);
+                    setWalletLinkCopied(true);
+                    setInfoMsg(
+                      'Link copiado. Pegalo en una pestaña incógnito para pagar con tu cuenta Comprador y luego tocá "Verificar estado".'
+                    );
+                    setTimeout(() => setWalletLinkCopied(false), 3000);
+                  } catch {
+                    setErrorMsg('No se pudo copiar automáticamente el enlace.');
+                  }
+                }}
+                className="w-full py-2 px-3 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                {walletLinkCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="text-emerald-300">Link copiado (pegar en incógnito)</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Copiar link de pago (para abrir en incógnito)</span>
+                  </>
+                )}
+              </button>
+            </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">

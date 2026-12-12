@@ -792,7 +792,8 @@ export async function createMercadoPagoPreferenceOnServer(
     return cached;
   }
 
-  const resolvedEmail = (payerEmail || 'espectador@degira.com.ar').trim();
+  const resolvedEmail = (payerEmail || '').trim();
+  const isPlaceholderDemoEmail = !resolvedEmail || resolvedEmail.toLowerCase().endsWith('@degira.com.ar');
   const resolvedTitle = (authoritativeEvent?.title || eventTitle || 'Show en Vivo').slice(0, 120);
 
   const prefPayload: Record<string, any> = {
@@ -805,9 +806,13 @@ export async function createMercadoPagoPreferenceOnServer(
         unit_price: transactionAmount,
       },
     ],
-    payer: {
-      email: resolvedEmail,
-    },
+    ...(!isPlaceholderDemoEmail
+      ? {
+          payer: {
+            email: resolvedEmail,
+          },
+        }
+      : {}),
     external_reference: reservationId,
     metadata: {
       reservation_id: reservationId,

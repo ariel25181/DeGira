@@ -545,6 +545,7 @@ test('createMercadoPagoPreferenceOnServer uses authoritative Firestore price, ex
     assert.equal(pref.transactionAmount, 19000);
     assert.equal(pref.isSandbox, true);
     assert.equal(capturedBody.items[0].unit_price, 19000);
+    assert.equal(capturedBody.payer, undefined);
     assert.equal(capturedBody.external_reference, 'res-wallet-1');
     assert.equal(capturedBody.purpose, undefined);
     assert.deepEqual(capturedBody.payment_methods.excluded_payment_types, [
@@ -577,19 +578,21 @@ test('createMercadoPagoPreferenceOnServer uses authoritative Firestore price, ex
     assert.equal(cachedPref.preferenceId, '12345-pref-test');
     assert.equal(prefCalls, 1);
 
-    // Localhost appUrl omits back_urls and auto_return
+    // Localhost appUrl omits back_urls and auto_return, and preserves real payer email
     await createMercadoPagoPreferenceOnServer(
       {
         reservationId: 'res-wallet-local',
         eventId: 'ev-blues-1',
         partySize: 1,
         unitPriceARS: 9500,
+        payerEmail: 'comprador@gmail.com',
         appUrl: 'http://localhost:3000',
       },
       mockFetch
     );
     assert.equal(capturedBody.back_urls, undefined);
     assert.equal(capturedBody.auto_return, undefined);
+    assert.deepEqual(capturedBody.payer, { email: 'comprador@gmail.com' });
   } finally {
     process.env.MP_ACCESS_TOKEN = prevToken;
     process.env.VITE_MP_PUBLIC_KEY = prevPub;
