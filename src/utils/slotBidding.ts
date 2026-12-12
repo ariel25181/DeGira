@@ -1222,9 +1222,15 @@ export function applyBidSubmissionTransition(params: {
     return { ok: false, message: 'Horario del evento no encontrado.' };
   }
 
+  const effectiveTerms = targetSlot.agreedEconomicTerms || targetEvent.agreedEconomicTerms;
+  const isPercentageEvent = effectiveTerms?.remunerationMode === 'porcentaje_entradas';
   const bidCachetType: CachetMode = bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
   if (bidCachetType === 'fijo') {
-    if (!Number.isFinite(bid.proposedCachetARS) || bid.proposedCachetARS <= 0) {
+    if (isPercentageEvent) {
+      if (!Number.isFinite(bid.proposedCachetARS) || bid.proposedCachetARS < 0) {
+        return { ok: false, message: 'Caché inválido para modalidad por porcentaje de entradas.' };
+      }
+    } else if (!Number.isFinite(bid.proposedCachetARS) || bid.proposedCachetARS <= 0) {
       return { ok: false, message: 'El caché propuesto debe ser mayor a $ 0.' };
     }
   } else if (!Number.isFinite(bid.proposedCachetARS) || bid.proposedCachetARS < 0) {

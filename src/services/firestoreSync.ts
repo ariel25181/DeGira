@@ -205,7 +205,7 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     venueName: clampString(ev.venueName, 140, 'Local DeGira'),
     venueAddress: ev.venueAddress ? clampString(ev.venueAddress, 200) : undefined,
     venueNeighborhood: clampString(ev.venueNeighborhood, 80, 'Palermo Soho'),
-    venuePhoto: ev.venuePhoto ? clampString(ev.venuePhoto, 600) : undefined,
+    venuePhoto: ev.venuePhoto ? clampString(ev.venuePhoto, 180000) : undefined,
     title: clampString(ev.title, 160, 'Show en Vivo'),
     date: safeDate,
     startTime: clampString(ev.startTime, 10, '21:00'),
@@ -586,6 +586,7 @@ export async function syncEventProposalBarUpdate(
       | 'slots'
       | 'status'
       | 'isDirectEvent'
+      | 'venuePhoto'
       | 'demoLinks'
       | 'remainingCapacity'
       | 'cachetPaid'
@@ -613,6 +614,7 @@ export async function syncEventProposalBarUpdate(
     const patch: Record<string, any> = stripUndefined({
       ...updates,
       ...(updates.slots ? { slots: sanitizeSlots(updates.slots) } : {}),
+      ...(updates.venuePhoto !== undefined ? { venuePhoto: clampString(updates.venuePhoto, 180000) } : {}),
       ...(updates.demoLinks !== undefined ? { demoLinks: clampStringArray(updates.demoLinks, 10, 400) } : {}),
       ...(updates.cachetPaidAt !== undefined ? { cachetPaidAt: clampString(updates.cachetPaidAt, 60) } : {}),
       ...(updates.feedbackSentAt !== undefined ? { feedbackSentAt: clampString(updates.feedbackSentAt, 60) } : {}),

@@ -7,11 +7,12 @@ import webpush from 'web-push';
 import { createServer as createViteServer } from 'vite';
 import { analyzePaymentReceiptOnServer, GeminiHttpError } from './server/gemini.ts';
 import {
-  getCachedVerifiedPayment,
+  createMercadoPagoPreferenceOnServer,
   getMercadoPagoPublicConfig,
   handleMercadoPagoWebhookOnServer,
   MercadoPagoHttpError,
   processMercadoPagoPaymentOnServer,
+  verifyMercadoPagoPaymentForReservationOnServer,
 } from './server/mercadopago.ts';
 import {
   DEFAULT_GITHUB_BRANCH,
@@ -281,6 +282,51 @@ app.post('/api/mercadopago/process-payment', async (req, res) => {
   }
 });
 
+app.post('/api/mercadopago/create-preference', async (req, res) => {
+  const { reservationId, eventId, eventTitle, partySize, unitPriceARS, payerEmail } =
+    req.body || {};
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const inferredAppUrl =
+    process.env.APP_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    (forwardedHost && !forwardedHost.startsWith('localhost') && !forwardedHost.startsWith('127.0.0.1')
+      ? `${forwardedProto}://${forwardedHost}`
+      : undefined);
+
+  try {
+    const result = await createMercadoPagoPreferenceOnServer({
+      reservationId: String(reservationId || ''),
+      eventId: String(eventId || ''),
+      eventTitle: typeof eventTitle === 'string' ? eventTitle : undefined,
+      partySize: Number(partySize),
+      unitPriceARS: unitPriceARS !== undefined ? Number(unitPriceARS) : undefined,
+      payerEmail: typeof payerEmail === 'string' ? payerEmail : undefined,
+      bearerToken,
+      appUrl: inferredAppUrl,
+    });
+    res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof MercadoPagoHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    res.status(status).json({
+      ok: false,
+      error: err?.message || 'Error al generar preferencia de pago en Mercado Pago.',
+    });
+  }
+});
+
 app.post('/api/mercadopago/webhook', async (req, res) => {
   try {
     const result = await handleMercadoPagoWebhookOnServer({
@@ -299,16 +345,26 @@ app.post('/api/mercadopago/webhook', async (req, res) => {
   }
 });
 
-app.get('/api/mercadopago/payment-status/:reservationId', (req, res) => {
+app.get('/api/mercadopago/payment-status/:reservationId', async (req, res) => {
   const reservationId = String(req.params.reservationId || '').trim();
-  const cached = getCachedVerifiedPayment(reservationId);
-  if (!cached) {
-    return res.json({ found: false, reservationId });
+  const paymentId =
+    typeof req.query.paymentId === 'string' ? req.query.paymentId.trim() : undefined;
+
+  try {
+    const result = await verifyMercadoPagoPaymentForReservationOnServer({
+      reservationId,
+      paymentId,
+    });
+    return res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof MercadoPagoHttpError ? err.statusCode : 500;
+    return res.status(status).json({
+      found: false,
+      reservationId,
+      error: err?.message || 'Error consultando el estado del pago en Mercado Pago.',
+    });
   }
-  return res.json({
-    found: true,
-    ...cached,
-  });
 });
 
 // AI Studio / Dev-only GitHub Push endpoints (never exposed in static production builds)

@@ -15,8 +15,14 @@ import {
   buildDefaultEventDemoLinks,
   validateEventDemoLinkInputs,
 } from '../../utils/eventDemoLinks.ts';
+import {
+  DEFAULT_EVENT_PHOTO,
+  resolveEventPhotoUrl,
+  validateEventPhotoInput,
+} from '../../utils/eventPhoto.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
+import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
 
 interface CreateDirectMusicianEventModalProps {
   isOpen: boolean;
@@ -88,6 +94,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     currency: 'ARS',
   });
   const [demoLinks, setDemoLinks] = useState<string[]>([]);
+  const defaultMusicianPhoto = resolveEventPhotoUrl(
+    currentMusician?.photos?.[0] || currentMusician?.avatarUrl,
+    DEFAULT_EVENT_PHOTO
+  );
+  const [venuePhoto, setVenuePhoto] = useState<string>(defaultMusicianPhoto);
   const [formError, setFormError] = useState<string | null>(null);
 
   const defaultMusicianLinks = buildDefaultEventDemoLinks(currentMusician);
@@ -110,6 +121,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       currentMusician?.genres?.length ? currentMusician.genres : ['Indie', 'Rock']
     );
     setDemoLinks(buildDefaultEventDemoLinks(currentMusician));
+    setVenuePhoto(
+      resolveEventPhotoUrl(
+        currentMusician?.photos?.[0] || currentMusician?.avatarUrl,
+        DEFAULT_EVENT_PHOTO
+      )
+    );
     setPublicEntryMode('paga');
     setTicketPriceARS(8000);
     setEconomicTerms({
@@ -199,6 +216,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       return;
     }
 
+    const photoValidation = validateEventPhotoInput(venuePhoto);
+    if (!photoValidation.valid || !photoValidation.sanitized) {
+      setFormError(photoValidation.error || 'Revisá la foto seleccionada para el evento.');
+      return;
+    }
+
     const cachetType: CachetMode =
       sanitizedTerms.remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
     const baseCachetARS =
@@ -214,10 +237,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       venueName: venueName.trim(),
       venueAddress: venueAddress.trim() || 'Buenos Aires',
       venueNeighborhood,
-      venuePhoto:
-        currentMusician?.photos?.[0] ||
-        currentMusician?.avatarUrl ||
-        'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
+      venuePhoto: photoValidation.sanitized,
       title: title.trim(),
       date,
       startTime,
@@ -507,6 +527,16 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               })}
             </div>
           </div>
+
+          <EventPhotoEditor
+            photoUrl={venuePhoto}
+            onChange={setVenuePhoto}
+            defaultPhotoUrl={defaultMusicianPhoto}
+            label="Foto del evento en Cartelera"
+            helperText="Se usa tu foto de perfil por defecto, pero podés subir otra imagen o pegar una URL."
+            testIdPrefix="direct-mus-photo"
+            accent="cyan"
+          />
 
           <EventDemoLinksEditor
             links={demoLinks}

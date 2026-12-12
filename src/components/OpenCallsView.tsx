@@ -29,10 +29,11 @@ import {
   Ticket,
   Link2,
   Pencil,
+  Camera,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { CachetMode, EventProposal, EventSlot, MusicianSlotBid } from '../types/index.ts';
-import { formatARS, formatCachet, formatDateBA, sanitizeNumericInput } from '../utils/bookingLogic.ts';
+import { formatARS, formatDateBA, sanitizeNumericInput } from '../utils/bookingLogic.ts';
 import {
   getSlotDisplayState,
   hasOpenSlotsInProposal,
@@ -65,7 +66,7 @@ import { CreateDirectMusicianEventModal } from './modals/CreateDirectMusicianEve
 import { MusicianBidModal } from './modals/MusicianBidModal.tsx';
 import { CreateMusicianOpportunityModal } from './modals/CreateMusicianOpportunityModal.tsx';
 import { MusicianOpportunitiesSection } from './opportunities/MusicianOpportunitiesSection.tsx';
-import { formatEconomicTermsSummary } from '../utils/musicianOpportunities.ts';
+import { formatEconomicTermsSummary, formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts';
 import {
   buildPrefilledOpportunityDraftFromDirectEvent,
   canConvertDirectEventToCall,
@@ -80,6 +81,12 @@ import {
   sanitizeEventDemoLinks,
 } from '../utils/eventDemoLinks.ts';
 import { EventDemoLinksEditor } from './common/EventDemoLinksEditor.tsx';
+import {
+  canActorEditEventPhoto,
+  DEFAULT_EVENT_PHOTO,
+  resolveEventPhotoUrl,
+} from '../utils/eventPhoto.ts';
+import { EventPhotoEditor } from './common/EventPhotoEditor.tsx';
 
 interface OpenCallsViewProps {
   onOpenPublishModal?: () => void;
@@ -112,6 +119,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     publishEventProposal,
     updateEventProposal,
     updateEventDemoLinks,
+    updateEventPhoto,
     cancelEventProposal,
     convertBarDirectEventToCall,
     sendAdminUrgency,
@@ -147,6 +155,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [editingDemoEventId, setEditingDemoEventId] = useState<string | null>(null);
   const [editingDemoLinks, setEditingDemoLinks] = useState<string[]>([]);
   const [editingDemoError, setEditingDemoError] = useState<string | null>(null);
+  const [editingPhotoEventId, setEditingPhotoEventId] = useState<string | null>(null);
+  const [editingPhotoUrl, setEditingPhotoUrl] = useState<string>('');
+  const [editingPhotoError, setEditingPhotoError] = useState<string | null>(null);
 
   // Expandable proposal details (Bar defaults to expanded so postulations appear directly inside each event)
   const [expandedProposalId, setExpandedProposalId] = useState<string | null>(null);
@@ -178,6 +189,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setUrgencyEventId(null);
     setUrgencyReason('');
     setUrgencyError(null);
+    setEditingPhotoEventId(null);
+    setEditingPhotoError(null);
     setCollapsedBarProposalIds({});
     setBarStatusFilter('todos');
     setBarEventFilter('todos');
@@ -683,18 +696,45 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   <div className="flex flex-col-reverse gap-2.5">
                     <div className="flex items-start space-x-3 min-w-0 flex-1 w-full">
                       <img
-                        src={proposal.venuePhoto}
+                        src={resolveEventPhotoUrl(proposal.venuePhoto, DEFAULT_EVENT_PHOTO)}
                         alt={proposal.venueName}
+                        data-testid={`event-card-photo-${proposal.id}`}
                         onClick={() => onViewVenue(proposal.venueId)}
                         className="w-12 h-12 rounded-xl object-cover border border-slate-700 cursor-pointer hover:border-amber-500 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <h3
-                          onClick={() => onViewVenue(proposal.venueId)}
-                          className="font-bold text-slate-100 text-base font-display hover:text-amber-400 cursor-pointer break-words leading-snug"
-                        >
-                          {proposal.title}
-                        </h3>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h3
+                            onClick={() => onViewVenue(proposal.venueId)}
+                            className="font-bold text-slate-100 text-base font-display hover:text-amber-400 cursor-pointer break-words leading-snug"
+                          >
+                            {proposal.title}
+                          </h3>
+                          {canActorEditEventPhoto({
+                            event: proposal,
+                            role,
+                            venueId: currentVenue?.id,
+                            musicianId: resolvedViewerMusicianId,
+                            nowMs: nowTickMs,
+                          }) &&
+                            editingPhotoEventId !== proposal.id && (
+                              <button
+                                type="button"
+                                data-testid={`edit-event-photo-btn-${proposal.id}`}
+                                onClick={() => {
+                                  setEditingPhotoEventId(proposal.id);
+                                  setEditingPhotoUrl(
+                                    resolveEventPhotoUrl(proposal.venuePhoto, DEFAULT_EVENT_PHOTO)
+                                  );
+                                  setEditingPhotoError(null);
+                                }}
+                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
+                              >
+                                <Camera className="w-3 h-3 shrink-0" />
+                                <span>Cambiar foto</span>
+                              </button>
+                            )}
+                        </div>
                         <div className="flex flex-wrap items-center text-xs text-slate-400 gap-x-2 gap-y-0.5 mt-0.5 min-w-0">
                           <span className="inline-flex items-center space-x-1 min-w-0">
                             <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -783,6 +823,56 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
                   </div>
 
+                  {editingPhotoEventId === proposal.id && (
+                    <div
+                      data-testid={`edit-event-photo-panel-${proposal.id}`}
+                      className="space-y-2.5"
+                    >
+                      <EventPhotoEditor
+                        photoUrl={editingPhotoUrl}
+                        onChange={(nextUrl) => {
+                          setEditingPhotoUrl(nextUrl);
+                          if (editingPhotoError) setEditingPhotoError(null);
+                        }}
+                        defaultPhotoUrl={DEFAULT_EVENT_PHOTO}
+                        label="Cambiar foto del evento"
+                        helperText="La nueva foto se mostrará en Convocatorias y en la Cartelera pública."
+                        testIdPrefix={`event-edit-photo-${proposal.id}`}
+                        accent="amber"
+                        errorMessage={editingPhotoError}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid={`save-event-photo-btn-${proposal.id}`}
+                          onClick={() => {
+                            const res = updateEventPhoto(proposal.id, editingPhotoUrl);
+                            if (!res.ok) {
+                              setEditingPhotoError(res.message || 'No se pudo actualizar la foto.');
+                              return;
+                            }
+                            setEditingPhotoEventId(null);
+                            setEditingPhotoError(null);
+                          }}
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-colors"
+                        >
+                          Guardar foto
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`cancel-event-photo-btn-${proposal.id}`}
+                          onClick={() => {
+                            setEditingPhotoEventId(null);
+                            setEditingPhotoError(null);
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-colors"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Direct Event Details Summary */}
                   {proposal.isDirectEvent && (
                     <div
@@ -845,7 +935,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       <strong className="text-emerald-400 font-extrabold">
                         {proposal.agreedEconomicTerms
                           ? formatEconomicTermsSummary(proposal.agreedEconomicTerms)
-                          : formatCachet(proposal.baseCachetARS, proposal.cachetType)}
+                          : formatEventOrBidRemuneration({
+                              economicTerms: proposal.agreedEconomicTerms,
+                              amountARS: proposal.baseCachetARS,
+                              cachetType: proposal.cachetType,
+                            })}
                       </strong>
                     </div>
                   </div>
@@ -1092,15 +1186,17 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   <Check className="w-3.5 h-3.5 stroke-[3] shrink-0" />
                                   <span>
                                     {role === 'bar'
-                                      ? `Acordado con: ${slotState.assignedMusicianName || 'Músico confirmado'} (${formatCachet(
-                                          slotState.agreedCachetARS ?? proposal.baseCachetARS,
-                                          slotState.agreedCachetType ?? proposal.cachetType
-                                        )}) • Músico y bar ya acordaron este horario`
+                                      ? `Acordado con: ${slotState.assignedMusicianName || 'Músico confirmado'} (${formatEventOrBidRemuneration({
+                                          economicTerms: slot.agreedEconomicTerms || proposal.agreedEconomicTerms,
+                                          amountARS: slotState.agreedCachetARS ?? proposal.baseCachetARS,
+                                          cachetType: slotState.agreedCachetType ?? proposal.cachetType,
+                                        })}) • Músico y bar ya acordaron este horario`
                                       : slotState.isLockedByViewer
-                                      ? `Acordado con: ${slotState.assignedMusicianName || 'Tu banda'} (${formatCachet(
-                                          slotState.agreedCachetARS ?? proposal.baseCachetARS,
-                                          slotState.agreedCachetType ?? proposal.cachetType
-                                        )}) • Ya acordaste este horario con el bar`
+                                      ? `Acordado con: ${slotState.assignedMusicianName || 'Tu banda'} (${formatEventOrBidRemuneration({
+                                          economicTerms: slot.agreedEconomicTerms || proposal.agreedEconomicTerms,
+                                          amountARS: slotState.agreedCachetARS ?? proposal.baseCachetARS,
+                                          cachetType: slotState.agreedCachetType ?? proposal.cachetType,
+                                        })}) • Ya acordaste este horario con el bar`
                                       : `Horario reservado • El bar y ${slotState.assignedMusicianName || 'un músico'} ya acordaron este horario`}
                                   </span>
                                 </div>
@@ -1723,9 +1819,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 </div>
                               </div>
 
-                              <div className="text-right shrink-0 max-w-[46%]">
-                                <span className="font-extrabold text-emerald-400 text-sm block whitespace-nowrap">
-                                  {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                              <div className="text-right shrink-0 max-w-[48%]">
+                                <span className="font-extrabold text-emerald-400 text-xs sm:text-sm block leading-snug">
+                                  {formatEventOrBidRemuneration({
+                                    economicTerms: bidSlot?.agreedEconomicTerms || proposal.agreedEconomicTerms,
+                                    amountARS: bid.proposedCachetARS,
+                                    cachetType: bid.cachetType,
+                                  })}
                                 </span>
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full inline-block bg-slate-800 text-slate-300 leading-tight mt-0.5">
                                   {bid.retracted
@@ -1838,7 +1938,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               <div className="space-y-1 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-[11px]">
                                 {bid.history.map((h) => (
                                   <div key={h.id} className="text-slate-300 break-words">
-                                    <strong className="text-amber-400">{h.actorName}:</strong> {h.note} ({formatCachet(h.cachetARS, h.cachetType)})
+                                    <strong className="text-amber-400">{h.actorName}:</strong> {h.note} ({formatEventOrBidRemuneration({
+                                      economicTerms: bidSlot?.agreedEconomicTerms || proposal.agreedEconomicTerms,
+                                      amountARS: h.cachetARS,
+                                      cachetType: h.cachetType,
+                                    })})
                                   </div>
                                 ))}
                               </div>
@@ -2067,7 +2171,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                     className="flex-1 py-1.5 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1"
                                   >
                                     <Check className="w-3.5 h-3.5 stroke-[3]" />
-                                    <span>Aceptar Contraoferta del Bar ({formatCachet(bid.proposedCachetARS, bid.cachetType)})</span>
+                                    <span>Aceptar Contraoferta del Bar ({formatEventOrBidRemuneration({
+                                      economicTerms: bidSlot?.agreedEconomicTerms || proposal.agreedEconomicTerms,
+                                      amountARS: bid.proposedCachetARS,
+                                      cachetType: bid.cachetType,
+                                    })})</span>
                                   </button>
                                   <button
                                     onClick={() => {

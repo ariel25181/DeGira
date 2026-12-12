@@ -1,20 +1,25 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle,
   CreditCard,
+  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldCheck,
   Upload,
+  Wallet,
 } from 'lucide-react';
 import type { PublicEventReservation } from '../../types/index.ts';
 import { formatARS } from '../../utils/bookingLogic.ts';
 import {
+  isWalletPaymentSubmission,
   loadMercadoPagoSdkScript,
   mapMercadoPagoStatusToSpanish,
+  selectMercadoPagoWalletUrl,
   type MercadoPagoBrickSubmission,
   type MercadoPagoConfigResponse,
+  type MercadoPagoPreferenceResult,
   type MercadoPagoProcessResult,
 } from '../../utils/mercadoPago.ts';
 
@@ -42,6 +47,9 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
   const [apiReachable, setApiReachable] = useState<boolean>(true);
   const [loadingConfig, setLoadingConfig] = useState<boolean>(true);
   const [brickReady, setBrickReady] = useState<boolean>(false);
+  const [preferenceId, setPreferenceId] = useState<string | null>(null);
+  const [walletUrl, setWalletUrl] = useState<string | null>(null);
+  const [walletAttempted, setWalletAttempted] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [checkingStatus, setCheckingStatus] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -112,10 +120,57 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
 
     let cancelled = false;
     setBrickReady(false);
+    setPreferenceId(null);
+    setWalletUrl(null);
     setErrorMsg(null);
 
     const mountBrick = async () => {
       try {
+        const token = getAuthIdTokenRef.current
+          ? await getAuthIdTokenRef.current().catch(() => null)
+          : null;
+
+        let resolvedPrefId: string | null = null;
+        let resolvedWalletUrl: string | null = null;
+
+        try {
+          const prefResp = await fetch('/api/mercadopago/create-preference', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              reservationId: reservation.id,
+              eventId: reservation.eventId,
+              eventTitle,
+              partySize: reservation.partySize,
+              unitPriceARS,
+              payerEmail: reservation.userEmail,
+            }),
+          });
+          const prefData = (await prefResp.json().catch(() => ({}))) as Partial<MercadoPagoPreferenceResult> & {
+            error?: string;
+          };
+          if (prefResp.ok && prefData?.preferenceId) {
+            resolvedPrefId = prefData.preferenceId;
+            resolvedWalletUrl = selectMercadoPagoWalletUrl({
+              initPoint: prefData.initPoint,
+              sandboxInitPoint: prefData.sandboxInitPoint,
+              publicKey: config.publicKey,
+              isSandbox: config.isSandbox ?? prefData.isSandbox,
+            });
+          } else if (prefData?.error && (prefResp.status === 400 || prefResp.status === 409)) {
+            if (!cancelled) setErrorMsg(prefData.error);
+          }
+        } catch {
+          // If preference creation fails transiently, fallback to card-only initialization
+        }
+
+        if (cancelled) return;
+        setPreferenceId(resolvedPrefId);
+        setWalletUrl(resolvedWalletUrl);
+
         const MercadoPagoCtor = await loadMercadoPagoSdkScript();
         if (cancelled) return;
 
@@ -126,13 +181,18 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
         const mp = new MercadoPagoCtor(config.publicKey, { locale: 'es-AR' });
         const bricksBuilder = mp.bricks();
 
-        const controller = await bricksBuilder.create('payment', brickContainerId, {
-          initialization: {
-            amount: reservation.totalARS,
-            payer: {
-              email: reservation.userEmail || 'espectador@degira.com.ar',
-            },
+        const initialization: Record<string, any> = {
+          amount: reservation.totalARS,
+          payer: {
+            email: reservation.userEmail || 'espectador@degira.com.ar',
           },
+        };
+        if (resolvedPrefId) {
+          initialization.preferenceId = resolvedPrefId;
+        }
+
+        const controller = await bricksBuilder.create('payment', brickContainerId, {
+          initialization,
           customization: {
             visual: {
               style: {
@@ -156,14 +216,30 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
               setInfoMsg(null);
 
               try {
-                const token = getAuthIdTokenRef.current
+                if (isWalletPaymentSubmission(submission) && !submission?.formData?.token) {
+                  setWalletAttempted(true);
+                  if (resolvedWalletUrl) {
+                    const isTopWindow =
+                      typeof window !== 'undefined' && window.self === window.top;
+                    if (isTopWindow) {
+                      window.location.assign(resolvedWalletUrl);
+                      return;
+                    }
+                    setInfoMsg(
+                      'Usá el botón "Abrir Billetera / Dinero en cuenta en Mercado Pago" debajo para completar el pago con tu cuenta.'
+                    );
+                    return;
+                  }
+                }
+
+                const authToken = getAuthIdTokenRef.current
                   ? await getAuthIdTokenRef.current().catch(() => null)
                   : null;
                 const resp = await fetch('/api/mercadopago/process-payment', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
-                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
                   },
                   body: JSON.stringify({
                     reservationId: reservation.id,
@@ -255,6 +331,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
   }, [
     brickContainerId,
     config?.enabled,
+    config?.isSandbox,
     config?.publicKey,
     eventTitle,
     reservation.eventId,
@@ -265,17 +342,20 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
     unitPriceARS,
   ]);
 
-  const handleCheckRemoteStatus = async () => {
-    setCheckingStatus(true);
-    setErrorMsg(null);
-    setInfoMsg(null);
+  const handleCheckRemoteStatus = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setCheckingStatus(true);
+      setErrorMsg(null);
+      setInfoMsg(null);
+    }
     try {
       const res = await fetch(
         `/api/mercadopago/payment-status/${encodeURIComponent(reservation.id)}`
       );
       const data = await res.json().catch(() => ({}));
       if (data?.found && data?.status === 'approved' && data?.paymentId) {
-        onPaymentApproved({
+        onPaymentApprovedRef.current({
           ok: true,
           paymentId: data.paymentId,
           status: data.status,
@@ -288,13 +368,39 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
         });
         return;
       }
-      setInfoMsg('Todavía no figura un pago aprobado para esta reserva en Mercado Pago.');
+      if (!silent) {
+        if (data?.found && (data?.status === 'in_process' || data?.status === 'pending')) {
+          setInfoMsg(mapMercadoPagoStatusToSpanish(data.status, data.statusDetail));
+        } else if (data?.found && data?.status === 'rejected') {
+          setErrorMsg(mapMercadoPagoStatusToSpanish(data.status, data.statusDetail));
+        } else {
+          setInfoMsg('Todavía no figura un pago aprobado para esta reserva en Mercado Pago.');
+        }
+      }
     } catch {
-      setErrorMsg('No se pudo consultar el estado del pago en el servidor.');
+      if (!silent) {
+        setErrorMsg('No se pudo consultar el estado del pago en el servidor.');
+      }
     } finally {
-      setCheckingStatus(false);
+      if (!silent) {
+        setCheckingStatus(false);
+      }
     }
-  };
+  }, [reservation.id, reservation.totalARS]);
+
+  useEffect(() => {
+    if (!walletAttempted || typeof window === 'undefined') return;
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void handleCheckRemoteStatus({ silent: true });
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [walletAttempted, handleCheckRemoteStatus]);
 
   return (
     <div data-testid="mp-payment-panel" className="space-y-3">
@@ -341,8 +447,38 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
           <div
             id={brickContainerId}
             data-testid="mp-payment-brick-container"
+            data-preference-id={preferenceId || ''}
             className={`rounded-2xl overflow-hidden ${submitting ? 'opacity-70 pointer-events-none' : ''}`}
           />
+
+          {walletUrl && (
+            <a
+              href={walletUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="mp-wallet-direct-link"
+              onClick={() => {
+                setWalletAttempted(true);
+                setInfoMsg(
+                  'Se abrió Mercado Pago para pagar con Dinero en cuenta / Billetera. Al volver, verificamos el pago automáticamente.'
+                );
+              }}
+              className="w-full p-2.5 rounded-xl bg-[#009EE3]/15 hover:bg-[#009EE3]/25 border border-[#009EE3]/45 text-slate-100 flex items-center justify-between gap-2 transition-colors"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Wallet className="w-4 h-4 text-[#009EE3] shrink-0" />
+                <span className="text-left min-w-0">
+                  <strong className="block text-[11px] font-bold text-[#38BDF8] leading-tight">
+                    Abrir Billetera / Dinero en cuenta en Mercado Pago
+                  </strong>
+                  <span className="block text-[10px] text-slate-300 leading-tight mt-0.5">
+                    Pagá con saldo en cuenta o cuotas de tu cuenta Mercado Pago
+                  </span>
+                </span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+            </a>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span className="inline-flex items-center gap-1 text-emerald-300/90">
@@ -351,7 +487,8 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
             </span>
             <button
               type="button"
-              onClick={handleCheckRemoteStatus}
+              data-testid="mp-check-status-btn"
+              onClick={() => void handleCheckRemoteStatus()}
               disabled={checkingStatus}
               className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-semibold"
             >

@@ -293,4 +293,206 @@ describe('Direct Events (Sin convocatoria), 5-business-day conversion, and SignO
     });
     assert.strictEqual(confirmCalls, 1);
   });
+
+  it('clarifies ticket percentage beneficiary (Musician vs Bar) and supports changing event photo in creation, Convocatorias, and Cartelera', async () => {
+    await act(async () => {
+      render(
+        <SessionProvider client={mockClient}>
+          <AppProvider>
+            <DirectEventsHarness />
+          </AppProvider>
+        </SessionProvider>
+      );
+    });
+
+    // 1. Musician creates a direct event with custom photo and Bar-selected ticket percentage
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-mus1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('open-create-direct-musician-event-btn'));
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('direct-mus-title-input'), {
+        target: { value: 'Show Foto y Porcentaje' },
+      });
+      fireEvent.change(screen.getByTestId('direct-mus-type-input'), {
+        target: { value: 'Acústico' },
+      });
+      fireEvent.change(screen.getByTestId('direct-mus-lineup-input'), {
+        target: { value: 'Dúo Sur' },
+      });
+      fireEvent.change(screen.getByTestId('direct-mus-venue-name'), {
+        target: { value: 'Café Vinilo' },
+      });
+      fireEvent.change(screen.getByTestId('direct-mus-venue-address'), {
+        target: { value: 'Estados Unidos 2483' },
+      });
+    });
+
+    // Change photo via URL in Musician modal
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('direct-mus-photo-toggle-url-btn'));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('direct-mus-photo-url-input'), {
+        target: { value: 'https://example.com/custom-mus-event.jpg' },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('direct-mus-photo-apply-url-btn'));
+    });
+    assert.strictEqual(
+      (screen.getByTestId('direct-mus-photo-preview') as HTMLImageElement).src,
+      'https://example.com/custom-mus-event.jpg'
+    );
+
+    // Switch economic mode to Porcentaje de entradas and select Bar / Anfitrión beneficiary (65% Bar -> 35% Músico)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('direct-mus-econ-mode-porcentaje_entradas'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('direct-mus-econ-pct-beneficiary-bar'));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('direct-mus-econ-pct-value'), {
+        target: { value: '65' },
+      });
+    });
+
+    assert.strictEqual(screen.queryByTestId('direct-mus-econ-pct-split-summary'), null);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('direct-mus-submit-btn'));
+    });
+
+    // Card summary clarifies who receives the percentage without complementary split
+    const pctBadges = screen.getAllByText(/65% de entradas para el bar/i);
+    assert.ok(pctBadges.length >= 1);
+    for (const el of pctBadges) {
+      assert.doesNotMatch(el.textContent || '', /35%\s*músico/i);
+    }
+
+    // Switch to Cartelera and verify image + inline "Cambiar foto"
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('nav-cartelera'));
+    });
+
+    const catalogPhoto = document.querySelector('[data-testid^="catalog-event-photo-"]') as HTMLImageElement | null;
+    assert.ok(catalogPhoto);
+    assert.strictEqual(catalogPhoto!.src, 'https://example.com/custom-mus-event.jpg');
+
+    const editCatalogBtn = document.querySelector('[data-testid^="catalog-edit-event-photo-btn-"]') as HTMLElement | null;
+    assert.ok(editCatalogBtn);
+    const eventId = editCatalogBtn!.getAttribute('data-testid')!.replace('catalog-edit-event-photo-btn-', '');
+
+    await act(async () => {
+      fireEvent.click(editCatalogBtn!);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`catalog-edit-photo-${eventId}-toggle-url-btn`));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId(`catalog-edit-photo-${eventId}-url-input`), {
+        target: { value: 'https://example.com/updated-cartelera-photo.jpg' },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`catalog-edit-photo-${eventId}-apply-url-btn`));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`catalog-save-event-photo-btn-${eventId}`));
+    });
+
+    assert.strictEqual(
+      (screen.getByTestId(`catalog-event-photo-${eventId}`) as HTMLImageElement).src,
+      'https://example.com/updated-cartelera-photo.jpg'
+    );
+
+    // 2. Bar creates an event in Convocatoria mode with Bar-beneficiary percentage and changes photo in OpenCallsView
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-create-bar1-venue'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('nav-convocatorias'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Proponer Nueva Fecha/i }));
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByPlaceholderText(/Ej: Noche de Jazz & Blues en Palermo/i), {
+        target: { value: 'Ciclo Bar Porcentaje' },
+      });
+    });
+
+    // Switch Bar Convocatoria payment mode to Porcentaje de entradas & pick Bar beneficiary
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Porcentaje de entradas/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('create-event-pct-beneficiary-bar'));
+    });
+    const barPctSummary = screen.getByTestId('create-event-pct-summary');
+    assert.match(barPctSummary.textContent || '', /para el bar/i);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('bar-create-event-submit'));
+    });
+
+    screen.getByText('Ciclo Bar Porcentaje');
+    const barEditPhotoBtn = document.querySelector('[data-testid^="edit-event-photo-btn-"]') as HTMLElement | null;
+    assert.ok(barEditPhotoBtn);
+    const barEventId = barEditPhotoBtn!.getAttribute('data-testid')!.replace('edit-event-photo-btn-', '');
+
+    await act(async () => {
+      fireEvent.click(barEditPhotoBtn!);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`event-edit-photo-${barEventId}-toggle-url-btn`));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId(`event-edit-photo-${barEventId}-url-input`), {
+        target: { value: 'https://example.com/bar-updated-photo.jpg' },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`event-edit-photo-${barEventId}-apply-url-btn`));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`save-event-photo-btn-${barEventId}`));
+    });
+
+    assert.strictEqual(
+      (screen.getByTestId(`event-card-photo-${barEventId}`) as HTMLImageElement).src,
+      'https://example.com/bar-updated-photo.jpg'
+    );
+
+    // 3. Musician opens bid modal on the percentage-based Bar event and sees explicit % split (never $ 0)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-mus1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('nav-convocatorias'));
+    });
+    const bidButtons = screen.getAllByRole('button', { name: /Cubrir este Horario/i });
+    await act(async () => {
+      fireEvent.click(bidButtons[0]);
+    });
+
+    const bidSummary = screen.getByTestId('musician-bid-summary');
+    assert.match(bidSummary.textContent || '', /para el bar/i);
+    assert.doesNotMatch(bidSummary.textContent || '', /\$\s*0\b/);
+    const agreeCard = screen.getByTestId('cachet-mode-agree');
+    assert.match(agreeCard.textContent || '', /para el bar/i);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+    });
+    screen.getByText(/¡Propuesta enviada al bar!/i);
+  });
 });

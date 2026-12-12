@@ -33,8 +33,14 @@ import {
 } from '../../utils/musicianOpportunities.ts';
 import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
 import { validateEventDemoLinkInputs } from '../../utils/eventDemoLinks.ts';
+import {
+  DEFAULT_EVENT_PHOTO,
+  resolveEventPhotoUrl,
+  validateEventPhotoInput,
+} from '../../utils/eventPhoto.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
+import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
 
 interface CreateEventProposalModalProps {
   isOpen: boolean;
@@ -76,6 +82,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [remunerationMode, setRemunerationMode] = useState<RemunerationMode>('fijo');
   const [baseCachetText, setBaseCachetText] = useState('70000');
   const [percentageRateText, setPercentageRateText] = useState('70');
+  const [percentageBeneficiary, setPercentageBeneficiary] = useState<'musico' | 'bar'>('musico');
   const [calculationBase, setCalculationBase] =
     useState<PercentageCalculationBase>('ingresos_netos_cargos');
   const [includeHatInMixto, setIncludeHatInMixto] = useState(false);
@@ -98,6 +105,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     currency: 'ARS',
   });
   const [demoLinks, setDemoLinks] = useState<string[]>([]);
+  const [customVenuePhoto, setCustomVenuePhoto] = useState<string>('');
+  const [hasCustomPhoto, setHasCustomPhoto] = useState<boolean>(false);
 
   // Rider details
   const [stageSize, setStageSize] = useState('6x4 metros');
@@ -139,6 +148,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setRemunerationMode('fijo');
     setBaseCachetText('70000');
     setPercentageRateText('70');
+    setPercentageBeneficiary('musico');
     setCalculationBase('ingresos_netos_cargos');
     setIncludeHatInMixto(false);
     setIsFreeEntry(false);
@@ -155,9 +165,22 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       currency: 'ARS',
     });
     setDemoLinks([]);
+    setCustomVenuePhoto('');
+    setHasCustomPhoto(false);
   }, [isOpen, currentVenue?.id, barOwnedVenues.length]);
 
   if (!isOpen) return null;
+
+  const previewVenue =
+    !isCreatingNewVenue
+      ? barOwnedVenues.find((v) => v.id === selectedVenueId) || currentVenue || barOwnedVenues[0]
+      : null;
+  const defaultVenuePhoto = resolveEventPhotoUrl(
+    previewVenue?.photos?.[0] || previewVenue?.coverPhoto,
+    DEFAULT_EVENT_PHOTO
+  );
+  const effectiveEventPhoto =
+    hasCustomPhoto && customVenuePhoto ? customVenuePhoto : defaultVenuePhoto;
 
   const toggleGenre = (genre: MusicGenre) => {
     setSelectedGenres((prev) =>
@@ -196,6 +219,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     const demoValidation = validateEventDemoLinkInputs(demoLinks);
     if (!demoValidation.valid) {
       setFormError(demoValidation.error || 'Revisá los links de demos (Spotify / YouTube).');
+      return;
+    }
+
+    const photoValidation = validateEventPhotoInput(effectiveEventPhoto);
+    if (!photoValidation.valid || !photoValidation.sanitized) {
+      setFormError(photoValidation.error || 'Revisá la foto seleccionada para el evento.');
       return;
     }
 
@@ -284,10 +313,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         venueName: activeVenue.name,
         venueAddress: activeVenue.address,
         venueNeighborhood: activeVenue.neighborhood as NeighborhoodBA,
-        venuePhoto:
-          activeVenue.photos[0] ||
-          activeVenue.coverPhoto ||
-          'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
+        venuePhoto: photoValidation.sanitized,
         title: title.trim() || `${directEventType.trim()} en ${activeVenue.name}`,
         date,
         startTime,
@@ -374,7 +400,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         percentageConfig: {
           percentage: rawPercentage,
           isPendingNegotiation: false,
-          beneficiaryParty: 'musico',
+          beneficiaryParty: percentageBeneficiary,
           calculationBase,
           includeServiceFees: false,
           promoTicketsPolicy: 'excluidas',
@@ -460,10 +486,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       venueName: activeVenue.name,
       venueAddress: activeVenue.address,
       venueNeighborhood: activeVenue.neighborhood as NeighborhoodBA,
-      venuePhoto:
-        activeVenue.photos[0] ||
-        activeVenue.coverPhoto ||
-        'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
+      venuePhoto: photoValidation.sanitized,
       title: title.trim() || `Noche Musical en ${activeVenue.name}`,
       date,
       startTime,
@@ -687,6 +710,24 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             />
           </div>
 
+          <EventPhotoEditor
+            photoUrl={effectiveEventPhoto}
+            onChange={(nextUrl) => {
+              if (nextUrl === defaultVenuePhoto) {
+                setHasCustomPhoto(false);
+                setCustomVenuePhoto('');
+              } else {
+                setHasCustomPhoto(true);
+                setCustomVenuePhoto(nextUrl);
+              }
+            }}
+            defaultPhotoUrl={defaultVenuePhoto}
+            label="Foto del Evento"
+            helperText="Se toma la foto de portada de tu sala por defecto. Podés cambiarla subiendo una foto o pegando un enlace."
+            testIdPrefix="bar-create-event-photo"
+            accent="amber"
+          />
+
           {/* Date & Global Times */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <div className="col-span-2 sm:col-span-1">
@@ -891,13 +932,46 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
             {(remunerationMode === 'porcentaje_entradas' || remunerationMode === 'mixto') && (
               <div className="p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-2.5">
+                <div className="space-y-1.5">
+                  <span className="block text-[10px] font-semibold text-slate-300">
+                    ¿A quién corresponde este porcentaje de las entradas?
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="create-event-pct-beneficiary-musico"
+                      onClick={() => setPercentageBeneficiary('musico')}
+                      className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                        percentageBeneficiary === 'musico'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      Para el Músico
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="create-event-pct-beneficiary-bar"
+                      onClick={() => setPercentageBeneficiary('bar')}
+                      className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                        percentageBeneficiary === 'bar'
+                          ? 'bg-cyan-500 text-slate-950 border-cyan-500'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      Para el Bar / Anfitrión
+                    </button>
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="sm:col-span-1">
                     <label
                       htmlFor="create-event-percentage-input"
-                      className="block text-[10px] font-semibold text-slate-400 mb-1"
+                      className="block text-[10px] font-semibold text-slate-300 mb-1"
                     >
-                      % Músicos (0–100%)
+                      {percentageBeneficiary === 'bar'
+                        ? '% para el Bar (0–100%)'
+                        : '% para el Músico (0–100%)'}
                     </label>
                     <input
                       id="create-event-percentage-input"
@@ -950,7 +1024,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     <span>Incluir aporte opcional a la gorra además del fijo + porcentaje</span>
                   </label>
                 )}
-                <p className="text-[11px] text-amber-300">
+                <p data-testid="create-event-pct-summary" className="text-[11px] text-amber-300">
                   Resumen:{' '}
                   <strong>
                     {formatEconomicTermsSummary({
@@ -961,7 +1035,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                       percentageConfig: {
                         percentage: Number(percentageRateText) || 0,
                         isPendingNegotiation: false,
-                        beneficiaryParty: 'musico',
+                        beneficiaryParty: percentageBeneficiary,
                         calculationBase,
                         includeServiceFees: false,
                         promoTicketsPolicy: 'excluidas',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 import { Header } from './components/Header.tsx';
 import { BottomNav } from './components/BottomNav.tsx';
@@ -27,13 +27,14 @@ import { PWAUpdateBanner } from './components/PWAUpdateBanner.tsx';
 import { SessionProvider, useSession } from './context/SessionContext.tsx';
 
 import { VenueOpenCall, MusicianAvailability, LiveShowConfirmed, UserRole, EventProposal } from './types/index.ts';
-import { Wifi, Battery, Signal, Sparkles, LayoutGrid, HelpCircle, RefreshCw, Share2, Star, Clock, Cloud, CloudOff, Loader2 } from 'lucide-react';
+import { Wifi, Battery, Signal, Sparkles, LayoutGrid, HelpCircle, RefreshCw, Share2, Star, Clock, Cloud, CloudOff, Loader2, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { OnboardingFlow } from './components/flow/OnboardingFlow.tsx';
 import { RoleIconMenuModal, ROLE_ACTIVITIES } from './components/flow/RoleActivityNav.tsx';
 import { getActiveSession } from './lib/degiraSession.ts';
 import { getPendingReviewsForRole, PendingReviewItem } from './utils/reviewEligibility.ts';
 import { captureAppScreenshotSync } from './utils/captureScreenshot.ts';
+import { parseMercadoPagoReturnParams, type MercadoPagoReturnParams } from './utils/mercadoPago.ts';
 
 function MainApp() {
   const {
@@ -50,6 +51,7 @@ function MainApp() {
     eventProposals,
     liveShows,
     publicEventReservations,
+    confirmMercadoPagoReservationPayment,
     reservations,
     reviews360,
     loginTriggerCount,
@@ -83,12 +85,30 @@ function MainApp() {
     }
   }, [role, activeTab]);
 
-  // Onboarding flow state: siempre pide perfil primero si no hay sesión activa de 24hs (salvo ?autostart=1)
+  const [pendingMpReturn] = useState<MercadoPagoReturnParams | null>(() => {
+    try {
+      if (typeof window === 'undefined') return null;
+      const parsed = parseMercadoPagoReturnParams(window.location.search);
+      if (!parsed.mpReturn && !parsed.reservationId && !parsed.paymentId) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  });
+
+  // Onboarding flow state: siempre pide perfil primero si no hay sesión activa de 24hs (salvo ?autostart=1 o retorno de Mercado Pago con reserva activa)
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
     try {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         if (params.get('autostart') === '1') return false;
+        const parsedMp = parseMercadoPagoReturnParams(window.location.search);
+        if (parsedMp.reservationId) {
+          const rawRes = localStorage.getItem('suena_ba_v3_publicEventReservations');
+          if (rawRes && rawRes.includes(parsedMp.reservationId)) {
+            return false;
+          }
+        }
       }
       const activeSession = getActiveSession();
       if (!activeSession) return true;
@@ -98,6 +118,126 @@ function MainApp() {
     }
   });
   const [isTourOnly, setIsTourOnly] = useState<boolean>(false);
+  const [verifiedMpApproval, setVerifiedMpApproval] = useState<{
+    reservationId: string;
+    paymentId: string;
+    status: string;
+    statusDetail?: string;
+    paidAt?: string;
+  } | null>(null);
+  const [mpReturnBanner, setMpReturnBanner] = useState<{
+    tone: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
+  const mpReturnHandledRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!pendingMpReturn || mpReturnHandledRef.current) return;
+    mpReturnHandledRef.current = true;
+
+    if (typeof window !== 'undefined' && typeof window.history?.replaceState === 'function') {
+      const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+
+    if (!pendingMpReturn.reservationId) {
+      if (pendingMpReturn.mpReturn === 'failure') {
+        setMpReturnBanner({
+          tone: 'error',
+          text: 'El pago en Mercado Pago no se completó. Tu reserva sigue pendiente mientras esté dentro del plazo.',
+        });
+      } else if (pendingMpReturn.mpReturn === 'pending') {
+        setMpReturnBanner({
+          tone: 'info',
+          text: 'Tu pago con Mercado Pago está pendiente de acreditación. Podés verificarlo en Mis Reservas.',
+        });
+      }
+      return;
+    }
+
+    setIsOnboardingOpen(false);
+    setRole('espectador');
+    setViewingTarget(null);
+    setSpectatorTabRequest({ tab: 'reservas', nonce: Date.now() });
+    setActiveTab('perfil');
+
+    let cancelled = false;
+    const query = pendingMpReturn.paymentId
+      ? `?paymentId=${encodeURIComponent(pendingMpReturn.paymentId)}`
+      : '';
+    fetch(`/api/mercadopago/payment-status/${encodeURIComponent(pendingMpReturn.reservationId)}${query}`)
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.found && data?.status === 'approved' && data?.paymentId) {
+          setVerifiedMpApproval({
+            reservationId: pendingMpReturn.reservationId!,
+            paymentId: String(data.paymentId),
+            status: String(data.status),
+            statusDetail: typeof data.statusDetail === 'string' ? data.statusDetail : undefined,
+            paidAt: typeof data.paidAt === 'string' ? data.paidAt : undefined,
+          });
+          setMpReturnBanner({
+            tone: 'success',
+            text: `¡Pago aprobado con Mercado Pago! Emitimos tu Pase QR (Comprobante MP #${data.paymentId}).`,
+          });
+          return;
+        }
+        if (data?.found && (data?.status === 'pending' || data?.status === 'in_process')) {
+          setMpReturnBanner({
+            tone: 'info',
+            text: 'Tu pago con Mercado Pago está siendo procesado. Podés verificar el estado en Mis Reservas.',
+          });
+          return;
+        }
+        if (
+          (data?.found && (data?.status === 'rejected' || data?.status === 'cancelled')) ||
+          pendingMpReturn.mpReturn === 'failure'
+        ) {
+          setMpReturnBanner({
+            tone: 'error',
+            text: 'El pago en Mercado Pago no se completó. Tu reserva sigue pendiente mientras esté dentro del plazo.',
+          });
+          return;
+        }
+        if (pendingMpReturn.mpReturn === 'pending') {
+          setMpReturnBanner({
+            tone: 'info',
+            text: 'Tu pago con Mercado Pago quedó pendiente de acreditación. Revisá el estado en Mis Reservas.',
+          });
+          return;
+        }
+        setMpReturnBanner({
+          tone: 'info',
+          text: 'Estamos verificando tu pago en Mercado Pago. Usá "Verificar estado" en Mis Reservas si recién pagaste.',
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMpReturnBanner({
+          tone: 'info',
+          text: 'Volviste de Mercado Pago. Tocá "Verificar estado" en Mis Reservas para confirmar tu Pase QR.',
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingMpReturn, setRole]);
+
+  useEffect(() => {
+    if (!verifiedMpApproval) return;
+    const match = publicEventReservations.find((r) => r.id === verifiedMpApproval.reservationId);
+    if (!match) return;
+    const confirmed = confirmMercadoPagoReservationPayment(verifiedMpApproval);
+    setVerifiedMpApproval(null);
+    if (confirmed) {
+      setMpReturnBanner({
+        tone: 'success',
+        text: `¡Pago aprobado con Mercado Pago! Emitimos tu Pase QR (Comprobante MP #${verifiedMpApproval.paymentId}).`,
+      });
+    }
+  }, [verifiedMpApproval, publicEventReservations, confirmMercadoPagoReservationPayment]);
 
   // Icon menu modal state
   const [isIconMenuOpen, setIsIconMenuOpen] = useState<boolean>(false);
@@ -505,6 +645,41 @@ function MainApp() {
             </span>
           </div>
         ) : null}
+
+        {mpReturnBanner && (
+          <div
+            data-testid="mp-return-status-banner"
+            role={mpReturnBanner.tone === 'error' ? 'alert' : 'status'}
+            className={`border-b px-3.5 py-2 flex items-center justify-between gap-2 text-xs ${
+              mpReturnBanner.tone === 'success'
+                ? 'bg-emerald-950/75 border-emerald-500/40 text-emerald-100'
+                : mpReturnBanner.tone === 'error'
+                ? 'bg-rose-950/75 border-rose-500/40 text-rose-100'
+                : 'bg-cyan-950/75 border-cyan-500/40 text-cyan-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {mpReturnBanner.tone === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle
+                  className={`w-4 h-4 shrink-0 ${
+                    mpReturnBanner.tone === 'error' ? 'text-rose-400' : 'text-cyan-400'
+                  }`}
+                />
+              )}
+              <span className="text-[11px] leading-snug">{mpReturnBanner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMpReturnBanner(null)}
+              aria-label="Cerrar aviso de Mercado Pago"
+              className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Main Tab Content View */}
         <main className="flex-1 p-4 pb-20 overflow-y-auto">

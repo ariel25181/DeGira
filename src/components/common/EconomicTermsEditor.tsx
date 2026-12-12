@@ -507,67 +507,131 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                   }}
                   className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500"
                 />
-                <span>Porcentaje a negociar con el bar</span>
+                <span>Porcentaje a negociar entre músico y bar</span>
               </label>
             )}
 
-            {!pct.isPendingNegotiation && (
-              <div className="space-y-3">
-                <div className={`grid grid-cols-1 ${!simplified ? 'sm:grid-cols-2' : ''} gap-3`}>
-                  <div>
-                    <label
-                      htmlFor={`${testIdPrefix}-pct-value`}
-                      className="block text-[11px] text-slate-400 mb-1"
-                    >
-                      Porcentaje de entradas (0% a 100%)
-                    </label>
-                    <input
-                      id={`${testIdPrefix}-pct-value`}
-                      data-testid={`${testIdPrefix}-pct-value`}
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.5"
-                      value={pct.percentage ?? ''}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        updatePct({ percentage: raw === '' ? null : Number(raw) });
-                      }}
-                      placeholder="Ej: 70"
-                      className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
-                    />
+            {/* Beneficiary Selector: Músico vs Bar / Anfitrión */}
+            {(() => {
+              const beneficiaryNorm = (pct.beneficiaryParty || 'musico').trim().toLowerCase();
+              const isBarBeneficiary =
+                beneficiaryNorm === 'bar' ||
+                beneficiaryNorm === 'anfitrion' ||
+                beneficiaryNorm === 'anfitrión';
+
+              return (
+                <>
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-semibold text-slate-300">
+                      ¿A quién corresponde este porcentaje de las entradas?
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        data-testid={`${testIdPrefix}-pct-beneficiary-musico`}
+                        onClick={() => updatePct({ beneficiaryParty: 'musico' })}
+                        className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                          !isBarBeneficiary
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        Para el Músico
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`${testIdPrefix}-pct-beneficiary-bar`}
+                        onClick={() => updatePct({ beneficiaryParty: 'bar' })}
+                        className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                          isBarBeneficiary
+                            ? 'bg-cyan-500 text-slate-950 border-cyan-500 font-bold'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        Para el Bar / Anfitrión
+                      </button>
+                    </div>
                   </div>
 
-                  {!simplified && (
-                    <div>
-                      <label
-                        htmlFor={`${testIdPrefix}-pct-base`}
-                        className="block text-[11px] text-slate-400 mb-1"
-                      >
-                        Base de cálculo del porcentaje
-                      </label>
-                      <select
-                        id={`${testIdPrefix}-pct-base`}
-                        data-testid={`${testIdPrefix}-pct-base`}
-                        value={pct.calculationBase || ''}
-                        onChange={(e) =>
-                          updatePct({
-                            calculationBase: (e.target.value || undefined) as PercentageCalculationBase | undefined,
-                          })
-                        }
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                      >
-                        <option value="">Seleccionar base de cálculo...</option>
-                        {(Object.keys(CALCULATION_BASE_LABELS) as PercentageCalculationBase[]).map((baseKey) => (
-                          <option key={baseKey} value={baseKey}>
-                            {CALCULATION_BASE_LABELS[baseKey]}
-                          </option>
-                        ))}
-                      </select>
+                  {!pct.isPendingNegotiation && (
+                    <div className="space-y-3">
+                      <div className={`grid grid-cols-1 ${!simplified ? 'sm:grid-cols-2' : ''} gap-3`}>
+                        <div>
+                          <label
+                            htmlFor={`${testIdPrefix}-pct-value`}
+                            className="block text-[11px] text-slate-300 font-semibold mb-1"
+                          >
+                            {isBarBeneficiary
+                              ? 'Porcentaje de entradas para el Bar / Anfitrión (0% a 100%)'
+                              : 'Porcentaje de entradas para el Músico (0% a 100%)'}
+                          </label>
+                          <input
+                            id={`${testIdPrefix}-pct-value`}
+                            data-testid={`${testIdPrefix}-pct-value`}
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.5"
+                            value={pct.percentage ?? ''}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              updatePct({ percentage: raw === '' ? null : Number(raw) });
+                            }}
+                            placeholder={isBarBeneficiary ? 'Ej: 30' : 'Ej: 70'}
+                            className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
+                          />
+                        </div>
+
+                        {!simplified && (
+                          <div>
+                            <label
+                              htmlFor={`${testIdPrefix}-pct-base`}
+                              className="block text-[11px] text-slate-400 mb-1"
+                            >
+                              Base de cálculo del porcentaje
+                            </label>
+                            <select
+                              id={`${testIdPrefix}-pct-base`}
+                              data-testid={`${testIdPrefix}-pct-base`}
+                              value={pct.calculationBase || ''}
+                              onChange={(e) =>
+                                updatePct({
+                                  calculationBase: (e.target.value || undefined) as
+                                    | PercentageCalculationBase
+                                    | undefined,
+                                })
+                              }
+                              className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                            >
+                              <option value="">Seleccionar base de cálculo...</option>
+                              {(Object.keys(CALCULATION_BASE_LABELS) as PercentageCalculationBase[]).map(
+                                (baseKey) => (
+                                  <option key={baseKey} value={baseKey}>
+                                    {CALCULATION_BASE_LABELS[baseKey]}
+                                  </option>
+                                )
+                              )}
+                            </select>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
-                </div>
 
+                  {pct.isPendingNegotiation && (
+                    <div
+                      data-testid={`${testIdPrefix}-pct-split-summary`}
+                      className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300"
+                    >
+                      El porcentaje de reparto ({isBarBeneficiary ? 'base para el Bar' : 'base para el Músico'}) se definirá entre músico y bar al negociar.
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+
+            {!pct.isPendingNegotiation && (
+              <div className="space-y-3">
                 {!simplified && (
                   <>
                     {pct.calculationBase === 'otra_base_acordada' && (

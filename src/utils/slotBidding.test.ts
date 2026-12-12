@@ -2168,3 +2168,54 @@ test('64. hasMusicianAgreedOnEvent matches confirmed slot or accepted non-retrac
   assert.equal(hasMusicianAgreedOnEvent(ev, undefined, [acceptedBidM4]), false);
 });
 
+test('65. applyBidSubmissionTransition allows accepting porcentaje_entradas Bar event with proposedCachetARS=0 while rejecting fixed=0', () => {
+  const pctEvent = makeProposal({
+    id: 'ev-pct-bid',
+    baseCachetARS: 0,
+    cachetType: 'fijo',
+    agreedEconomicTerms: {
+      remunerationMode: 'porcentaje_entradas',
+      fixedCachetARS: 0,
+      hatEnabled: false,
+      currency: 'ARS',
+      percentageConfig: {
+        percentage: 70,
+        isPendingNegotiation: false,
+        beneficiaryParty: 'bar',
+        calculationBase: 'ingresos_netos_descuentos',
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas',
+        refundsPolicy: 'descontar_devoluciones',
+        settlementTiming: 'post_evento_24h',
+        currency: 'ARS',
+      },
+    },
+  });
+
+  const okRes = applyBidSubmissionTransition({
+    eventProposals: [pctEvent],
+    slotBids: [],
+    bid: makeBid({
+      id: 'bid-pct-ok',
+      eventId: pctEvent.id,
+      slotId: pctEvent.slots[0].id,
+      proposedCachetARS: 0,
+      cachetType: 'fijo',
+    }),
+  });
+  assert.equal(okRes.ok, true);
+
+  const fixedZeroEvent = makeProposal({ id: 'ev-fixed-zero', baseCachetARS: 80000, cachetType: 'fijo' });
+  const badRes = applyBidSubmissionTransition({
+    eventProposals: [fixedZeroEvent],
+    slotBids: [],
+    bid: makeBid({
+      id: 'bid-fixed-bad',
+      eventId: fixedZeroEvent.id,
+      slotId: fixedZeroEvent.slots[0].id,
+      proposedCachetARS: 0,
+      cachetType: 'fijo',
+    }),
+  });
+  assert.equal(badRes.ok, false);
+});

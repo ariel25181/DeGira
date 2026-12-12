@@ -64,6 +64,7 @@ import {
 import {
   computeExtendedBorderaux,
   formatEconomicTermsSummary,
+  formatEventOrBidRemuneration,
 } from '../utils/musicianOpportunities.ts';
 import {
   buildDefaultEventDemoLinks,
@@ -2025,7 +2026,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 <strong className="text-slate-200">
                                   {(ev.ticketPriceARS ?? 8000) === 0 ? 'Gratis ($ 0)' : formatARS(ev.ticketPriceARS ?? 8000)}
                                 </strong>{' '}
-                                • Cachet base: <strong className="text-amber-300">{formatCachet(ev.baseCachetARS, ev.cachetType)}</strong>
+                                • {ev.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas' ? 'Remuneración:' : 'Cachet base:'}{' '}
+                                <strong className="text-amber-300">
+                                  {formatEventOrBidRemuneration({
+                                    economicTerms: ev.agreedEconomicTerms,
+                                    amountARS: ev.baseCachetARS,
+                                    cachetType: ev.cachetType,
+                                  })}
+                                </strong>
                               </p>
                             </div>
 
@@ -2099,7 +2107,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                             <span className="text-slate-400"> • Slot {slotLabel}</span>
                                           </div>
                                           <span className="font-bold text-amber-300">
-                                            {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                                            {formatEventOrBidRemuneration({
+                                              economicTerms: matchedSlot?.agreedEconomicTerms || ev.agreedEconomicTerms,
+                                              amountARS: bid.proposedCachetARS,
+                                              cachetType: bid.cachetType,
+                                            })}
                                           </span>
                                         </div>
                                       );
@@ -2369,7 +2381,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                           </span>
                                         </div>
                                         <span className="font-bold text-amber-300">
-                                          {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                                          {formatEventOrBidRemuneration({
+                                            economicTerms: matchedSlot?.agreedEconomicTerms || evItem.event?.agreedEconomicTerms,
+                                            amountARS: bid.proposedCachetARS,
+                                            cachetType: bid.cachetType,
+                                          })}
                                         </span>
                                       </div>
                                     );
@@ -3089,7 +3105,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             {cachetDisplayLabel}
                             {extBorderaux.percentageRate !== null &&
                             extBorderaux.percentageCalculationBaseLabel
-                              ? ` (${extBorderaux.percentageRate}% ${extBorderaux.percentageCalculationBaseLabel} = ${formatARS(
+                              ? ` (${extBorderaux.percentageRate}% para el músico sobre ${extBorderaux.percentageCalculationBaseLabel} = ${formatARS(
                                   extBorderaux.percentageAmountARS
                                 )})`
                               : ''}

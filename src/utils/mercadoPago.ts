@@ -5,6 +5,25 @@ export interface MercadoPagoConfigResponse {
   hasAccessToken: boolean;
   hasWebhookSecret: boolean;
   publicKey: string | null;
+  isSandbox?: boolean;
+}
+
+export interface MercadoPagoPreferenceResult {
+  ok: boolean;
+  preferenceId: string;
+  initPoint?: string;
+  sandboxInitPoint?: string;
+  transactionAmount: number;
+  reservationId: string;
+  isSandbox?: boolean;
+}
+
+export interface MercadoPagoReturnParams {
+  mpReturn: 'success' | 'pending' | 'failure' | null;
+  reservationId: string | null;
+  paymentId: string | null;
+  status: string | null;
+  preferenceId: string | null;
 }
 
 export interface MercadoPagoProcessResult {
@@ -26,6 +45,7 @@ export interface MercadoPagoBrickSubmission {
     token?: string;
     issuer_id?: string;
     payment_method_id?: string;
+    payment_type_id?: string;
     transaction_amount?: number;
     installments?: number;
     payer?: {
@@ -36,6 +56,116 @@ export interface MercadoPagoBrickSubmission {
       };
     };
   };
+}
+
+const SAFE_MP_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export function isSafeMercadoPagoCheckoutUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'mercadopago.com' ||
+      host.endsWith('.mercadopago.com') ||
+      host === 'mercadopago.com.ar' ||
+      host.endsWith('.mercadopago.com.ar') ||
+      host === 'mercadolibre.com' ||
+      host.endsWith('.mercadolibre.com') ||
+      host === 'mercadolibre.com.ar' ||
+      host.endsWith('.mercadolibre.com.ar')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function selectMercadoPagoWalletUrl(params: {
+  initPoint?: string | null;
+  sandboxInitPoint?: string | null;
+  publicKey?: string | null;
+  isSandbox?: boolean;
+}): string | null {
+  const preferSandbox =
+    Boolean(params.isSandbox) ||
+    (typeof params.publicKey === 'string' && params.publicKey.trim().startsWith('TEST-'));
+  const ordered = preferSandbox
+    ? [params.sandboxInitPoint, params.initPoint]
+    : [params.initPoint, params.sandboxInitPoint];
+  for (const candidate of ordered) {
+    if (isSafeMercadoPagoCheckoutUrl(candidate)) {
+      return candidate!.trim();
+    }
+  }
+  return null;
+}
+
+export function isWalletPaymentSubmission(submission?: MercadoPagoBrickSubmission | null): boolean {
+  if (!submission) return false;
+  const pt = (submission.paymentType || '').trim().toLowerCase();
+  const sel = (submission.selectedPaymentMethod || '').trim().toLowerCase();
+  const pmId = (submission.formData?.payment_method_id || '').trim().toLowerCase();
+  const pmType = (submission.formData?.payment_type_id || '').trim().toLowerCase();
+
+  return (
+    pt === 'wallet_purchase' ||
+    pt === 'onboarding_credits' ||
+    sel === 'wallet_purchase' ||
+    sel === 'onboarding_credits' ||
+    sel === 'mercadopago' ||
+    pmId === 'account_money' ||
+    pmType === 'account_money'
+  );
+}
+
+export function parseMercadoPagoReturnParams(search: string): MercadoPagoReturnParams {
+  const empty: MercadoPagoReturnParams = {
+    mpReturn: null,
+    reservationId: null,
+    paymentId: null,
+    status: null,
+    preferenceId: null,
+  };
+  if (!search || typeof search !== 'string') return empty;
+
+  try {
+    const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+    const rawReturn = (params.get('mp_return') || '').trim().toLowerCase();
+    const rawResId = (params.get('reservation_id') || params.get('external_reference') || '').trim();
+    const rawPaymentId = (params.get('payment_id') || params.get('collection_id') || '').trim();
+    const rawStatus = (params.get('collection_status') || params.get('status') || '').trim().toLowerCase();
+    const rawPrefId = (params.get('preference_id') || '').trim();
+
+    const mpReturn: MercadoPagoReturnParams['mpReturn'] =
+      rawReturn === 'success' || rawReturn === 'pending' || rawReturn === 'failure'
+        ? rawReturn
+        : rawStatus === 'approved'
+        ? 'success'
+        : rawStatus === 'pending' || rawStatus === 'in_process'
+        ? 'pending'
+        : rawStatus === 'rejected' || rawStatus === 'failure' || rawStatus === 'cancelled'
+        ? 'failure'
+        : null;
+
+    const reservationId = rawResId && SAFE_MP_ID_REGEX.test(rawResId) ? rawResId : null;
+    const paymentId =
+      rawPaymentId && rawPaymentId !== 'null' && SAFE_MP_ID_REGEX.test(rawPaymentId)
+        ? rawPaymentId
+        : null;
+    const preferenceId =
+      rawPrefId && rawPrefId !== 'null' && SAFE_MP_ID_REGEX.test(rawPrefId) ? rawPrefId : null;
+
+    return {
+      mpReturn,
+      reservationId,
+      paymentId,
+      status: rawStatus && rawStatus !== 'null' ? rawStatus : null,
+      preferenceId,
+    };
+  } catch {
+    return empty;
+  }
 }
 
 export function canPayReservationWithMercadoPago(

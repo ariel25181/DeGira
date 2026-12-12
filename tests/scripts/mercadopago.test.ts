@@ -4,13 +4,21 @@ import crypto from 'node:crypto';
 import {
   clearVerifiedPaymentsCacheForTests,
   computeServerPaymentAmountARS,
+  createMercadoPagoPreferenceOnServer,
   getCachedVerifiedPayment,
   getMercadoPagoPublicConfig,
   handleMercadoPagoWebhookOnServer,
   MercadoPagoHttpError,
   processMercadoPagoPaymentOnServer,
+  verifyMercadoPagoPaymentForReservationOnServer,
   verifyMercadoPagoWebhookSignature,
 } from '../../server/mercadopago.ts';
+import {
+  isSafeMercadoPagoCheckoutUrl,
+  isWalletPaymentSubmission,
+  parseMercadoPagoReturnParams,
+  selectMercadoPagoWalletUrl,
+} from '../../src/utils/mercadoPago.ts';
 
 function buildSignedHeader(params: { dataId: string; requestId: string; ts: string; secret: string }): string {
   const manifest = `id:${params.dataId.toLowerCase()};request-id:${params.requestId};ts:${params.ts};`;
@@ -410,6 +418,256 @@ test('processMercadoPagoPaymentOnServer falls back to Orders API (/v1/orders) wh
   } finally {
     process.env.MP_ACCESS_TOKEN = prevToken;
     process.env.VITE_MP_PUBLIC_KEY = prevPub;
+    clearVerifiedPaymentsCacheForTests();
+  }
+});
+
+test('Mercado Pago wallet URL & return param helpers enforce HTTPS allowlist and safe IDs', () => {
+  assert.equal(
+    isSafeMercadoPagoCheckoutUrl('https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=123-abc'),
+    true
+  );
+  assert.equal(
+    isSafeMercadoPagoCheckoutUrl('https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=123'),
+    true
+  );
+  assert.equal(isSafeMercadoPagoCheckoutUrl('http://www.mercadopago.com.ar/checkout/v1/redirect'), false);
+  assert.equal(isSafeMercadoPagoCheckoutUrl('https://evil-mercadopago.com/phish'), false);
+  assert.equal(isSafeMercadoPagoCheckoutUrl('javascript:alert(1)'), false);
+
+  assert.equal(
+    selectMercadoPagoWalletUrl({
+      initPoint: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=live',
+      sandboxInitPoint: 'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=test',
+      publicKey: 'TEST-123',
+      isSandbox: true,
+    }),
+    'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=test'
+  );
+  assert.equal(
+    selectMercadoPagoWalletUrl({
+      initPoint: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=live',
+      sandboxInitPoint: 'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=test',
+      publicKey: 'APP_USR-123',
+      isSandbox: false,
+    }),
+    'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=live'
+  );
+
+  assert.equal(isWalletPaymentSubmission({ paymentType: 'wallet_purchase', formData: {} }), true);
+  assert.equal(isWalletPaymentSubmission({ selectedPaymentMethod: 'mercadopago' }), true);
+  assert.equal(isWalletPaymentSubmission({ formData: { payment_method_id: 'account_money' } }), true);
+  assert.equal(
+    isWalletPaymentSubmission({ paymentType: 'credit_card', formData: { payment_method_id: 'visa' } }),
+    false
+  );
+
+  const parsed = parseMercadoPagoReturnParams(
+    '?mp_return=success&reservation_id=res_123&payment_id=987654&collection_status=approved'
+  );
+  assert.deepEqual(parsed, {
+    mpReturn: 'success',
+    reservationId: 'res_123',
+    paymentId: '987654',
+    status: 'approved',
+    preferenceId: null,
+  });
+
+  const unsafeParsed = parseMercadoPagoReturnParams(
+    '?mp_return=pending&external_reference=../../etc&collection_id=null&status=pending'
+  );
+  assert.deepEqual(unsafeParsed, {
+    mpReturn: 'pending',
+    reservationId: null,
+    paymentId: null,
+    status: 'pending',
+    preferenceId: null,
+  });
+});
+
+test('createMercadoPagoPreferenceOnServer uses authoritative Firestore price, excludes cash tickets, and caches result', async () => {
+  const prevToken = process.env.MP_ACCESS_TOKEN;
+  const prevPub = process.env.VITE_MP_PUBLIC_KEY;
+  clearVerifiedPaymentsCacheForTests();
+
+  try {
+    process.env.MP_ACCESS_TOKEN = 'TEST-PREF-TOKEN';
+    process.env.VITE_MP_PUBLIC_KEY = 'TEST-PREF-PK';
+
+    let prefCalls = 0;
+    let capturedBody: any = null;
+
+    const mockFetch: typeof fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr.includes('firestore.googleapis.com')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              ticketPriceARS: { integerValue: '9500' },
+              remainingCapacity: { integerValue: '20' },
+              status: { stringValue: 'publicada' },
+              title: { stringValue: 'Noche de Blues' },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (urlStr === 'https://api.mercadopago.com/checkout/preferences') {
+        prefCalls += 1;
+        capturedBody = JSON.parse(String(init?.body || '{}'));
+        return new Response(
+          JSON.stringify({
+            id: '12345-pref-test',
+            init_point: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=12345-pref-test',
+            sandbox_init_point: 'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=12345-pref-test',
+          }),
+          { status: 201 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as any;
+
+    const pref = await createMercadoPagoPreferenceOnServer(
+      {
+        reservationId: 'res-wallet-1',
+        eventId: 'ev-blues-1',
+        partySize: 2,
+        unitPriceARS: 50,
+        payerEmail: 'fan@degira.com.ar',
+        bearerToken: 'fake-token',
+        appUrl: 'https://degira.example.run.app/',
+      },
+      mockFetch
+    );
+
+    assert.equal(pref.ok, true);
+    assert.equal(pref.preferenceId, '12345-pref-test');
+    assert.equal(pref.transactionAmount, 19000);
+    assert.equal(pref.isSandbox, true);
+    assert.equal(capturedBody.items[0].unit_price, 19000);
+    assert.equal(capturedBody.external_reference, 'res-wallet-1');
+    assert.equal(capturedBody.purpose, undefined);
+    assert.deepEqual(capturedBody.payment_methods.excluded_payment_types, [
+      { id: 'ticket' },
+      { id: 'atm' },
+    ]);
+    assert.equal(
+      capturedBody.back_urls.success,
+      'https://degira.example.run.app/?mp_return=success&reservation_id=res-wallet-1'
+    );
+    assert.equal(capturedBody.auto_return, 'approved');
+    assert.equal(
+      capturedBody.notification_url,
+      'https://degira.example.run.app/api/mercadopago/webhook'
+    );
+
+    // Cached second call does not hit MP again
+    const cachedPref = await createMercadoPagoPreferenceOnServer(
+      {
+        reservationId: 'res-wallet-1',
+        eventId: 'ev-blues-1',
+        partySize: 2,
+        unitPriceARS: 50,
+        payerEmail: 'fan@degira.com.ar',
+        bearerToken: 'fake-token',
+        appUrl: 'https://degira.example.run.app',
+      },
+      mockFetch
+    );
+    assert.equal(cachedPref.preferenceId, '12345-pref-test');
+    assert.equal(prefCalls, 1);
+
+    // Localhost appUrl omits back_urls and auto_return
+    await createMercadoPagoPreferenceOnServer(
+      {
+        reservationId: 'res-wallet-local',
+        eventId: 'ev-blues-1',
+        partySize: 1,
+        unitPriceARS: 9500,
+        appUrl: 'http://localhost:3000',
+      },
+      mockFetch
+    );
+    assert.equal(capturedBody.back_urls, undefined);
+    assert.equal(capturedBody.auto_return, undefined);
+  } finally {
+    process.env.MP_ACCESS_TOKEN = prevToken;
+    process.env.VITE_MP_PUBLIC_KEY = prevPub;
+    clearVerifiedPaymentsCacheForTests();
+  }
+});
+
+test('verifyMercadoPagoPaymentForReservationOnServer verifies external_reference ownership and resolves wallet payments via search', async () => {
+  const prevToken = process.env.MP_ACCESS_TOKEN;
+  clearVerifiedPaymentsCacheForTests();
+
+  try {
+    process.env.MP_ACCESS_TOKEN = 'APP_USR-VERIFY-TOKEN';
+
+    const mockFetch: typeof fetch = (async (url: string | URL | Request) => {
+      const urlStr = String(url);
+      if (urlStr === 'https://api.mercadopago.com/v1/payments/999001') {
+        // Spoofed payment belonging to another reservation
+        return new Response(
+          JSON.stringify({
+            id: 999001,
+            status: 'approved',
+            status_detail: 'accredited',
+            transaction_amount: 1000,
+            external_reference: 'res-someone-else',
+          }),
+          { status: 200 }
+        );
+      }
+      if (urlStr.includes('/v1/payments/search?external_reference=res-wallet-check')) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 888777,
+                status: 'approved',
+                status_detail: 'accredited',
+                transaction_amount: 16000,
+                external_reference: 'res-wallet-check',
+                payment_method_id: 'account_money',
+                date_approved: '2026-12-12T10:00:00.000Z',
+                metadata: { event_id: 'ev-1' },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    }) as any;
+
+    const resolved = await verifyMercadoPagoPaymentForReservationOnServer(
+      {
+        reservationId: 'res-wallet-check',
+        paymentId: '999001',
+      },
+      mockFetch
+    );
+
+    assert.equal(resolved.found, true);
+    if (resolved.found) {
+      assert.equal(resolved.paymentId, '888777');
+      assert.equal(resolved.status, 'approved');
+      assert.equal(resolved.transactionAmount, 16000);
+      assert.ok(resolved.verificationToken);
+    }
+
+    // Spoofed payment for a reservation without real payment returns found: false
+    const notFound = await verifyMercadoPagoPaymentForReservationOnServer(
+      {
+        reservationId: 'res-unpaid-1',
+        paymentId: '999001',
+      },
+      mockFetch
+    );
+    assert.equal(notFound.found, false);
+  } finally {
+    process.env.MP_ACCESS_TOKEN = prevToken;
     clearVerifiedPaymentsCacheForTests();
   }
 });

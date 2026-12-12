@@ -51,7 +51,7 @@
         "venueName": { "type": "string", "minLength": 1, "maxLength": 140 },
         "venueAddress": { "type": "string", "maxLength": 200 },
         "venueNeighborhood": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "venuePhoto": { "type": "string", "maxLength": 600 },
+        "venuePhoto": { "type": "string", "maxLength": 180000 },
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
         "date": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "startTime": { "type": "string", "minLength": 4, "maxLength": 10 },

@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { CachetMode, EventProposal, EventSlot, MusicianInputChannel, MusicianMusicLinks } from '../../types/index.ts';
-import { formatARS, formatCachet, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
+import { formatARS, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
+import { formatEventOrBidRemuneration } from '../../utils/musicianOpportunities.ts';
 import { canSubmitBidForSlot, detectMusicianDateClashes } from '../../utils/slotBidding.ts';
 
 interface MusicianBidModalProps {
@@ -131,7 +132,14 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
   if (!isOpen || !event || !slot) return null;
 
   const isBarEventGorra = event.cachetType === 'a_la_gorra';
-  const barOfferLabel = formatCachet(event.baseCachetARS, event.cachetType);
+  const effectiveTerms = slot.agreedEconomicTerms || event.agreedEconomicTerms;
+  const isBarEventPercentage =
+    !isBarEventGorra && effectiveTerms?.remunerationMode === 'porcentaje_entradas';
+  const barOfferLabel = formatEventOrBidRemuneration({
+    economicTerms: effectiveTerms,
+    amountARS: event.baseCachetARS,
+    cachetType: event.cachetType,
+  });
 
   const addInputChannel = () => {
     const nextCh = inputList.length + 1;
@@ -229,7 +237,9 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
           ? 'De acuerdo con modalidad a la gorra.'
           : 'Propongo realizar la fecha con modalidad a la gorra.'
         : cachetAgreement === 'agree'
-        ? 'De acuerdo con el caché propuesto por el bar.'
+        ? isBarEventPercentage
+          ? `De acuerdo con la condición propuesta: ${barOfferLabel}.`
+          : 'De acuerdo con el caché propuesto por el bar.'
         : `Contrapropuesta de caché: ${formatARS(finalProposedCachet)}`;
 
     let parsedCancelDays: number | undefined;
@@ -325,9 +335,11 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   <span className="text-slate-400">Horario del Slot:</span>
                   <span className="text-amber-400 font-bold">{slot.startTime} a {slot.endTime} hs</span>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-400">Caché propuesto por el bar:</span>
-                  <strong className="text-emerald-400 font-bold">{barOfferLabel}</strong>
+                <div className="flex justify-between items-start gap-2">
+                  <span className="text-slate-400 shrink-0">
+                    {isBarEventPercentage ? 'Condición propuesta por el bar:' : 'Caché propuesto por el bar:'}
+                  </span>
+                  <strong className="text-emerald-400 font-bold text-right">{barOfferLabel}</strong>
                 </div>
               </div>
 
@@ -660,8 +672,8 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                 <span className="text-slate-400">
                   Resumen: <strong className="text-slate-100">{musiciansCount} {musiciansCount === 1 ? 'músico' : 'músicos'}</strong>
                 </span>
-                <span className="text-emerald-400 font-bold">
-                  Caché: {selectedCachetLabel}
+                <span className="text-emerald-400 font-bold text-right">
+                  {cachetAgreement === 'agree' && isBarEventPercentage ? 'Condición:' : 'Caché:'} {selectedCachetLabel}
                 </span>
               </div>
 

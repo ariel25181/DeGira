@@ -7,6 +7,8 @@ import {
   counterBarProposalTransition,
   createMusicianOpportunityState,
   expireStaleOpportunitiesAndProposals,
+  formatEconomicTermsSummary,
+  formatEventOrBidRemuneration,
   publishMusicianOpportunityTransition,
   rejectBarProposalTransition,
   sanitizeEconomicTermsForMode,
@@ -1105,5 +1107,156 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
       nowMs: nowMs + 4000,
     });
     assert.equal(retry.ok, true);
+  });
+
+  it('clarifies whether ticket percentage goes to the musician or the bar in summaries and Borderaux math', () => {
+    const musSummary = formatEconomicTermsSummary({
+      remunerationMode: 'porcentaje_entradas',
+      currency: 'ARS',
+      percentageConfig: {
+        percentage: 70,
+        isPendingNegotiation: false,
+        beneficiaryParty: 'musico',
+        calculationBase: 'ingresos_brutos',
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas',
+        refundsPolicy: 'descontar_devoluciones',
+        settlementTiming: 'post_evento_24h',
+        currency: 'ARS',
+      },
+    });
+    assert.equal(musSummary, '70% de entradas para el músico');
+
+    const barSummary = formatEconomicTermsSummary({
+      remunerationMode: 'porcentaje_entradas',
+      currency: 'ARS',
+      percentageConfig: {
+        percentage: 30,
+        isPendingNegotiation: false,
+        beneficiaryParty: 'bar',
+        calculationBase: 'ingresos_brutos',
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas',
+        refundsPolicy: 'descontar_devoluciones',
+        settlementTiming: 'post_evento_24h',
+        currency: 'ARS',
+      },
+    });
+    assert.equal(barSummary, '30% de entradas para el bar');
+
+    const pendingBarSummary = formatEconomicTermsSummary({
+      remunerationMode: 'porcentaje_entradas',
+      currency: 'ARS',
+      percentageConfig: {
+        percentage: null,
+        isPendingNegotiation: true,
+        beneficiaryParty: 'bar',
+        calculationBase: 'ingresos_brutos',
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas',
+        refundsPolicy: 'descontar_devoluciones',
+        settlementTiming: 'post_evento_24h',
+        currency: 'ARS',
+      },
+    });
+    assert.match(pendingBarSummary, /para el bar/i);
+    assert.match(pendingBarSummary, /negociar/i);
+
+    const evBarPct: EventProposal = {
+      id: 'ev-bar-pct',
+      venueId: 'venue-1',
+      venueName: 'Club Jazz',
+      venueAddress: 'Honduras 4800',
+      venueNeighborhood: 'Palermo Soho',
+      venuePhoto: '',
+      title: 'Noche 30% Bar',
+      date: futureDate,
+      startTime: '21:00',
+      endTime: '23:00',
+      totalCapacity: 100,
+      remainingCapacity: 90,
+      baseCachetARS: 0,
+      cachetType: 'fijo',
+      publicEntryMode: 'paga',
+      ticketPriceARS: 10000,
+      agreedEconomicTerms: {
+        remunerationMode: 'porcentaje_entradas',
+        currency: 'ARS',
+        percentageConfig: {
+          percentage: 30,
+          isPendingNegotiation: false,
+          beneficiaryParty: 'bar',
+          calculationBase: 'ingresos_brutos',
+          includeServiceFees: false,
+          promoTicketsPolicy: 'excluidas',
+          refundsPolicy: 'descontar_devoluciones',
+          settlementTiming: 'post_evento_24h',
+          currency: 'ARS',
+        },
+      },
+      targetGenres: ['Jazz'],
+      slots: [],
+      rider: { stageSize: '5x4', soundSystem: 'PA', micCount: 4, backline: [], lighting: 'LED' },
+      status: 'publicada',
+      eventCode: 'DG-BAR-3070',
+      createdAt: new Date(nowMs).toISOString(),
+    };
+    const res = computeExtendedBorderaux(evBarPct, [
+      {
+        id: 'r-bar-1',
+        eventId: 'ev-bar-pct',
+        eventTitle: evBarPct.title,
+        eventCode: evBarPct.eventCode,
+        venueId: 'venue-1',
+        venueName: evBarPct.venueName,
+        venueAddress: 'Honduras 4800',
+        venueNeighborhood: evBarPct.venueNeighborhood,
+        eventDate: evBarPct.date,
+        eventStartTime: '21:00',
+        eventEndTime: '23:00',
+        userId: 'u1',
+        userName: 'Fan',
+        userEmail: 'fan@degira.com',
+        partySize: 10,
+        totalARS: 100000,
+        expiresAt: nowMs + 100000,
+        status: 'confirmada',
+        createdAt: 'hoy',
+      },
+    ]);
+    // 30% for Bar => 70% for Musician of 100000 = 70000 musician, 30000 bar
+    assert.equal(res.percentageRate, 70);
+    assert.equal(res.totalMusicianRemunerationARS, 70000);
+    assert.equal(res.barNetMarginARS, 30000);
+  });
+
+  it('formatEventOrBidRemuneration shows beneficiary percentage summary instead of $ 0 for percentage events unless countered', () => {
+    const barPctTerms = {
+      remunerationMode: 'porcentaje_entradas' as const,
+      currency: 'ARS' as const,
+      percentageConfig: {
+        percentage: 70,
+        isPendingNegotiation: false,
+        beneficiaryParty: 'bar',
+        calculationBase: 'ingresos_brutos' as const,
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas' as const,
+        refundsPolicy: 'descontar_devoluciones' as const,
+        settlementTiming: 'post_evento_24h' as const,
+        currency: 'ARS' as const,
+      },
+    };
+    assert.equal(
+      formatEventOrBidRemuneration({ economicTerms: barPctTerms, amountARS: 0, cachetType: 'fijo' }),
+      '70% de entradas para el bar'
+    );
+    assert.equal(
+      formatEventOrBidRemuneration({ economicTerms: barPctTerms, amountARS: 55000, cachetType: 'fijo' }),
+      '$ 55.000'
+    );
+    assert.equal(
+      formatEventOrBidRemuneration({ economicTerms: barPctTerms, amountARS: 0, cachetType: 'a_la_gorra' }),
+      'A la gorra'
+    );
   });
 });

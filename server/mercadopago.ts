@@ -1,7 +1,10 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { mapMercadoPagoStatusToSpanish } from '../src/utils/mercadoPago.ts';
+import {
+  isSafeMercadoPagoCheckoutUrl,
+  mapMercadoPagoStatusToSpanish,
+} from '../src/utils/mercadoPago.ts';
 
 export class MercadoPagoHttpError extends Error {
   statusCode: number;
@@ -18,6 +21,28 @@ export interface MercadoPagoServerConfig {
   hasAccessToken: boolean;
   hasWebhookSecret: boolean;
   publicKey: string | null;
+  isSandbox: boolean;
+}
+
+export interface CreateMercadoPagoPreferenceInput {
+  reservationId: string;
+  eventId: string;
+  eventTitle?: string;
+  partySize: number;
+  unitPriceARS?: number;
+  payerEmail?: string;
+  bearerToken?: string;
+  appUrl?: string;
+}
+
+export interface CreateMercadoPagoPreferenceResult {
+  ok: boolean;
+  preferenceId: string;
+  initPoint?: string;
+  sandboxInitPoint?: string;
+  transactionAmount: number;
+  reservationId: string;
+  isSandbox: boolean;
 }
 
 export interface ProcessMercadoPagoPaymentInput {
@@ -65,6 +90,7 @@ const RUNTIME_PROOF_SECRET =
   crypto.randomBytes(32).toString('hex');
 
 const verifiedPaymentsByReservationId = new Map<string, VerifiedMercadoPagoPaymentRecord>();
+const preferencesByCacheKey = new Map<string, CreateMercadoPagoPreferenceResult>();
 
 function readFirebaseClientConfig(): { projectId: string; firestoreDatabaseId: string } | null {
   try {
@@ -100,6 +126,19 @@ function signVerificationToken(payload: {
   return crypto.createHmac('sha256', RUNTIME_PROOF_SECRET).update(raw).digest('hex');
 }
 
+function assertConsistentMercadoPagoCredentials(accessToken: string, publicKey: string): void {
+  const tokenIsTest = accessToken.startsWith('TEST-');
+  const tokenIsLive = accessToken.startsWith('APP_USR-');
+  const pubIsTest = publicKey.startsWith('TEST-');
+  const pubIsLive = publicKey.startsWith('APP_USR-');
+  if ((tokenIsTest && pubIsLive) || (tokenIsLive && pubIsTest)) {
+    throw new MercadoPagoHttpError(
+      'Las credenciales de Mercado Pago están mezcladas (una es TEST- de prueba y la otra APP_USR- de producción). Usá ambas TEST- para pruebas o ambas APP_USR- activadas para producción.',
+      400
+    );
+  }
+}
+
 export function getMercadoPagoPublicConfig(): MercadoPagoServerConfig {
   const accessToken = (process.env.MP_ACCESS_TOKEN || '').trim();
   const publicKey = (process.env.VITE_MP_PUBLIC_KEY || process.env.MP_PUBLIC_KEY || '').trim();
@@ -110,6 +149,7 @@ export function getMercadoPagoPublicConfig(): MercadoPagoServerConfig {
     hasAccessToken: Boolean(accessToken),
     hasWebhookSecret: Boolean(webhookSecret),
     publicKey: publicKey || null,
+    isSandbox: accessToken.startsWith('TEST-'),
   };
 }
 
@@ -242,6 +282,7 @@ export function getCachedVerifiedPayment(
 
 export function clearVerifiedPaymentsCacheForTests(): void {
   verifiedPaymentsByReservationId.clear();
+  preferencesByCacheKey.clear();
 }
 
 export function resolveOrdersPaymentMethodType(
@@ -412,16 +453,7 @@ export async function processMercadoPagoPaymentOnServer(
     .slice(0, 48);
 
   const publicKey = (process.env.VITE_MP_PUBLIC_KEY || process.env.MP_PUBLIC_KEY || '').trim();
-  const tokenIsTest = accessToken.startsWith('TEST-');
-  const tokenIsLive = accessToken.startsWith('APP_USR-');
-  const pubIsTest = publicKey.startsWith('TEST-');
-  const pubIsLive = publicKey.startsWith('APP_USR-');
-  if ((tokenIsTest && pubIsLive) || (tokenIsLive && pubIsTest)) {
-    throw new MercadoPagoHttpError(
-      'Las credenciales de Mercado Pago están mezcladas (una es TEST- de prueba y la otra APP_USR- de producción). Usá ambas TEST- para pruebas o ambas APP_USR- activadas para producción.',
-      400
-    );
-  }
+  assertConsistentMercadoPagoCredentials(accessToken, publicKey);
 
   const mpResponse = await fetchImpl('https://api.mercadopago.com/v1/payments', {
     method: 'POST',
@@ -694,5 +726,286 @@ export async function handleMercadoPagoWebhookOnServer(
     paymentId: resolvedPaymentId,
     reservationId: reservationId || undefined,
     status: status || undefined,
+  };
+}
+
+export async function createMercadoPagoPreferenceOnServer(
+  input: CreateMercadoPagoPreferenceInput,
+  fetchImpl: typeof fetch = fetch
+): Promise<CreateMercadoPagoPreferenceResult> {
+  const accessToken = (process.env.MP_ACCESS_TOKEN || '').trim();
+  if (!accessToken) {
+    throw new MercadoPagoHttpError(
+      'MP_ACCESS_TOKEN no está configurado en el servidor. Agregalo en Settings > Secrets para cobrar con Mercado Pago.',
+      503
+    );
+  }
+
+  const publicKey = (process.env.VITE_MP_PUBLIC_KEY || process.env.MP_PUBLIC_KEY || '').trim();
+  assertConsistentMercadoPagoCredentials(accessToken, publicKey);
+
+  const { reservationId, eventId, eventTitle, partySize, unitPriceARS, payerEmail, bearerToken, appUrl } =
+    input;
+
+  if (!SAFE_ID_REGEX.test(reservationId)) {
+    throw new MercadoPagoHttpError('Identificador de reserva inválido.', 400);
+  }
+  if (!SAFE_ID_REGEX.test(eventId)) {
+    throw new MercadoPagoHttpError('Identificador de evento inválido.', 400);
+  }
+
+  const authoritativeEvent = await fetchAuthoritativeEventFromFirestore({
+    eventId,
+    bearerToken,
+    fetchImpl,
+  });
+
+  if (authoritativeEvent) {
+    if (authoritativeEvent.status && !['publicada', 'agotada'].includes(authoritativeEvent.status)) {
+      throw new MercadoPagoHttpError('El evento ya no se encuentra publicado para venta online.', 409);
+    }
+    if (
+      typeof authoritativeEvent.remainingCapacity === 'number' &&
+      authoritativeEvent.remainingCapacity < partySize
+    ) {
+      throw new MercadoPagoHttpError('No hay suficientes lugares disponibles para esta compra.', 409);
+    }
+  }
+
+  const resolvedUnitPrice =
+    authoritativeEvent?.ticketPriceARS !== undefined
+      ? authoritativeEvent.ticketPriceARS
+      : Number(unitPriceARS);
+
+  const transactionAmount = computeServerPaymentAmountARS({
+    ticketPriceARS: resolvedUnitPrice,
+    partySize,
+  });
+
+  const normalizedAppUrl =
+    appUrl && /^https:\/\/(?!localhost|127\.0\.0\.1)/i.test(appUrl)
+      ? appUrl.replace(/\/+$/, '')
+      : '';
+  const cacheKey = `${reservationId}:${transactionAmount}:${normalizedAppUrl}`;
+  const cached = preferencesByCacheKey.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const resolvedEmail = (payerEmail || 'espectador@degira.com.ar').trim();
+  const resolvedTitle = (authoritativeEvent?.title || eventTitle || 'Show en Vivo').slice(0, 120);
+
+  const prefPayload: Record<string, any> = {
+    items: [
+      {
+        id: eventId,
+        title: `DeGira - ${resolvedTitle} (${partySize} ${partySize === 1 ? 'entrada' : 'entradas'})`,
+        quantity: 1,
+        currency_id: 'ARS',
+        unit_price: transactionAmount,
+      },
+    ],
+    payer: {
+      email: resolvedEmail,
+    },
+    external_reference: reservationId,
+    metadata: {
+      reservation_id: reservationId,
+      event_id: eventId,
+      party_size: partySize,
+    },
+    payment_methods: {
+      excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }],
+      installments: 6,
+    },
+  };
+
+  if (normalizedAppUrl) {
+    const encodedRes = encodeURIComponent(reservationId);
+    prefPayload.back_urls = {
+      success: `${normalizedAppUrl}/?mp_return=success&reservation_id=${encodedRes}`,
+      pending: `${normalizedAppUrl}/?mp_return=pending&reservation_id=${encodedRes}`,
+      failure: `${normalizedAppUrl}/?mp_return=failure&reservation_id=${encodedRes}`,
+    };
+    prefPayload.auto_return = 'approved';
+    prefPayload.notification_url = `${normalizedAppUrl}/api/mercadopago/webhook`;
+  }
+
+  const prefResp = await fetchImpl('https://api.mercadopago.com/checkout/preferences', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(prefPayload),
+  });
+
+  const prefData: any = await prefResp.json().catch(() => ({}));
+  if (!prefResp.ok || !prefData?.id) {
+    const rawMsg =
+      prefData?.message ||
+      prefData?.cause?.[0]?.description ||
+      'No se pudo generar la preferencia de pago en Mercado Pago.';
+    throw new MercadoPagoHttpError(
+      rawMsg,
+      prefResp.status >= 400 && prefResp.status < 500 ? prefResp.status : 502
+    );
+  }
+
+  const result: CreateMercadoPagoPreferenceResult = {
+    ok: true,
+    preferenceId: String(prefData.id),
+    ...(isSafeMercadoPagoCheckoutUrl(prefData.init_point)
+      ? { initPoint: String(prefData.init_point).trim() }
+      : {}),
+    ...(isSafeMercadoPagoCheckoutUrl(prefData.sandbox_init_point)
+      ? { sandboxInitPoint: String(prefData.sandbox_init_point).trim() }
+      : {}),
+    transactionAmount,
+    reservationId,
+    isSandbox: accessToken.startsWith('TEST-'),
+  };
+
+  preferencesByCacheKey.set(cacheKey, result);
+  return result;
+}
+
+export async function verifyMercadoPagoPaymentForReservationOnServer(
+  params: {
+    reservationId: string;
+    paymentId?: string;
+  },
+  fetchImpl: typeof fetch = fetch
+): Promise<
+  | { found: false; reservationId: string }
+  | {
+      found: true;
+      paymentId: string;
+      reservationId: string;
+      eventId?: string;
+      status: string;
+      statusDetail: string;
+      transactionAmount: number;
+      paidAt?: string;
+      verificationToken?: string;
+      updatedAt?: string;
+      message: string;
+    }
+> {
+  const reservationId = String(params.reservationId || '').trim();
+  if (!SAFE_ID_REGEX.test(reservationId)) {
+    throw new MercadoPagoHttpError('Identificador de reserva inválido.', 400);
+  }
+
+  const cached = verifiedPaymentsByReservationId.get(reservationId);
+  if (cached && cached.status === 'approved') {
+    return {
+      found: true,
+      ...cached,
+      message: mapMercadoPagoStatusToSpanish(cached.status, cached.statusDetail),
+    };
+  }
+
+  const accessToken = (process.env.MP_ACCESS_TOKEN || '').trim();
+  if (!accessToken) {
+    return { found: false, reservationId };
+  }
+
+  const rawPaymentId = params.paymentId ? String(params.paymentId).trim() : '';
+  let candidatePayment: any = null;
+
+  if (rawPaymentId && /^[0-9a-zA-Z_-]{1,64}$/.test(rawPaymentId)) {
+    const resp = await fetchImpl(
+      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(rawPaymentId)}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (resp.ok) {
+      const p: any = await resp.json().catch(() => null);
+      if (p && String(p.external_reference || '').trim() === reservationId) {
+        candidatePayment = p;
+      }
+    }
+  }
+
+  if (!candidatePayment) {
+    const searchUrl = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(
+      reservationId
+    )}&sort=date_created&criteria=desc&limit=5`;
+    const searchResp = await fetchImpl(searchUrl, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (searchResp.ok) {
+      const searchJson: any = await searchResp.json().catch(() => null);
+      const results = Array.isArray(searchJson?.results) ? searchJson.results : [];
+      const matching = results.filter(
+        (p: any) => String(p?.external_reference || '').trim() === reservationId
+      );
+      candidatePayment =
+        matching.find((p: any) => String(p?.status || '').toLowerCase() === 'approved') ||
+        matching[0] ||
+        null;
+    }
+  }
+
+  if (!candidatePayment || !candidatePayment.id) {
+    if (cached) {
+      return {
+        found: true,
+        ...cached,
+        message: mapMercadoPagoStatusToSpanish(cached.status, cached.statusDetail),
+      };
+    }
+    return { found: false, reservationId };
+  }
+
+  const resolvedPaymentId = String(candidatePayment.id);
+  const status = String(candidatePayment.status || '').toLowerCase();
+  const statusDetail = String(candidatePayment.status_detail || '');
+  const transactionAmount = Number(candidatePayment.transaction_amount) || 0;
+  const paidAt = candidatePayment.date_approved || undefined;
+  const eventId = candidatePayment.metadata?.event_id
+    ? String(candidatePayment.metadata.event_id)
+    : undefined;
+
+  if (status === 'approved') {
+    const verificationToken = signVerificationToken({
+      paymentId: resolvedPaymentId,
+      reservationId,
+      status,
+      transactionAmount,
+    });
+    const record: VerifiedMercadoPagoPaymentRecord = {
+      paymentId: resolvedPaymentId,
+      reservationId,
+      eventId,
+      status,
+      statusDetail,
+      transactionAmount,
+      paidAt,
+      verificationToken,
+      updatedAt: new Date().toISOString(),
+    };
+    recordVerifiedPayment(record);
+    return {
+      found: true,
+      ...record,
+      message: mapMercadoPagoStatusToSpanish(status, statusDetail),
+    };
+  }
+
+  return {
+    found: true,
+    paymentId: resolvedPaymentId,
+    reservationId,
+    eventId,
+    status,
+    statusDetail,
+    transactionAmount,
+    paidAt,
+    message: mapMercadoPagoStatusToSpanish(status, statusDetail),
   };
 }

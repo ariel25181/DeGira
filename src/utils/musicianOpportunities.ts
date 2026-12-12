@@ -20,7 +20,7 @@ import type {
   UserRole,
   VenueProfile,
 } from '../types/index.ts';
-import { formatARS } from './bookingLogic.ts';
+import { formatARS, formatCachet } from './bookingLogic.ts';
 import { makeUniqueId } from './slotBidding.ts';
 
 export const DEFAULT_OPPORTUNITY_TIMEZONE = 'America/Argentina/Buenos_Aires';
@@ -452,12 +452,25 @@ export function validateEconomicTerms(params: {
     } else if (mode === 'porcentaje_entradas') {
       return {
         valid: false,
-        reason: 'Configurá el porcentaje de entradas o marcá "Porcentaje a negociar con el bar".',
+        reason: 'Configurá el porcentaje de entradas o marcá "Porcentaje a negociar entre músico y bar".',
       };
     }
   }
 
   return { valid: true };
+}
+
+function formatBeneficiaryDisplayName(party?: string, label?: string): string {
+  const custom = label?.trim();
+  if (custom) return custom;
+  const normalized = (party || 'musico').trim().toLowerCase();
+  if (normalized === 'bar' || normalized === 'anfitrion' || normalized === 'anfitrión') {
+    return 'el bar';
+  }
+  if (normalized === 'musico' || normalized === 'músico') {
+    return 'el músico';
+  }
+  return party?.trim() || 'el músico';
 }
 
 export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
@@ -475,10 +488,23 @@ export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
   }
   if (terms.percentageConfig) {
     const pct = terms.percentageConfig;
-    if (pct.isPendingNegotiation || pct.percentage === null) {
-      parts.push('% entradas a negociar');
+    const primaryParty = (pct.beneficiaryParty || 'musico').trim().toLowerCase();
+    const primaryName = formatBeneficiaryDisplayName(pct.beneficiaryParty);
+    if (pct.isPendingNegotiation || pct.percentage === null || pct.percentage === undefined) {
+      parts.push(`% de entradas para ${primaryName} (a negociar)`);
+    } else if (!pct.additionalShares || pct.additionalShares.length === 0) {
+      if (primaryParty === 'bar' || primaryParty === 'anfitrion' || primaryParty === 'anfitrión') {
+        parts.push(`${pct.percentage}% de entradas para el bar`);
+      } else if (primaryParty === 'musico' || primaryParty === 'músico') {
+        parts.push(`${pct.percentage}% de entradas para el músico`);
+      } else {
+        parts.push(`${pct.percentage}% de entradas para ${primaryName}`);
+      }
     } else {
-      parts.push(`${pct.percentage}% de entradas`);
+      const extraParts = pct.additionalShares.map(
+        (s) => `${s.percentage}% ${formatBeneficiaryDisplayName(s.beneficiaryParty, s.beneficiaryLabel)}`
+      );
+      parts.push(`${pct.percentage}% de entradas para ${primaryName} (${extraParts.join(', ')})`);
     }
   }
   if (terms.hatEnabled && terms.remunerationMode === 'mixto') {
@@ -486,6 +512,22 @@ export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
   }
 
   return parts.length > 0 ? parts.join(' + ') : REMUNERATION_MODE_LABELS[terms.remunerationMode];
+}
+
+export function formatEventOrBidRemuneration(params: {
+  economicTerms?: EconomicTerms;
+  amountARS?: number;
+  cachetType?: CachetMode;
+}): string {
+  const { economicTerms, amountARS = 0, cachetType } = params;
+  if (
+    economicTerms?.remunerationMode === 'porcentaje_entradas' &&
+    cachetType !== 'a_la_gorra' &&
+    amountARS === 0
+  ) {
+    return formatEconomicTermsSummary(economicTerms);
+  }
+  return formatCachet(amountARS, cachetType);
 }
 
 export function isOpportunityExpired(
@@ -2099,7 +2141,24 @@ export function computeExtendedBorderaux(
         liquidationBlockReason =
           liquidationBlockReason || 'La base de cálculo del porcentaje no fue definida.';
       } else {
-        percentageRate = pct.percentage;
+        const primaryParty = (pct.beneficiaryParty || 'musico').trim().toLowerCase();
+        const isMusicianPrimary = primaryParty === 'musico' || primaryParty === 'músico';
+        const isBarPrimary =
+          primaryParty === 'bar' || primaryParty === 'anfitrion' || primaryParty === 'anfitrión';
+        const explicitMusicianShare = (pct.additionalShares || []).find((s) => {
+          const k = (s.beneficiaryParty || '').trim().toLowerCase();
+          return k === 'musico' || k === 'músico';
+        });
+
+        const musicianPercentage = isMusicianPrimary
+          ? pct.percentage
+          : explicitMusicianShare
+          ? Math.max(0, Number(explicitMusicianShare.percentage) || 0)
+          : isBarPrimary
+          ? Math.max(0, 100 - pct.percentage)
+          : 0;
+
+        percentageRate = musicianPercentage;
         percentageCalculationBaseLabel = CALCULATION_BASE_LABELS[pct.calculationBase];
         let baseAmount = grossRevenueARS;
         if (pct.calculationBase === 'ingresos_netos_descuentos') {
@@ -2110,11 +2169,20 @@ export function computeExtendedBorderaux(
         ) {
           baseAmount = netRevenueARS;
         }
-        percentageAmountARS = Math.round((baseAmount * pct.percentage) / 100);
-        if (pct.minGuaranteedARS !== undefined && percentageAmountARS < pct.minGuaranteedARS) {
+        percentageAmountARS = Math.round((baseAmount * musicianPercentage) / 100);
+        if (
+          musicianPercentage > 0 &&
+          pct.minGuaranteedARS !== undefined &&
+          percentageAmountARS < pct.minGuaranteedARS
+        ) {
           percentageAmountARS = pct.minGuaranteedARS;
         }
-        if (pct.maxCapARS !== undefined && pct.maxCapARS > 0 && percentageAmountARS > pct.maxCapARS) {
+        if (
+          musicianPercentage > 0 &&
+          pct.maxCapARS !== undefined &&
+          pct.maxCapARS > 0 &&
+          percentageAmountARS > pct.maxCapARS
+        ) {
           percentageAmountARS = pct.maxCapARS;
         }
       }

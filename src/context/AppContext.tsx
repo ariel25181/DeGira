@@ -43,7 +43,8 @@ import {
   PublicEntryMode,
   OpportunityVisibility,
 } from '../types/index.ts';
-import { calculateNewRating, calculateNewBreakdown, formatARS, formatCachet, offsetIsoDate } from '../utils/bookingLogic.ts';
+import { calculateNewRating, calculateNewBreakdown, formatARS, offsetIsoDate } from '../utils/bookingLogic.ts';
+import { formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts';
 import {
   applyPaymentConfirmationToEvent,
   restoreCapacityOnReservationRelease,
@@ -89,6 +90,10 @@ import {
   sanitizeEventDemoLinks,
   validateEventDemoLinkInputs,
 } from '../utils/eventDemoLinks.ts';
+import {
+  canActorEditEventPhoto,
+  validateEventPhotoInput,
+} from '../utils/eventPhoto.ts';
 import {
   auth,
   testFirestoreConnection,
@@ -244,6 +249,7 @@ interface AppContextType {
   createEventProposal: (data: Omit<EventProposal, 'id' | 'createdAt' | 'eventCode' | 'remainingCapacity'>) => EventProposal;
   updateEventProposal: (id: string, updates: Partial<EventProposal>) => void;
   updateEventDemoLinks: (eventId: string, rawLinks: string[]) => { ok: boolean; message?: string };
+  updateEventPhoto: (eventId: string, rawPhotoUrl: string) => { ok: boolean; message?: string };
   publishEventProposal: (id: string) => void;
   approveAndPublishEvent: (proposalId: string) => void;
   cancelEventProposal: (eventId: string, reason?: string) => { ok: boolean; message?: string };
@@ -1796,7 +1802,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       transition.closedBids.forEach((closedBid) => {
         const slot = transition.updatedEvent.slots.find((s) => s.id === closedBid.slotId);
         const slotTime = slot ? `${slot.startTime} - ${slot.endTime}` : 'Horario solicitado';
-        const cachetLabel = formatCachet(closedBid.proposedCachetARS, closedBid.cachetType);
+        const cachetLabel = formatEventOrBidRemuneration({
+          economicTerms: slot?.agreedEconomicTerms || transition.updatedEvent.agreedEconomicTerms,
+          amountARS: closedBid.proposedCachetARS,
+          cachetType: closedBid.cachetType,
+        });
         const musician = musicians.find((m) => m.id === closedBid.musicianId);
         const musicianName = closedBid.musicianName || musician?.stageName || 'Músico';
 
@@ -1968,6 +1978,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         {
           ...(auditedUpdates.slots ? { slots: auditedUpdates.slots } : {}),
           ...(auditedUpdates.status ? { status: auditedUpdates.status } : {}),
+          ...(auditedUpdates.venuePhoto !== undefined ? { venuePhoto: auditedUpdates.venuePhoto } : {}),
           ...(auditedUpdates.demoLinks !== undefined ? { demoLinks: auditedUpdates.demoLinks } : {}),
           ...(auditedUpdates.remainingCapacity !== undefined ? { remainingCapacity: auditedUpdates.remainingCapacity } : {}),
           ...(auditedUpdates.cachetPaid !== undefined ? { cachetPaid: auditedUpdates.cachetPaid } : {}),
@@ -2042,6 +2053,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         eventId,
         {
           demoLinks: validation.sanitized,
+          lastActionAt: nowIso,
+          lastActionActor: actorName,
+          lastActionSummary: summary,
+        },
+        target,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    return { ok: true, message: summary };
+  };
+
+  const updateEventPhoto = (
+    eventId: string,
+    rawPhotoUrl: string
+  ): { ok: boolean; message?: string } => {
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'No se encontró el evento seleccionado.' };
+    }
+    if (
+      !canActorEditEventPhoto({
+        event: target,
+        role,
+        venueId: currentVenue?.id,
+        musicianId: currentMusician?.id,
+      })
+    ) {
+      return {
+        ok: false,
+        message: 'Solo el creador o el bar del evento puede modificar la foto.',
+      };
+    }
+
+    const validation = validateEventPhotoInput(rawPhotoUrl);
+    if (!validation.valid || !validation.sanitized) {
+      return {
+        ok: false,
+        message: validation.error || 'Revisá la foto ingresada.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorName =
+      role === 'musico' && currentMusician
+        ? currentMusician.stageName
+        : currentVenue?.name || target.venueName;
+    const summary = 'Foto del evento actualizada';
+
+    const nextEvents = eventProposalsRef.current.map((ev) =>
+      ev.id === eventId
+        ? {
+            ...ev,
+            venuePhoto: validation.sanitized!,
+            lastActionAt: nowIso,
+            lastActionActor: actorName,
+            lastActionSummary: summary,
+          }
+        : ev
+    );
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        {
+          venuePhoto: validation.sanitized,
           lastActionAt: nowIso,
           lastActionActor: actorName,
           lastActionSummary: summary,
@@ -2263,7 +2342,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const barEmail = resolveVenueEmail(targetEvent?.venueId, venuesRef.current);
     const musEmail = resolveMusicianEmail(mus.id);
-    const cachetSummary = formatCachet(effectiveCachetARS, effectiveCachetType);
+    const cachetSummary = formatEventOrBidRemuneration({
+      economicTerms: targetSlot?.agreedEconomicTerms || targetEvent?.agreedEconomicTerms,
+      amountARS: effectiveCachetARS,
+      cachetType: effectiveCachetType,
+    });
 
     sendProposalReceivedEmailToBar({
       barEmail,
@@ -2444,7 +2527,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const { updatedBid, updatedEvent, event, autoRejectedBids } = transition;
     const newProposedCachet = updatedBid.proposedCachetARS;
-    const newCachetLabel = formatCachet(newProposedCachet, updatedBid.cachetType);
+    const newCachetLabel = formatEventOrBidRemuneration({
+      economicTerms: event.agreedEconomicTerms,
+      amountARS: newProposedCachet,
+      cachetType: updatedBid.cachetType,
+    });
 
     slotBidsRef.current = transition.slotBids;
     setSlotBids(transition.slotBids);
@@ -5101,6 +5188,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createEventProposal,
         updateEventProposal,
         updateEventDemoLinks,
+        updateEventPhoto,
         publishEventProposal,
         approveAndPublishEvent,
         cancelEventProposal,

@@ -104,7 +104,7 @@ service cloud.firestore {
         && data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 140
         && isOptionalBoundedString(data, 'venueAddress', 200)
         && data.venueNeighborhood is string && data.venueNeighborhood.size() >= 1 && data.venueNeighborhood.size() <= 80
-        && isOptionalBoundedString(data, 'venuePhoto', 600)
+        && isOptionalBoundedString(data, 'venuePhoto', 180000)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10
@@ -472,7 +472,7 @@ service cloud.firestore {
             existing().status != 'archivado'
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'slots', 'status', 'isDirectEvent', 'demoLinks', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
+              'slots', 'status', 'isDirectEvent', 'venuePhoto', 'demoLinks', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
               'feedbackSentAt', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
@@ -518,19 +518,19 @@ service cloud.firestore {
             && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada']
             && incoming().slots.size() == existing().slots.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'slots', 'status', 'demoLinks', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
+              'slots', 'status', 'venuePhoto', 'demoLinks', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
           )
           ||
-          // Action 2c: Musician creator updates demoLinks on their confirmed originType == 'musico' event
+          // Action 2c: Musician creator updates demoLinks / venuePhoto on their confirmed originType == 'musico' event
           (
             existing().status != 'archivado'
             && existing().originType == 'musico'
             && incoming().status == existing().status
             && incoming().slots == existing().slots
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'demoLinks', 'lastActionAt', 'lastActionSummary',
+              'venuePhoto', 'demoLinks', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
           )

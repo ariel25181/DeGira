@@ -19,7 +19,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
-import { formatARS, formatCachet, formatDateBA, offsetIsoDate, sanitizeNumericInput } from '../utils/bookingLogic.ts';
+import { formatARS, formatDateBA, offsetIsoDate, sanitizeNumericInput } from '../utils/bookingLogic.ts';
 import { getPendingReviewsForRole } from '../utils/reviewEligibility.ts';
 import {
   detectMusicianDateClashes,
@@ -44,6 +44,7 @@ import {
 } from '../utils/eventHierarchy.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { MusicianOpportunitiesSection } from './opportunities/MusicianOpportunitiesSection.tsx';
+import { formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts';
 import type { CachetMode, EventProposal } from '../types/index.ts';
 
 interface AgreementsAndReviewsViewProps {
@@ -778,9 +779,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <span className="font-extrabold text-emerald-400 text-sm block whitespace-nowrap">
-                          {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                      <div className="text-right shrink-0 max-w-[48%]">
+                        <span className="font-extrabold text-emerald-400 text-xs sm:text-sm block leading-snug">
+                          {formatEventOrBidRemuneration({
+                            economicTerms: event?.agreedEconomicTerms,
+                            amountARS: bid.proposedCachetARS,
+                            cachetType: bid.cachetType,
+                          })}
                         </span>
                         <span
                           className={`mt-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] inline-block uppercase border ${
@@ -912,7 +917,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       <div className="space-y-1 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-[11px]">
                         {bid.history.map((h) => (
                           <div key={h.id} className="text-slate-300 break-words">
-                            <strong className="text-amber-400">{h.actorName}:</strong> {h.note} ({formatCachet(h.cachetARS, h.cachetType)})
+                            <strong className="text-amber-400">{h.actorName}:</strong> {h.note} ({formatEventOrBidRemuneration({
+                              economicTerms: event?.agreedEconomicTerms,
+                              amountARS: h.cachetARS,
+                              cachetType: h.cachetType,
+                            })})
                           </div>
                         ))}
                       </div>
@@ -1736,9 +1745,15 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-400 text-[10px] uppercase font-semibold block">Caché Propuesto</span>
+                        <span className="text-slate-400 text-[10px] uppercase font-semibold block">
+                          {event?.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas' ? 'Condición Propuesta' : 'Caché Propuesto'}
+                        </span>
                         <strong className="text-emerald-400 font-black">
-                          {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                          {formatEventOrBidRemuneration({
+                            economicTerms: slot?.agreedEconomicTerms || event?.agreedEconomicTerms,
+                            amountARS: bid.proposedCachetARS,
+                            cachetType: bid.cachetType,
+                          })}
                         </strong>
                       </div>
                     </div>
@@ -1775,7 +1790,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           {bid.status === 'contraoferta_bar' && (
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs text-cyan-300 font-bold">
-                                Contraoferta: {formatCachet(bid.proposedCachetARS, bid.cachetType)}
+                                Contraoferta: {formatEventOrBidRemuneration({
+                                  economicTerms: slot?.agreedEconomicTerms || event?.agreedEconomicTerms,
+                                  amountARS: bid.proposedCachetARS,
+                                  cachetType: bid.cachetType,
+                                })}
                               </span>
                               <button
                                 onClick={() => {

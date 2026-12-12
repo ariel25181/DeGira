@@ -247,6 +247,50 @@ test('buildDirectPaymentSummary and buildPrefilledOpportunityDraftFromDirectEven
   assert.match(summaryHat, /A la gorra/);
   assert.match(summaryHat, /\$ 0/);
 
+  const summaryPctMus = buildDirectPaymentSummary({
+    economicTerms: {
+      remunerationMode: 'porcentaje_entradas',
+      currency: 'ARS',
+      percentageConfig: {
+        percentage: 75,
+        isPendingNegotiation: false,
+        beneficiaryParty: 'musico',
+        calculationBase: 'ingresos_brutos',
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas',
+        refundsPolicy: 'descontar_devoluciones',
+        settlementTiming: 'post_evento_24h',
+        currency: 'ARS',
+      },
+    },
+    publicEntryMode: 'paga',
+    ticketPriceARS: 10000,
+  });
+  assert.match(summaryPctMus, /75% de entradas para el músico/);
+  assert.doesNotMatch(summaryPctMus, /25%\s*bar/i);
+
+  const summaryPctBar = buildDirectPaymentSummary({
+    economicTerms: {
+      remunerationMode: 'porcentaje_entradas',
+      currency: 'ARS',
+      percentageConfig: {
+        percentage: 25,
+        isPendingNegotiation: false,
+        beneficiaryParty: 'bar',
+        calculationBase: 'ingresos_brutos',
+        includeServiceFees: false,
+        promoTicketsPolicy: 'excluidas',
+        refundsPolicy: 'descontar_devoluciones',
+        settlementTiming: 'post_evento_24h',
+        currency: 'ARS',
+      },
+    },
+    publicEntryMode: 'paga',
+    ticketPriceARS: 10000,
+  });
+  assert.match(summaryPctBar, /25% de entradas para el bar/);
+  assert.doesNotMatch(summaryPctBar, /75%\s*músico/i);
+
   const ev = makeDirectEvent();
   const draft = buildPrefilledOpportunityDraftFromDirectEvent(ev, {
     membersCount: 5,

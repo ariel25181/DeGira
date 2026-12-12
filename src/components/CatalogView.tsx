@@ -20,6 +20,7 @@ import {
   Headphones,
   Disc3,
   CreditCard,
+  Camera,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { LiveShowConfirmed, EventProposal, MusicGenre, MusicianProfile, PublicEventReservation } from '../types/index.ts';
@@ -36,6 +37,12 @@ import {
 } from '../utils/eventDemoLinks.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
+import { EventPhotoEditor } from './common/EventPhotoEditor.tsx';
+import {
+  canActorEditEventPhoto,
+  DEFAULT_EVENT_PHOTO,
+  resolveEventPhotoUrl,
+} from '../utils/eventPhoto.ts';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -82,12 +89,19 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     venues,
     musicians,
     role,
+    currentVenue,
+    currentMusician,
+    updateEventPhoto,
     createPublicEventReservation,
     confirmMercadoPagoReservationPayment,
     getAuthIdToken,
     joinEventWaitlist,
     currentPublicUser,
   } = useApp();
+
+  const [editingCatalogPhotoEventId, setEditingCatalogPhotoEventId] = useState<string | null>(null);
+  const [editingCatalogPhotoUrl, setEditingCatalogPhotoUrl] = useState<string>('');
+  const [editingCatalogPhotoError, setEditingCatalogPhotoError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNeighborhood, setSelectedNeighborhood] = useState('Todos');
@@ -316,8 +330,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 {/* Photo & Badges */}
                 <div className="relative h-44 w-full bg-slate-950 overflow-hidden">
                   <img
-                    src={event.venuePhoto}
+                    src={resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO)}
                     alt={event.title}
+                    data-testid={`catalog-event-photo-${event.id}`}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent" />
@@ -365,15 +380,91 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       <h3 className="text-lg font-bold text-slate-100 font-display group-hover:text-amber-400 transition-colors">
                         {event.title}
                       </h3>
-                      {event.isDirectEvent && (
-                        <span
-                          data-testid={`catalog-direct-badge-${event.id}`}
-                          className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold"
-                        >
-                          Evento Directo • Ticketera
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {event.isDirectEvent && (
+                          <span
+                            data-testid={`catalog-direct-badge-${event.id}`}
+                            className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold"
+                          >
+                            Evento Directo • Ticketera
+                          </span>
+                        )}
+                        {canActorEditEventPhoto({
+                          event,
+                          role,
+                          venueId: currentVenue?.id,
+                          musicianId: currentMusician?.id,
+                        }) &&
+                          editingCatalogPhotoEventId !== event.id && (
+                            <button
+                              type="button"
+                              data-testid={`catalog-edit-event-photo-btn-${event.id}`}
+                              onClick={() => {
+                                setEditingCatalogPhotoEventId(event.id);
+                                setEditingCatalogPhotoUrl(
+                                  resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO)
+                                );
+                                setEditingCatalogPhotoError(null);
+                              }}
+                              className="min-h-[30px] px-2.5 py-0.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Camera className="w-3 h-3 shrink-0" />
+                              <span>Cambiar foto</span>
+                            </button>
+                          )}
+                      </div>
                     </div>
+                    {editingCatalogPhotoEventId === event.id && (
+                      <div
+                        data-testid={`catalog-edit-event-photo-panel-${event.id}`}
+                        className="mt-2.5 space-y-2"
+                      >
+                        <EventPhotoEditor
+                          photoUrl={editingCatalogPhotoUrl}
+                          onChange={(nextUrl) => {
+                            setEditingCatalogPhotoUrl(nextUrl);
+                            if (editingCatalogPhotoError) setEditingCatalogPhotoError(null);
+                          }}
+                          defaultPhotoUrl={DEFAULT_EVENT_PHOTO}
+                          label="Cambiar foto del evento"
+                          helperText="Subí una foto o pegá una URL https:// para actualizar esta portada."
+                          testIdPrefix={`catalog-edit-photo-${event.id}`}
+                          accent="amber"
+                          errorMessage={editingCatalogPhotoError}
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            data-testid={`catalog-save-event-photo-btn-${event.id}`}
+                            onClick={() => {
+                              const res = updateEventPhoto(event.id, editingCatalogPhotoUrl);
+                              if (!res.ok) {
+                                setEditingCatalogPhotoError(
+                                  res.message || 'No se pudo actualizar la foto.'
+                                );
+                                return;
+                              }
+                              setEditingCatalogPhotoEventId(null);
+                              setEditingCatalogPhotoError(null);
+                            }}
+                            className="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-colors"
+                          >
+                            Guardar foto
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`catalog-cancel-event-photo-btn-${event.id}`}
+                            onClick={() => {
+                              setEditingCatalogPhotoEventId(null);
+                              setEditingCatalogPhotoError(null);
+                            }}
+                            className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-colors"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <p className="text-xs text-amber-400 font-medium mt-0.5">
                       {event.directEventType ? `${event.directEventType} • ` : ''}
                       {event.targetGenres.join(', ')}
