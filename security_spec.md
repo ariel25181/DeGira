@@ -5,8 +5,8 @@
 2. **Event & Slot Referential Integrity**: Every `slotBid`, `publicEventReservation`, and `review360` MUST reference an existing `eventProposals/{eventId}` document via `exists()`.
 3. **Immutable Ownership & Identifiers**: `id`, `ownerUid`, `createdAt`, `createdAtTimestamp`, and parent IDs (`eventId`, `venueId`) cannot be reassigned after creation.
 4. **Temporal Integrity**: `createdAtTimestamp == request.time` on creation and `updatedAtTimestamp == request.time` on updates.
-5. **No PII Exposure**: Personal email addresses and phone numbers are never stored on shared `venues`, `eventProposals`, `slotBids`, `publicEventReservations`, or `reviews360` documents.
-6. **Terminal State Locking**: Rejected (`rechazada`) or accepted (`aceptada`) bids and confirmed (`confirmada`) / expired (`expirada`) / cancelled (`cancelada`) reservations enforce strict action-based key allowlists and terminal protection.
+5. **Strict PII Isolation**: Personal emails, DNI, CUIT/CUIL, phones, and CBU/Alias payout coordinates are NEVER stored on shared `venues`, `eventProposals`, `slotBids`, `publicEventReservations`, or `reviews360` documents. Private host/musician fiscal and trust records live strictly in `venueFiscalProfiles/{venueId}` and `musicianTrustProfiles/{musicianId}`, readable/writable exclusively by `existing().ownerUid == request.auth.uid` (no demo read exemption).
+6. **Terminal State & Post-Show Settlement Locking**: Rejected (`rechazada`) or accepted (`aceptada`) bids and confirmed (`confirmada`) / expired (`expirada`) / cancelled (`cancelada`) reservations enforce strict action-based key allowlists, terminal protection, and valid refund enums (`none | partial | full`, `cancelledBy: buyer | bar`). Archived shows (`status == 'archivado'`) strictly limit updates to post-show settlement confirmation, manual Bar invoices (`barInvoices`), refunds, and feedback audit keys.
 
 ## Dirty Dozen Adversarial Payloads (Must Return PERMISSION_DENIED)
 1. **Unauthenticated Create**: Creating an `eventProposals` doc when `request.auth == null`.
@@ -20,4 +20,4 @@
 9. **Immutable Timestamp / Owner Tampering**: Updating `eventProposals/{eventId}` and changing `ownerUid` or `createdAtTimestamp`.
 10. **Forged Server Timestamp**: Creating a doc with a backdated `createdAtTimestamp` (`!= request.time`).
 11. **Accepted Bid Re-opening**: Attempting to revert an already `'aceptada'` or `'rechazada'` bid back to `'pendiente_bar'`.
-12. **Blanket Unbounded Collection List**: Querying `publicEventReservations` as an unrelated spectator who is neither the reservation owner nor the venue host.
+12. **Cross-Account PII Read**: Attempting `get` or `list` on `venueFiscalProfiles/{venueId}` or `musicianTrustProfiles/{musicianId}` when `existing().ownerUid != request.auth.uid`, or querying `publicEventReservations` as an unrelated spectator.

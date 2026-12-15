@@ -93,15 +93,15 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-950/40 via-slate-900 to-slate-900">
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-100 font-display">
+              <h3 className="text-lg font-bold text-white font-display">
                 Publicar Convocatoria para Músicos
               </h3>
               <p className="text-xs text-slate-400">
@@ -112,30 +112,30 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
           <button
             onClick={onClose}
             aria-label="Cerrar modal de convocatoria"
-            className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-full transition-colors"
+            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-5 flex-1 text-slate-200">
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-5 flex-1 text-slate-300 bg-slate-900">
           {/* Date & Soundcheck */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+              <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
                 Fecha del Show
               </label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
                 required
               />
             </div>
             <div>
-              <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+              <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
                 Horario de Prueba de Sonido
               </label>
               <div className="relative">
@@ -145,7 +145,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
                   value={soundcheckTime}
                   onChange={(e) => setSoundcheckTime(e.target.value)}
                   placeholder="ej. 19:00 hs"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                   required
                 />
               </div>
@@ -154,7 +154,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
 
           {/* Show Schedule */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Horario del Show en Vivo
             </label>
             <input
@@ -162,24 +162,24 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
               value={showTime}
               onChange={(e) => setShowTime(e.target.value)}
               placeholder="ej. 21:30 a 23:00 (2 sets)"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
               required
             />
           </div>
 
           {/* Cachet Offer */}
-          <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80 space-y-3">
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-300">
+          <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800 space-y-3">
+            <label className="block text-xs uppercase font-bold tracking-wider text-white">
               Remuneración / Caché Ofrecido a los Músicos
             </label>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setCachetType('fijo_mas_consumo')}
-                className={`py-2 px-3 rounded-lg border text-left font-medium transition-colors ${
+                className={`py-2 px-3 rounded-xl border text-left font-semibold transition-colors ${
                   cachetType === 'fijo_mas_consumo'
-                    ? 'border-amber-500 bg-amber-500/10 text-amber-300'
-                    : 'border-slate-800 bg-slate-900 text-slate-400'
+                    ? 'border-amber-500 bg-amber-500 text-slate-950 font-bold'
+                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
                 }`}
               >
                 💵 Fijo + Cena/Consumo
@@ -187,10 +187,10 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
               <button
                 type="button"
                 onClick={() => setCachetType('fijo')}
-                className={`py-2 px-3 rounded-lg border text-left font-medium transition-colors ${
+                className={`py-2 px-3 rounded-xl border text-left font-semibold transition-colors ${
                   cachetType === 'fijo'
-                    ? 'border-amber-500 bg-amber-500/10 text-amber-300'
-                    : 'border-slate-800 bg-slate-900 text-slate-400'
+                    ? 'border-amber-500 bg-amber-500 text-slate-950 font-bold'
+                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
                 }`}
               >
                 💵 Fijo exclusivamente
@@ -206,7 +206,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
                 value={cachetAmountText}
                 onChange={(e) => setCachetAmountText(sanitizeNumericInput(e.target.value))}
                 placeholder="Monto en ARS"
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-emerald-400 font-bold focus:outline-none focus:border-amber-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-3 text-sm text-emerald-400 font-bold placeholder-slate-500 focus:outline-none focus:border-amber-500"
                 required
               />
             </div>
@@ -216,13 +216,13 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
               value={cachetDetails}
               onChange={(e) => setCachetDetails(e.target.value)}
               placeholder="Detalle: cena incluida, 2 pintas por persona, pago en mano al finalizar..."
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
 
           {/* Genres Sought */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Géneros musicales buscados
             </label>
             <div className="flex flex-wrap gap-2">
@@ -233,13 +233,13 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
                     type="button"
                     key={genre}
                     onClick={() => toggleGenre(genre)}
-                    className={`text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center space-x-1 ${
+                    className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors flex items-center space-x-1 ${
                       isSelected
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
-                        : 'bg-slate-800/60 text-slate-400 border-slate-700/60 hover:text-slate-300'
+                        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
                     }`}
                   >
-                    {isSelected && <Check className="w-3 h-3 text-amber-400" />}
+                    {isSelected && <Check className="w-3 h-3 text-slate-950" />}
                     <span>{genre}</span>
                   </button>
                 );
@@ -249,7 +249,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
 
           {/* Backline / Equipment */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Equipamiento técnico que provee el local
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -260,15 +260,15 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
                     type="button"
                     key={item}
                     onClick={() => toggleBackline(item)}
-                    className={`p-2 rounded-lg border text-left flex items-center space-x-2 transition-colors ${
+                    className={`p-2.5 rounded-xl border text-left flex items-center space-x-2 transition-colors ${
                       isSelected
-                        ? 'bg-slate-800 text-slate-100 border-amber-500/40'
-                        : 'bg-slate-950/60 text-slate-400 border-slate-800'
+                        ? 'bg-amber-500/15 text-amber-200 border-amber-500/40 font-semibold'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
                     }`}
                   >
                     <div
                       className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
-                        isSelected ? 'bg-amber-500 text-slate-950 font-bold' : 'border border-slate-700'
+                        isSelected ? 'bg-amber-500 text-slate-950 font-bold' : 'border border-slate-600 bg-slate-900'
                       }`}
                     >
                       {isSelected && <Check className="w-3 h-3" />}
@@ -282,7 +282,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
 
           {/* Special Notes */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Descripción o requisitos especiales
             </label>
             <textarea
@@ -290,7 +290,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
               value={specialNotes}
               onChange={(e) => setSpecialNotes(e.target.value)}
               placeholder="Describí la onda del lugar, tipo de público (familiar, parejas, melómano), volumen permitido, etc."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
 
@@ -298,7 +298,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold rounded-xl shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center space-x-2"
+              className="w-full py-3.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl shadow-sm transition-all flex items-center justify-center space-x-2"
             >
               <Plus className="w-4 h-4" />
               <span>Publicar Convocatoria en DeGira</span>

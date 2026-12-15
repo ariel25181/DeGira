@@ -187,7 +187,7 @@ describe('Mercado Pago Checkout UI integration', () => {
     delete (window as any).MercadoPago;
   });
 
-  it('shows clear config banner and allows fallback to transfer when MP keys are not configured', async () => {
+  it('shows clear config banner without transfer fallback when MP keys are not configured on paid Bar event', async () => {
     globalThis.fetch = (async (url: string | URL | Request) => {
       if (String(url).includes('/api/mercadopago/config')) {
         return new Response(
@@ -240,15 +240,11 @@ describe('Mercado Pago Checkout UI integration', () => {
 
     screen.getByTestId('mp-config-pending-banner');
     assert.ok(screen.getByTestId('mp-config-pending-banner').textContent?.includes('MP_ACCESS_TOKEN'));
-
-    // Switching via fallback button shows bank transfer code
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('mp-fallback-transfer-btn'));
-    });
-    screen.getByText(/Código del bar para transferir:/i);
+    // Paid Bar events only accept Mercado Pago online (no transfer fallback button)
+    assert.strictEqual(screen.queryByTestId('mp-fallback-transfer-btn'), null);
   });
 
-  it('approves Mercado Pago Brick payment in Cartelera, emits QR, and deducts remainingCapacity on musician direct event', async () => {
+  it('approves Mercado Pago Brick payment in Cartelera, emits QR, deducts remainingCapacity on Bar event, and enforces $0 on musician events', async () => {
     let capturedBrickOnSubmit: ((submission: any) => Promise<void>) | null = null;
 
     (window as any).MercadoPago = class MockMercadoPago {
@@ -272,7 +268,7 @@ describe('Mercado Pago Checkout UI integration', () => {
             enabled: true,
             hasAccessToken: true,
             hasWebhookSecret: true,
-            publicKey: 'TEST-PK-123',
+            publicKey: 'APP_USR-PK-123',
           }),
           { status: 200 }
         );
@@ -299,14 +295,17 @@ describe('Mercado Pago Checkout UI integration', () => {
       render(
         <SessionProvider client={mockClient}>
           <AppProvider>
-            <MpCatalogHarness ticketPriceARS={10000} musicianDirect={true} />
+            <MpCatalogHarness ticketPriceARS={10000} musicianDirect={false} />
           </AppProvider>
         </SessionProvider>
       );
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId('mp-login-mus1'));
+      fireEvent.click(screen.getByTestId('mp-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mp-create-venue'));
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('mp-create-paid-event'));
@@ -349,7 +348,7 @@ describe('Mercado Pago Checkout UI integration', () => {
     screen.getByTestId('mp-ticket-qr-code');
     assert.ok(screen.getByText(/Comprobante MP #987654321/i));
 
-    // Remaining capacity deducted from 50 -> 48 on musician direct event!
+    // Remaining capacity deducted from 50 -> 48
     assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':48__'));
     assert.ok(screen.getByTestId('mp-harness-state').textContent?.includes(':confirmada:mercadopago'));
 

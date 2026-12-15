@@ -1,3 +1,25 @@
+import type {
+  AirbnbCancellationTier,
+  IvaCondition,
+  BarInvoiceType,
+  PostShowOutcome,
+  VenueFiscalProfile,
+  MusicianTrustProfile,
+  PostShowConfirmation,
+  BarManualInvoice,
+} from '../domain/cuentaYOrdenRules';
+
+export type {
+  AirbnbCancellationTier,
+  IvaCondition,
+  BarInvoiceType,
+  PostShowOutcome,
+  VenueFiscalProfile,
+  MusicianTrustProfile,
+  PostShowConfirmation,
+  BarManualInvoice,
+};
+
 export type UserRole = 'musico' | 'bar' | 'espectador';
 
 export type NeighborhoodBA =
@@ -66,6 +88,8 @@ export interface VenueProfile {
   };
   venueCbuAlias?: string;
   ownerBarId?: string;
+  cancellationPolicy?: AirbnbCancellationTier;
+  cuentaYOrdenEnabled?: boolean;
   defaultRiderTemplate?: EventRider;
   reviews: Review[];
 }
@@ -496,6 +520,10 @@ export interface EventProposal {
   feedbackSentAt?: string; // disparo automático post evento
   cancelDaysBefore?: number; // Días mínimos previos al evento para poder cancelar (opcional; vacío = solo urgencia a admin)
   cancelledAt?: string;
+  cancellationPolicy?: AirbnbCancellationTier;
+  postShowConfirmation?: PostShowConfirmation;
+  barInvoices?: BarManualInvoice[];
+  mpEscrowCustody?: boolean;
   lastActionAt?: string;
   lastActionSummary?: string;
   lastActionActor?: string;
@@ -577,6 +605,11 @@ export interface PublicEventReservation {
   checkInStatus?: 'pending' | 'checked_in';
   checkedInAt?: string;
   rejectionReason?: string;
+  refundStatus?: 'none' | 'partial' | 'full';
+  refundAmountARS?: number;
+  refundId?: string;
+  cancelledAt?: string;
+  cancelledBy?: 'buyer' | 'bar';
   createdAt: string;
 }
 

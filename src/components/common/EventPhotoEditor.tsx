@@ -38,8 +38,8 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
   const effectiveError = errorMessage || localError;
   const accentBtnClass =
     accent === 'cyan'
-      ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-200'
-      : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-200';
+      ? 'bg-cyan-500 hover:bg-cyan-400 border-cyan-500 text-slate-950'
+      : 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950';
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -73,9 +73,9 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
     Boolean(defaultPhotoUrl) && photoUrl.trim() !== '' && photoUrl.trim() !== defaultPhotoUrl.trim();
 
   return (
-    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 text-xs">
+    <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-white">
           <Camera className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>{label}</span>
         </span>
@@ -87,7 +87,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
               setLocalError(null);
               onChange(defaultPhotoUrl);
             }}
-            className="text-[11px] font-semibold text-slate-400 hover:text-slate-200 inline-flex items-center gap-1"
+            className="text-[11px] font-semibold text-slate-400 hover:text-white inline-flex items-center gap-1"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Usar foto por defecto</span>
@@ -100,7 +100,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
           src={previewSrc}
           alt={label}
           data-testid={`${testIdPrefix}-preview`}
-          className="w-24 h-16 rounded-xl object-cover border border-slate-700 bg-slate-900 shrink-0"
+          className="w-24 h-16 rounded-xl object-cover border border-slate-700 bg-slate-950 shrink-0"
         />
 
         <div className="flex-1 space-y-2 min-w-0">
@@ -131,7 +131,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
                 setShowUrlField((prev) => !prev);
                 setLocalError(null);
               }}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <Link2 className="w-3.5 h-3.5 shrink-0" />
               <span>{showUrlField ? 'Ocultar enlace' : 'Pegar URL de foto'}</span>
@@ -153,7 +153,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
               if (localError) setLocalError(null);
             }}
             placeholder="https://... (enlace directo a la imagen)"
-            className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+            className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
           />
           <button
             type="button"
@@ -169,7 +169,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
       {effectiveError && (
         <p
           data-testid={`${testIdPrefix}-error`}
-          className="text-[11px] text-rose-300 font-semibold"
+          className="text-[11px] text-rose-400 font-semibold"
         >
           {effectiveError}
         </p>

@@ -1,0 +1,611 @@
+import {
+  DEFAULT_CANCELLATION_POLICY,
+  PLATFORM_COMMISSION_PERCENT,
+  POST_SHOW_CONFIRMATION_DELAY_MS,
+  type AirbnbCancellationTier,
+} from '../config/platformConfig';
+
+export type { AirbnbCancellationTier };
+
+export type IvaCondition =
+  | 'responsable_inscripto'
+  | 'monotributo'
+  | 'exento'
+  | 'consumidor_final';
+
+export type BarInvoiceType = 'A' | 'B' | 'C';
+export type PostShowOutcome = 'completed_ok' | 'had_issues';
+
+export interface VenueFiscalProfile {
+  venueId: string;
+  ownerUserId: string;
+  ownerFullName: string;
+  ownerDni: string;
+  ownerPhone: string;
+  cuit: string;
+  razonSocial: string;
+  ivaCondition: IvaCondition;
+  puntoVenta: string;
+  payoutCbuOrAlias: string;
+  payoutHolderName: string;
+  defaultCancellationPolicy: AirbnbCancellationTier;
+  mandateAccepted: boolean;
+  mandateAcceptedAt?: string;
+  address?: string;
+  neighborhood?: string;
+  capacity?: number;
+  photoCount?: number;
+  houseRules?: string;
+  backlineSummary?: string;
+  updatedAt: string;
+}
+
+export interface MusicianTrustProfile {
+  musicianId: string;
+  ownerUserId: string;
+  responsibleFullName: string;
+  dni: string;
+  phone: string;
+  streamingOrSocialUrl: string;
+  technicalRiderSummary: string;
+  payoutAccountType: 'mercadopago' | 'banco';
+  payoutCbuOrAlias: string;
+  payoutHolderName: string;
+  payoutCuil: string;
+  trustAccepted: boolean;
+  updatedAt: string;
+}
+
+export interface PostShowConfirmation {
+  confirmed: boolean;
+  outcome: PostShowOutcome;
+  description: string;
+  confirmedAt: string;
+  confirmedByUserId: string;
+  notifiedMusiciansAt?: string;
+  notifiedAdminsAt?: string;
+}
+
+export interface BarManualInvoice {
+  id: string;
+  invoiceType: BarInvoiceType;
+  puntoVenta: string;
+  invoiceNumber: string;
+  issuedDate: string;
+  amountARS: number;
+  notes?: string;
+  createdAt: string;
+  createdByUserId: string;
+}
+
+export const AIRBNB_POLICY_DETAILS: Record<
+  AirbnbCancellationTier,
+  { label: string; shortLabel: string; summary: string; rules: string[] }
+> = {
+  flexible: {
+    label: 'Política Flexible (estilo Airbnb)',
+    shortLabel: 'Flexible · 100% hasta 24 h',
+    summary: 'Reembolso del 100% hasta 24 h antes del show.',
+    rules: [
+      '100% de reembolso si cancelás al menos 24 horas antes del inicio del show.',
+      '0% de reembolso dentro de las últimas 24 horas previas al show.',
+      '100% de reembolso automático si el bar cancela o reprograma el evento.',
+    ],
+  },
+  moderada: {
+    label: 'Política Moderada (estilo Airbnb)',
+    shortLabel: 'Moderada · 100% ≥5d / 50% ≥24h',
+    summary: '100% hasta 5 días antes; 50% entre 5 días y 24 h; 0% <24 h.',
+    rules: [
+      '100% de reembolso hasta 5 días antes del show (o dentro de las 24 h de la compra si faltan +72 h).',
+      '50% de reembolso si cancelás entre 5 días y 24 horas antes del show.',
+      '0% de reembolso dentro de las últimas 24 horas previas al show.',
+      '100% de reembolso automático si el bar cancela o reprograma el evento.',
+    ],
+  },
+  estricta: {
+    label: 'Política Estricta (estilo Airbnb)',
+    shortLabel: 'Estricta · 100% ≥7d / 50% ≥48h',
+    summary: '100% hasta 7 días antes; 50% entre 7 días y 48 h; 0% <48 h.',
+    rules: [
+      '100% de reembolso hasta 7 días antes del show (o dentro de las 24 h de la compra si faltan +72 h).',
+      '50% de reembolso si cancelás entre 7 días y 48 horas antes del show.',
+      '0% de reembolso dentro de las últimas 48 horas previas al show.',
+      '100% de reembolso automático si el bar cancela o reprograma el evento.',
+    ],
+  },
+};
+
+export interface RefundCalculationInput {
+  policy?: AirbnbCancellationTier;
+  ticketTotalARS: number;
+  eventStartIso: string;
+  cancelledAtIso?: string;
+  purchasedAtIso?: string;
+  cancelledBy: 'buyer' | 'bar';
+}
+
+export interface RefundCalculationResult {
+  policy: AirbnbCancellationTier;
+  refundPercent: number;
+  refundAmountARS: number;
+  penaltyAmountARS: number;
+  ruleApplied: string;
+}
+
+export function calculateAirbnbTicketRefund(input: RefundCalculationInput): RefundCalculationResult {
+  const policy = input.policy || DEFAULT_CANCELLATION_POLICY;
+  const total = Math.max(0, Math.round(Number(input.ticketTotalARS) || 0));
+  if (total === 0) {
+    return {
+      policy,
+      refundPercent: 0,
+      refundAmountARS: 0,
+      penaltyAmountARS: 0,
+      ruleApplied: 'Entrada sin cargo ($ 0)',
+    };
+  }
+
+  if (input.cancelledBy === 'bar') {
+    return {
+      policy,
+      refundPercent: 100,
+      refundAmountARS: total,
+      penaltyAmountARS: 0,
+      ruleApplied: 'Cancelación por el bar: reembolso total 100%',
+    };
+  }
+
+  const eventStartMs = Date.parse(input.eventStartIso);
+  const cancelledAtMs = input.cancelledAtIso ? Date.parse(input.cancelledAtIso) : Date.now();
+  const hoursUntilEvent = Number.isFinite(eventStartMs)
+    ? (eventStartMs - cancelledAtMs) / (60 * 60 * 1000)
+    : 0;
+
+  if (input.purchasedAtIso) {
+    const purchasedMs = Date.parse(input.purchasedAtIso);
+    if (Number.isFinite(purchasedMs)) {
+      const hoursSincePurchase = (cancelledAtMs - purchasedMs) / (60 * 60 * 1000);
+      if (hoursSincePurchase >= 0 && hoursSincePurchase <= 24 && hoursUntilEvent >= 72) {
+        return {
+          policy,
+          refundPercent: 100,
+          refundAmountARS: total,
+          penaltyAmountARS: 0,
+          ruleApplied: 'Período de gracia Airbnb (dentro de 24 h de compra y +72 h al show): 100%',
+        };
+      }
+    }
+  }
+
+  let refundPercent = 0;
+  let ruleApplied = '';
+
+  if (policy === 'flexible') {
+    if (hoursUntilEvent >= 24) {
+      refundPercent = 100;
+      ruleApplied = 'Política Flexible (≥24 h antes del show): 100%';
+    } else {
+      refundPercent = 0;
+      ruleApplied = 'Política Flexible (<24 h antes del show): sin reembolso';
+    }
+  } else if (policy === 'moderada') {
+    if (hoursUntilEvent >= 120) {
+      refundPercent = 100;
+      ruleApplied = 'Política Moderada (≥5 días antes del show): 100%';
+    } else if (hoursUntilEvent >= 24) {
+      refundPercent = 50;
+      ruleApplied = 'Política Moderada (entre 5 días y 24 h antes): 50%';
+    } else {
+      refundPercent = 0;
+      ruleApplied = 'Política Moderada (<24 h antes del show): sin reembolso';
+    }
+  } else {
+    if (hoursUntilEvent >= 168) {
+      refundPercent = 100;
+      ruleApplied = 'Política Estricta (≥7 días antes del show): 100%';
+    } else if (hoursUntilEvent >= 48) {
+      refundPercent = 50;
+      ruleApplied = 'Política Estricta (entre 7 días y 48 h antes): 50%';
+    } else {
+      refundPercent = 0;
+      ruleApplied = 'Política Estricta (<48 h antes del show): sin reembolso';
+    }
+  }
+
+  const refundAmountARS = Math.round((total * refundPercent) / 100);
+  const penaltyAmountARS = Math.max(0, total - refundAmountARS);
+
+  return {
+    policy,
+    refundPercent,
+    refundAmountARS,
+    penaltyAmountARS,
+    ruleApplied,
+  };
+}
+
+export function canMusicianUseEntryMode(
+  entryMode?: string,
+  ticketPriceARS?: number
+): { ok: boolean; reason?: string } {
+  const normalizedPrice = Number(ticketPriceARS ?? 0);
+  if (entryMode === 'paga' || normalizedPrice > 0) {
+    return {
+      ok: false,
+      reason:
+        'Solo los bares pueden crear y publicar eventos con entrada paga. Los músicos solo pueden publicar eventos gratuitos o a la gorra ($ 0).',
+    };
+  }
+  if (entryMode && entryMode !== 'a_la_gorra' && entryMode !== 'gratuita') {
+    return {
+      ok: false,
+      reason: 'Modalidad inválida para músico. Elegí entrada gratuita o a la gorra ($ 0).',
+    };
+  }
+  return { ok: true };
+}
+
+export function canBarPublishEventToCartelera(params: {
+  creatorRole?: 'bar' | 'musico';
+  publicEntryMode?: string;
+  ticketPriceARS?: number;
+  onlinePaymentEnabled?: boolean;
+  venueFiscalProfile?: Partial<VenueFiscalProfile> | null;
+  requireVenueDetails?: boolean;
+}): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (params.creatorRole === 'musico') {
+    errors.push('Solo los bares pueden publicar eventos pagos en cartelera bajo mandato por cuenta y orden.');
+  }
+
+  if (params.publicEntryMode !== 'paga') {
+    errors.push('El bar solo puede publicar en cartelera propuestas con entrada paga (mayor a $ 0).');
+  }
+
+  if (!Number.isFinite(Number(params.ticketPriceARS)) || Number(params.ticketPriceARS) <= 0) {
+    errors.push('El precio de la entrada debe ser mayor a $ 0.');
+  }
+
+  if (!params.onlinePaymentEnabled) {
+    errors.push('Debe estar habilitado el cobro online con Mercado Pago bajo custodia de DeGira.');
+  }
+
+  const onboardingValidation = validateVenueAirbnbOnboarding(params.venueFiscalProfile || {}, {
+    requireVenueDetails: params.requireVenueDetails ?? false,
+  });
+  if (!onboardingValidation.ok) {
+    errors.push(...onboardingValidation.errors);
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+export function normalizeDigits(value?: string): string {
+  return String(value || '').replace(/\D/g, '');
+}
+
+export function isValidCuitOrCuil(value?: string): boolean {
+  const digits = normalizeDigits(value);
+  return digits.length === 11;
+}
+
+export function isValidCbuOrAlias(value?: string): boolean {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return false;
+  const digits = normalizeDigits(trimmed);
+  if (digits.length === 22 && digits === trimmed) return true;
+  if (digits.length === 22) return true;
+  return /^[a-zA-Z0-9._-]{6,40}$/.test(trimmed);
+}
+
+export function validateVenueAirbnbOnboarding(
+  input: Partial<VenueFiscalProfile>,
+  options?: { requireVenueDetails?: boolean }
+): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (!String(input.ownerFullName || '').trim() || String(input.ownerFullName || '').trim().length < 3) {
+    errors.push('Falta nombre y apellido del titular responsable del bar.');
+  }
+  if (normalizeDigits(input.ownerDni).length < 7) {
+    errors.push('Falta DNI válido del titular responsable del bar (mín. 7 dígitos).');
+  }
+  if (normalizeDigits(input.ownerPhone).length < 8) {
+    errors.push('Falta teléfono / WhatsApp de contacto del titular del bar.');
+  }
+  if (!isValidCuitOrCuil(input.cuit)) {
+    errors.push('Falta CUIT válido del bar (11 dígitos) para facturación por cuenta y orden.');
+  }
+  if (!String(input.razonSocial || '').trim()) {
+    errors.push('Falta Razón Social del bar.');
+  }
+  if (!input.ivaCondition) {
+    errors.push('Falta condición frente al IVA del bar.');
+  }
+  if (!/^\d{1,5}$/.test(String(input.puntoVenta || '').trim())) {
+    errors.push('Falta Punto de Venta fiscal válido (ej: 0001).');
+  }
+  if (!isValidCbuOrAlias(input.payoutCbuOrAlias)) {
+    errors.push('Falta CBU/CVU (22 dígitos) o Alias válido del bar para liquidaciones.');
+  }
+  if (!String(input.payoutHolderName || '').trim()) {
+    errors.push('Falta titular de la cuenta bancaria/Mercado Pago del bar.');
+  }
+  if (!input.defaultCancellationPolicy) {
+    errors.push('Seleccioná una política de cancelación estilo Airbnb para las entradas.');
+  }
+  if (input.mandateAccepted !== true) {
+    errors.push('El bar debe aceptar el mandato de intermediación por cuenta y orden de terceros.');
+  }
+
+  if (options?.requireVenueDetails) {
+    if (!String(input.address || '').trim()) {
+      errors.push('Falta dirección verificable del local (requisito Airbnb).');
+    }
+    if (!String(input.neighborhood || '').trim()) {
+      errors.push('Falta barrio / zona del local.');
+    }
+    if (!Number.isFinite(Number(input.capacity)) || Number(input.capacity) <= 0) {
+      errors.push('Indicá una capacidad válida de espectadores.');
+    }
+    if ((Number(input.photoCount) || 0) < 3) {
+      errors.push('Cargá al menos 3 fotos del escenario y salón (requisito Airbnb).');
+    }
+    if (!String(input.houseRules || '').trim()) {
+      errors.push('Completá las reglas de la casa / horario de carga y sonido.');
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+export function validateMusicianTrustProfile(
+  input: Partial<MusicianTrustProfile>
+): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (
+    !String(input.responsibleFullName || '').trim() ||
+    String(input.responsibleFullName || '').trim().length < 3
+  ) {
+    errors.push('Ingresá nombre y apellido del músico/representante responsable.');
+  }
+  if (normalizeDigits(input.dni).length < 7) {
+    errors.push('Ingresá un DNI válido del responsable (mín. 7 dígitos).');
+  }
+  if (normalizeDigits(input.phone).length < 8) {
+    errors.push('Ingresá un teléfono / WhatsApp de contacto válido.');
+  }
+  if (!String(input.streamingOrSocialUrl || '').trim() || String(input.streamingOrSocialUrl || '').trim().length < 4) {
+    errors.push('Ingresá un enlace verificable de Spotify, YouTube, Instagram o portfolio musical.');
+  }
+  if (!String(input.technicalRiderSummary || '').trim() || String(input.technicalRiderSummary || '').trim().length < 5) {
+    errors.push('Completá un resumen de formación / rider técnico para confianza del bar.');
+  }
+  if (!input.payoutAccountType) {
+    errors.push('Elegí el tipo de cuenta de cobro (Mercado Pago o Banco).');
+  }
+  if (!isValidCbuOrAlias(input.payoutCbuOrAlias)) {
+    errors.push('Ingresá un CBU/CVU (22 dígitos) o Alias válido para recibir tu liquidación.');
+  }
+  if (!String(input.payoutHolderName || '').trim()) {
+    errors.push('Ingresá el titular de la cuenta receptora del músico.');
+  }
+  if (!isValidCuitOrCuil(input.payoutCuil)) {
+    errors.push('Ingresá un CUIL / CUIT válido (11 dígitos) para liquidaciones.');
+  }
+  if (input.trustAccepted !== true) {
+    errors.push('Confirmá la declaración de veracidad e identidad artística.');
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+export function validateBarManualInvoice(
+  input: Partial<BarManualInvoice>
+): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!input.invoiceType || !['A', 'B', 'C'].includes(input.invoiceType)) {
+    errors.push('Seleccioná tipo de comprobante (Factura A, B o C).');
+  }
+  if (!/^\d{1,5}$/.test(String(input.puntoVenta || '').trim())) {
+    errors.push('Punto de venta inválido (1 a 5 dígitos, ej: 0001).');
+  }
+  if (!/^\d{1,8}$/.test(String(input.invoiceNumber || '').trim())) {
+    errors.push('Número de comprobante inválido (1 a 8 dígitos).');
+  }
+  if (!String(input.issuedDate || '').trim()) {
+    errors.push('Ingresá la fecha de emisión de la factura.');
+  }
+  if (!Number.isFinite(Number(input.amountARS)) || Number(input.amountARS) <= 0) {
+    errors.push('El importe facturado debe ser mayor a $ 0.');
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function getEventStartDateTimeMs(dateStr: string, startTimeStr: string): number {
+  const [year, month, day] = String(dateStr || '').split('-').map(Number);
+  const [hour, minute] = String(startTimeStr || '21:00').split(':').map(Number);
+  if (!year || !month || !day) return NaN;
+  return new Date(year, month - 1, day, Number.isFinite(hour) ? hour : 21, Number.isFinite(minute) ? minute : 0, 0, 0).getTime();
+}
+
+export function getEventEndDateTimeMs(
+  dateStr: string,
+  startTimeStr: string,
+  endTimeStr: string
+): number {
+  const startMs = getEventStartDateTimeMs(dateStr, startTimeStr);
+  if (!Number.isFinite(startMs)) return NaN;
+  const [year, month, day] = String(dateStr || '').split('-').map(Number);
+  const [endHour, endMinute] = String(endTimeStr || '23:59').split(':').map(Number);
+  let endMs = new Date(
+    year,
+    month - 1,
+    day,
+    Number.isFinite(endHour) ? endHour : 23,
+    Number.isFinite(endMinute) ? endMinute : 59,
+    0,
+    0
+  ).getTime();
+  // Show nocturno que cruza la medianoche (ej: 23:00 a 02:00)
+  if (endMs <= startMs) {
+    endMs += 24 * 60 * 60 * 1000;
+  }
+  return endMs;
+}
+
+export function isEventEligibleForPostShowConfirmation(params: {
+  date: string;
+  startTime: string;
+  endTime: string;
+  status: string;
+  publicEntryMode?: string;
+  ticketPriceARS?: number;
+  postShowConfirmation?: PostShowConfirmation;
+  nowMs?: number;
+  delayMs?: number;
+}): boolean {
+  if (params.postShowConfirmation?.confirmed) return false;
+  if (!['confirmada', 'publicada', 'finalizada', 'agotada', 'archivado'].includes(params.status)) {
+    return false;
+  }
+
+  // Aplica sobre eventos con entradas pagas en cartelera (incluidos los auto-archivados al pasar su horario de fin)
+  if (params.status === 'archivado') {
+    if (params.publicEntryMode !== 'paga' || Number(params.ticketPriceARS || 0) <= 0) {
+      return false;
+    }
+  } else {
+    const isPaidBarEvent = params.publicEntryMode === 'paga' || Number(params.ticketPriceARS || 0) > 0;
+    if (!isPaidBarEvent && params.status !== 'finalizada' && params.status !== 'publicada') {
+      return false;
+    }
+  }
+
+  const endMs = getEventEndDateTimeMs(params.date, params.startTime, params.endTime);
+  if (!Number.isFinite(endMs)) return false;
+  const nowMs = params.nowMs ?? Date.now();
+  const delayMs = params.delayMs ?? POST_SHOW_CONFIRMATION_DELAY_MS;
+  return nowMs >= endMs + delayMs;
+}
+
+export interface SettlementTransferInstruction {
+  recipientRole: 'musico' | 'bar';
+  recipientName: string;
+  cbuOrAlias: string;
+  holderName: string;
+  taxId?: string;
+  amountARS: number;
+}
+
+export interface CuentaYOrdenSettlementResult {
+  canSettle: boolean;
+  lockReason?: string;
+  grossCollectedARS: number;
+  refundsARS: number;
+  netCustodyARS: number;
+  commissionPercent: number;
+  commissionARS: number;
+  netAfterCommissionARS: number;
+  musicianPayoutARS: number;
+  barPayoutARS: number;
+  transferInstructions: SettlementTransferInstruction[];
+}
+
+export function computeCuentaYOrdenSettlement(params: {
+  grossCollectedARS: number;
+  refundsARS?: number;
+  musicianSharePercent?: number;
+  musicianFeeFixedARS?: number;
+  commissionPercent?: number;
+  postShowConfirmation?: PostShowConfirmation;
+  musicianName?: string;
+  musicianPayout?: {
+    cbuOrAlias?: string;
+    holderName?: string;
+    cuil?: string;
+  };
+  barName?: string;
+  barPayout?: {
+    cbuOrAlias?: string;
+    holderName?: string;
+    cuit?: string;
+  };
+}): CuentaYOrdenSettlementResult {
+  const gross = Math.max(0, Math.round(Number(params.grossCollectedARS) || 0));
+  const refunds = Math.max(0, Math.round(Number(params.refundsARS) || 0));
+  const netCustodyARS = Math.max(0, gross - refunds);
+  const commissionPercent = params.commissionPercent ?? PLATFORM_COMMISSION_PERCENT;
+
+  const isConfirmedWithDescription =
+    params.postShowConfirmation?.confirmed === true &&
+    String(params.postShowConfirmation.description || '').trim().length > 0;
+
+  if (!isConfirmedWithDescription) {
+    return {
+      canSettle: false,
+      lockReason:
+        'Liquidación bloqueada: 1 h después del show el bar debe confirmar en la app si finalizó correctamente y cargar una descripción.',
+      grossCollectedARS: gross,
+      refundsARS: refunds,
+      netCustodyARS,
+      commissionPercent,
+      commissionARS: 0,
+      netAfterCommissionARS: 0,
+      musicianPayoutARS: 0,
+      barPayoutARS: 0,
+      transferInstructions: [],
+    };
+  }
+
+  const commissionARS = Math.round((netCustodyARS * commissionPercent) / 100);
+  const netAfterCommissionARS = Math.max(0, netCustodyARS - commissionARS);
+
+  let musicianPayoutARS = 0;
+  if (Number(params.musicianFeeFixedARS || 0) > 0) {
+    musicianPayoutARS = Math.min(netAfterCommissionARS, Math.round(Number(params.musicianFeeFixedARS)));
+  } else if (Number(params.musicianSharePercent || 0) > 0) {
+    musicianPayoutARS = Math.min(
+      netAfterCommissionARS,
+      Math.round((netAfterCommissionARS * Number(params.musicianSharePercent)) / 100)
+    );
+  }
+
+  const barPayoutARS = Math.max(0, netAfterCommissionARS - musicianPayoutARS);
+
+  const transferInstructions: SettlementTransferInstruction[] = [];
+  if (musicianPayoutARS > 0) {
+    transferInstructions.push({
+      recipientRole: 'musico',
+      recipientName: params.musicianName || 'Músico / Banda participante',
+      cbuOrAlias: params.musicianPayout?.cbuOrAlias || 'Pendiente de carga por el músico',
+      holderName: params.musicianPayout?.holderName || params.musicianName || 'Titular pendiente',
+      taxId: params.musicianPayout?.cuil,
+      amountARS: musicianPayoutARS,
+    });
+  }
+  transferInstructions.push({
+    recipientRole: 'bar',
+    recipientName: params.barName || 'Local / Bar vendedor',
+    cbuOrAlias: params.barPayout?.cbuOrAlias || 'Pendiente de carga por el bar',
+    holderName: params.barPayout?.holderName || params.barName || 'Titular pendiente',
+    taxId: params.barPayout?.cuit,
+    amountARS: barPayoutARS,
+  });
+
+  return {
+    canSettle: true,
+    grossCollectedARS: gross,
+    refundsARS: refunds,
+    netCustodyARS,
+    commissionPercent,
+    commissionARS,
+    netAfterCommissionARS,
+    musicianPayoutARS,
+    barPayoutARS,
+    transferInstructions,
+  };
+}

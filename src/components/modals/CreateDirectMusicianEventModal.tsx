@@ -10,6 +10,7 @@ import {
 } from '../../types/index.ts';
 import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
 import { sanitizeEconomicTermsForMode, validateEconomicTerms } from '../../utils/musicianOpportunities.ts';
+import { canMusicianUseEntryMode } from '../../domain/cuentaYOrdenRules.ts';
 import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
 import {
   buildDefaultEventDemoLinks,
@@ -76,21 +77,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
   const [cancelDaysBeforeText, setCancelDaysBeforeText] = useState('2');
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>(['Indie', 'Rock']);
 
-  const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('paga');
-  const [ticketPriceARS, setTicketPriceARS] = useState<number>(8000);
+  const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('a_la_gorra');
+  const [ticketPriceARS, setTicketPriceARS] = useState<number>(0);
   const [economicTerms, setEconomicTerms] = useState<EconomicTerms>({
-    remunerationMode: 'porcentaje_entradas',
-    percentageConfig: {
-      percentage: 70,
-      isPendingNegotiation: false,
-      beneficiaryParty: 'musico',
-      calculationBase: 'ingresos_brutos',
-      includeServiceFees: false,
-      promoTicketsPolicy: 'excluidas',
-      refundsPolicy: 'descontar_devoluciones',
-      settlementTiming: 'post_evento_24h',
-      currency: 'ARS',
-    },
+    remunerationMode: 'a_la_gorra',
+    fixedCachetARS: 0,
+    hatEnabled: true,
     currency: 'ARS',
   });
   const [demoLinks, setDemoLinks] = useState<string[]>([]);
@@ -127,21 +119,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
         DEFAULT_EVENT_PHOTO
       )
     );
-    setPublicEntryMode('paga');
-    setTicketPriceARS(8000);
+    setPublicEntryMode('a_la_gorra');
+    setTicketPriceARS(0);
     setEconomicTerms({
-      remunerationMode: 'porcentaje_entradas',
-      percentageConfig: {
-        percentage: 70,
-        isPendingNegotiation: false,
-        beneficiaryParty: 'musico',
-        calculationBase: 'ingresos_brutos',
-        includeServiceFees: false,
-        promoTicketsPolicy: 'excluidas',
-        refundsPolicy: 'descontar_devoluciones',
-        settlementTiming: 'post_evento_24h',
-        currency: 'ARS',
-      },
+      remunerationMode: 'a_la_gorra',
+      fixedCachetARS: 0,
+      hatEnabled: true,
       currency: 'ARS',
     });
   }, [isOpen, currentMusician]);
@@ -181,12 +164,22 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       return;
     }
 
-    const effectiveTicketPrice =
-      economicTerms.remunerationMode === 'a_la_gorra' || publicEntryMode === 'gratuita'
-        ? 0
-        : ticketPriceARS;
     const effectiveEntryMode: PublicEntryMode =
-      economicTerms.remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : publicEntryMode;
+      economicTerms.remunerationMode === 'a_la_gorra'
+        ? 'a_la_gorra'
+        : publicEntryMode === 'gratuita'
+        ? 'gratuita'
+        : 'a_la_gorra';
+    const effectiveTicketPrice = 0;
+
+    const musicianCheck = canMusicianUseEntryMode(effectiveEntryMode, effectiveTicketPrice);
+    if (!musicianCheck.ok) {
+      setFormError(
+        musicianCheck.reason ||
+          'Los músicos solo pueden publicar eventos a la gorra o con entrada gratis ($ 0).'
+      );
+      return;
+    }
 
     const sanitizedTerms = sanitizeEconomicTermsForMode(economicTerms, effectiveEntryMode);
     const econValidation = validateEconomicTerms({
@@ -288,16 +281,16 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
         aria-modal="true"
         aria-labelledby="create-direct-mus-title"
         data-testid="create-direct-musician-modal"
-        className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Ticket className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 id="create-direct-mus-title" className="text-base font-bold text-slate-100 truncate">
+              <h2 id="create-direct-mus-title" className="text-base font-bold text-white truncate">
                 Publicar Evento Directo (Ticketera)
               </h2>
               <p className="text-xs text-slate-400 truncate">
@@ -309,15 +302,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 shrink-0"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto">
-          <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] text-cyan-200 leading-relaxed">
-            Subí tu evento cerrado directamente a <strong>Cartelera y Ticketera</strong>. La sección de convocatorias, negociaciones y propuestas quedará como <strong>No aplica</strong>, y vas a poder convocar bares hasta <strong>5 días hábiles antes</strong> de la fecha del show.
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900">
+          <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-200 leading-relaxed">
+            Subí tu evento gratuito o a la gorra ($ 0) directamente a <strong className="text-white">Cartelera y Ticketera</strong>. Solo los bares habilitados por cuenta y orden pueden vender entradas pagas.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -333,7 +326,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 placeholder="Ej: Fiesta Clapper - Fecha Propia"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-cyan-400 outline-none"
+                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
               />
             </div>
             <div>
@@ -348,7 +341,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 placeholder="Ej: Fiesta / Recital propio / Lanzamiento"
                 value={directEventType}
                 onChange={(e) => setDirectEventType(e.target.value)}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-cyan-400 outline-none"
+                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
               />
             </div>
           </div>
@@ -365,17 +358,17 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               placeholder="Ej: Clapper Band + DJ Set invitado"
               value={directLineupDescription}
               onChange={(e) => setDirectLineupDescription(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-cyan-400 outline-none"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
             />
           </div>
 
-          <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2.5">
+          <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
             <span className="block text-[11px] font-bold text-amber-400 uppercase tracking-wide">
               Lugar / Local donde se realiza
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label htmlFor="direct-mus-venue-name" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="direct-mus-venue-name" className="block text-[11px] text-slate-300 mb-1">
                   Nombre del lugar / bar
                 </label>
                 <input
@@ -386,11 +379,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                   placeholder="Ej: Club Cultural Matienzo"
                   value={venueName}
                   onChange={(e) => setVenueName(e.target.value)}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-cyan-400"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
                 />
               </div>
               <div>
-                <label htmlFor="direct-mus-venue-neighborhood" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="direct-mus-venue-neighborhood" className="block text-[11px] text-slate-300 mb-1">
                   Barrio de Buenos Aires
                 </label>
                 <select
@@ -398,7 +391,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                   data-testid="direct-mus-venue-neighborhood"
                   value={venueNeighborhood}
                   onChange={(e) => setVenueNeighborhood(e.target.value as NeighborhoodBA)}
-                  className="w-full min-h-[40px] px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                 >
                   {BA_NEIGHBORHOODS.map((nb) => (
                     <option key={nb} value={nb}>
@@ -410,7 +403,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="sm:col-span-2">
-                <label htmlFor="direct-mus-venue-address" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="direct-mus-venue-address" className="block text-[11px] text-slate-300 mb-1">
                   Dirección
                 </label>
                 <input
@@ -421,11 +414,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                   placeholder="Ej: Pringles 1249"
                   value={venueAddress}
                   onChange={(e) => setVenueAddress(e.target.value)}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-cyan-400"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
                 />
               </div>
               <div>
-                <label htmlFor="direct-mus-capacity" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="direct-mus-capacity" className="block text-[11px] text-slate-300 mb-1">
                   Capacidad (personas)
                 </label>
                 <input
@@ -438,7 +431,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                   required
                   value={totalCapacityText}
                   onChange={(e) => setTotalCapacityText(sanitizeNumericInput(e.target.value))}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-slate-100 outline-none focus:border-cyan-400"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums outline-none focus:border-amber-500"
                 />
               </div>
             </div>
@@ -446,7 +439,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="col-span-2 sm:col-span-1">
-              <label htmlFor="direct-mus-date" className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label htmlFor="direct-mus-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
                 Fecha
               </label>
               <input
@@ -456,11 +449,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-cyan-400"
+                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
               />
             </div>
             <div>
-              <label htmlFor="direct-mus-start-time" className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label htmlFor="direct-mus-start-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
                 Inicio
               </label>
               <input
@@ -470,11 +463,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 required
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-cyan-400"
+                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
               />
             </div>
             <div>
-              <label htmlFor="direct-mus-end-time" className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label htmlFor="direct-mus-end-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
                 Cierre
               </label>
               <input
@@ -484,11 +477,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 required
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-cyan-400"
+                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
               />
             </div>
             <div>
-              <label htmlFor="direct-mus-cancel-days" className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label htmlFor="direct-mus-cancel-days" className="block text-[11px] font-semibold text-slate-300 mb-1">
                 Días p/ cancelar
               </label>
               <input
@@ -500,13 +493,13 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 max={365}
                 value={cancelDaysBeforeText}
                 onChange={(e) => setCancelDaysBeforeText(sanitizeNumericInput(e.target.value))}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-amber-300 outline-none focus:border-cyan-400"
+                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-amber-500"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-300">Géneros musicales:</span>
+            <span className="block text-xs font-semibold text-slate-200">Géneros musicales:</span>
             <div className="flex flex-wrap gap-1.5">
               {AVAILABLE_GENRES.map((g) => {
                 const active = selectedGenres.includes(g);
@@ -515,10 +508,10 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                     key={g}
                     type="button"
                     onClick={() => toggleGenre(g)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all ${
                       active
-                        ? 'bg-cyan-500 text-slate-950 border-cyan-500'
-                        : 'bg-slate-950 text-slate-400 border-slate-800'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
                     }`}
                   >
                     {active ? `✓ ${g}` : g}
@@ -562,6 +555,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               allowPendingPercentageNegotiation={false}
               simplified={true}
               showEntryModeSection={true}
+              allowedEntryModes={['a_la_gorra', 'gratuita']}
               testIdPrefix="direct-mus-econ"
             />
           </div>
@@ -569,7 +563,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           {formError && (
             <div
               data-testid="direct-mus-form-error"
-              className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 font-semibold"
+              className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 font-semibold"
             >
               {formError}
             </div>
@@ -578,7 +572,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           <button
             type="submit"
             data-testid="direct-mus-submit-btn"
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-lg shadow-cyan-500/20"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
           >
             <span>Publicar Directo en Cartelera</span>
             <ArrowRight className="w-4 h-4" />

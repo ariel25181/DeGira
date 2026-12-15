@@ -23,7 +23,7 @@ export const DeGiraLogo: React.FC<DeGiraLogoProps> = ({
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
       <div
-        className={`${sizeMap[size]} rounded-2xl overflow-hidden bg-slate-900 border-2 border-amber-500/50 shadow-lg shadow-amber-500/20 shrink-0 group-hover:scale-105 transition-transform duration-200 relative`}
+        className={`${sizeMap[size]} rounded-2xl overflow-hidden bg-slate-900 border border-amber-500/40 shadow-sm shrink-0 group-hover:scale-105 transition-transform duration-200 relative`}
       >
         <img
           src={imageSrc}
@@ -34,17 +34,15 @@ export const DeGiraLogo: React.FC<DeGiraLogoProps> = ({
             e.currentTarget.style.display = 'none';
           }}
         />
-        {/* Subtle glow border */}
-        <div className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-amber-400/30 pointer-events-none" />
       </div>
 
       {showText && (
         <div>
           <div className="flex items-center space-x-1.5">
-            <span className="font-extrabold text-lg tracking-tight text-slate-100 font-display">
+            <span className="font-extrabold text-lg tracking-tight text-white font-display">
               De<span className="text-amber-400">Gira</span>
             </span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded font-black bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-400 border border-amber-500/40 tracking-wider">
+            <span className="text-[10px] px-1.5 py-0.5 rounded font-black bg-amber-500/15 text-amber-400 border border-amber-500/30 tracking-wider">
               EN VIVO
             </span>
           </div>

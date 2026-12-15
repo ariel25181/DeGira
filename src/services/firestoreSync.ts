@@ -33,6 +33,10 @@ import {
   MusicianOpportunity,
   BarOpportunityProposal,
   EconomicTerms,
+  VenueFiscalProfile,
+  MusicianTrustProfile,
+  PostShowConfirmation,
+  BarManualInvoice,
 } from '../types/index.ts';
 import { offsetIsoDate } from '../utils/bookingLogic.ts';
 import {
@@ -189,12 +193,44 @@ function sanitizeVenuePayload(venue: VenueProfile, uid: string): Record<string, 
     },
     venueCbuAlias: venue.venueCbuAlias ? clampString(venue.venueCbuAlias, 120) : undefined,
     ownerBarId: venue.ownerBarId ? clampString(venue.ownerBarId, 128) : undefined,
+    cancellationPolicy: venue.cancellationPolicy,
+    cuentaYOrdenEnabled: venue.cuentaYOrdenEnabled,
     defaultRiderTemplate: venue.defaultRiderTemplate,
     visibility: 'public',
     ownerUid: uid,
     createdAtTimestamp: serverTimestamp(),
     updatedAtTimestamp: serverTimestamp(),
   });
+}
+
+function sanitizePostShowConfirmation(conf?: PostShowConfirmation): Record<string, any> | undefined {
+  if (!conf) return undefined;
+  return stripUndefined({
+    confirmed: Boolean(conf.confirmed),
+    outcome: conf.outcome === 'had_issues' ? 'had_issues' : 'completed_ok',
+    description: clampString(conf.description, 1000),
+    confirmedAt: clampString(conf.confirmedAt, 60),
+    confirmedByUserId: clampString(conf.confirmedByUserId, 128),
+    notifiedMusiciansAt: conf.notifiedMusiciansAt ? clampString(conf.notifiedMusiciansAt, 60) : undefined,
+    notifiedAdminsAt: conf.notifiedAdminsAt ? clampString(conf.notifiedAdminsAt, 60) : undefined,
+  });
+}
+
+function sanitizeBarInvoices(invoices?: BarManualInvoice[]): Record<string, any>[] | undefined {
+  if (!Array.isArray(invoices)) return undefined;
+  return invoices.slice(0, 50).map((inv) =>
+    stripUndefined({
+      id: clampString(inv.id, 128),
+      invoiceType: inv.invoiceType === 'A' || inv.invoiceType === 'B' ? inv.invoiceType : 'C',
+      puntoVenta: clampString(inv.puntoVenta, 10),
+      invoiceNumber: clampString(inv.invoiceNumber, 20),
+      issuedDate: clampString(inv.issuedDate, 20),
+      amountARS: Math.max(0, Number(inv.amountARS) || 0),
+      notes: inv.notes ? clampString(inv.notes, 400) : undefined,
+      createdAt: clampString(inv.createdAt, 60),
+      createdByUserId: clampString(inv.createdByUserId, 128),
+    })
+  );
 }
 
 function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<string, any> {
@@ -256,6 +292,10 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     cachetPaidAt: ev.cachetPaidAt ? clampString(ev.cachetPaidAt, 60) : undefined,
     feedbackSentAt: ev.feedbackSentAt ? clampString(ev.feedbackSentAt, 60) : undefined,
     cancelledAt: ev.cancelledAt ? clampString(ev.cancelledAt, 60) : undefined,
+    cancellationPolicy: ev.cancellationPolicy,
+    mpEscrowCustody: ev.mpEscrowCustody,
+    postShowConfirmation: sanitizePostShowConfirmation(ev.postShowConfirmation),
+    barInvoices: sanitizeBarInvoices(ev.barInvoices),
     lastActionAt: ev.lastActionAt ? clampString(ev.lastActionAt, 60) : undefined,
     lastActionSummary: ev.lastActionSummary ? clampString(ev.lastActionSummary, 240) : undefined,
     lastActionActor: ev.lastActionActor ? clampString(ev.lastActionActor, 140) : undefined,
@@ -593,6 +633,11 @@ export async function syncEventProposalBarUpdate(
       | 'cachetPaidAt'
       | 'feedbackSentAt'
       | 'cancelledAt'
+      | 'refundsARS'
+      | 'cancellationPolicy'
+      | 'mpEscrowCustody'
+      | 'postShowConfirmation'
+      | 'barInvoices'
       | 'lastActionAt'
       | 'lastActionSummary'
       | 'lastActionActor'
@@ -619,6 +664,10 @@ export async function syncEventProposalBarUpdate(
       ...(updates.cachetPaidAt !== undefined ? { cachetPaidAt: clampString(updates.cachetPaidAt, 60) } : {}),
       ...(updates.feedbackSentAt !== undefined ? { feedbackSentAt: clampString(updates.feedbackSentAt, 60) } : {}),
       ...(updates.cancelledAt !== undefined ? { cancelledAt: clampString(updates.cancelledAt, 60) } : {}),
+      ...(updates.postShowConfirmation !== undefined
+        ? { postShowConfirmation: sanitizePostShowConfirmation(updates.postShowConfirmation) }
+        : {}),
+      ...(updates.barInvoices !== undefined ? { barInvoices: sanitizeBarInvoices(updates.barInvoices) } : {}),
       ...(updates.lastActionAt !== undefined ? { lastActionAt: clampString(updates.lastActionAt, 60) } : {}),
       ...(updates.lastActionSummary !== undefined
         ? { lastActionSummary: clampString(updates.lastActionSummary, 240) }
@@ -631,6 +680,70 @@ export async function syncEventProposalBarUpdate(
     await updateDoc(ref, patch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncVenueFiscalProfile(profile: VenueFiscalProfile, uid: string): Promise<void> {
+  const path = `venueFiscalProfiles/${profile.venueId}`;
+  try {
+    await setDoc(
+      doc(db, 'venueFiscalProfiles', profile.venueId),
+      stripUndefined({
+        venueId: clampString(profile.venueId, 128),
+        ownerUserId: clampString(profile.ownerUserId, 128),
+        ownerFullName: clampString(profile.ownerFullName, 140),
+        ownerDni: clampString(profile.ownerDni, 20),
+        ownerPhone: clampString(profile.ownerPhone, 40),
+        cuit: clampString(profile.cuit, 20),
+        razonSocial: clampString(profile.razonSocial, 160),
+        ivaCondition: profile.ivaCondition,
+        puntoVenta: clampString(profile.puntoVenta, 10),
+        payoutCbuOrAlias: clampString(profile.payoutCbuOrAlias, 80),
+        payoutHolderName: clampString(profile.payoutHolderName, 140),
+        defaultCancellationPolicy: profile.defaultCancellationPolicy,
+        mandateAccepted: Boolean(profile.mandateAccepted),
+        mandateAcceptedAt: profile.mandateAcceptedAt ? clampString(profile.mandateAcceptedAt, 60) : undefined,
+        address: profile.address ? clampString(profile.address, 200) : undefined,
+        neighborhood: profile.neighborhood ? clampString(profile.neighborhood, 80) : undefined,
+        capacity: profile.capacity !== undefined ? Number(profile.capacity) : undefined,
+        photoCount: profile.photoCount !== undefined ? Number(profile.photoCount) : undefined,
+        houseRules: profile.houseRules ? clampString(profile.houseRules, 500) : undefined,
+        backlineSummary: profile.backlineSummary ? clampString(profile.backlineSummary, 400) : undefined,
+        updatedAt: clampString(profile.updatedAt, 60, new Date().toISOString()),
+        ownerUid: uid,
+        updatedAtTimestamp: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function syncMusicianTrustProfile(profile: MusicianTrustProfile, uid: string): Promise<void> {
+  const path = `musicianTrustProfiles/${profile.musicianId}`;
+  try {
+    await setDoc(
+      doc(db, 'musicianTrustProfiles', profile.musicianId),
+      stripUndefined({
+        musicianId: clampString(profile.musicianId, 128),
+        ownerUserId: clampString(profile.ownerUserId, 128),
+        responsibleFullName: clampString(profile.responsibleFullName, 140),
+        dni: clampString(profile.dni, 20),
+        phone: clampString(profile.phone, 40),
+        streamingOrSocialUrl: clampString(profile.streamingOrSocialUrl, 300),
+        technicalRiderSummary: clampString(profile.technicalRiderSummary, 500),
+        payoutAccountType: profile.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+        payoutCbuOrAlias: clampString(profile.payoutCbuOrAlias, 80),
+        payoutHolderName: clampString(profile.payoutHolderName, 140),
+        payoutCuil: clampString(profile.payoutCuil, 20),
+        trustAccepted: Boolean(profile.trustAccepted),
+        updatedAt: clampString(profile.updatedAt, 60, new Date().toISOString()),
+        ownerUid: uid,
+        updatedAtTimestamp: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -906,6 +1019,11 @@ export async function syncReservationSpectatorUpdate(
         receiptImage: res.receiptImage ? clampString(res.receiptImage, 450000) : undefined,
         receiptUploadTime: res.receiptUploadTime ? clampString(res.receiptUploadTime, 60) : undefined,
         receiptOcrNotes: res.receiptOcrNotes ? clampString(res.receiptOcrNotes, 500) : undefined,
+        refundStatus: res.refundStatus,
+        refundAmountARS: res.refundAmountARS,
+        refundId: res.refundId ? clampString(res.refundId, 128) : undefined,
+        cancelledAt: res.cancelledAt ? clampString(res.cancelledAt, 60) : undefined,
+        cancelledBy: res.cancelledBy,
         updatedAtTimestamp: serverTimestamp(),
       })
     );
@@ -968,6 +1086,11 @@ export async function syncReservationBarUpdate(
         checkInStatus: res.checkInStatus,
         checkedInAt: res.checkedInAt ? clampString(res.checkedInAt, 60) : undefined,
         rejectionReason: res.rejectionReason ? clampString(res.rejectionReason, 300) : undefined,
+        refundStatus: res.refundStatus,
+        refundAmountARS: res.refundAmountARS,
+        refundId: res.refundId ? clampString(res.refundId, 128) : undefined,
+        cancelledAt: res.cancelledAt ? clampString(res.cancelledAt, 60) : undefined,
+        cancelledBy: res.cancelledBy,
         updatedAtTimestamp: serverTimestamp(),
       })
     );
@@ -1133,6 +1256,8 @@ export interface CloudSubscriptionsCallbacks {
   onReviews360: (reviews: EventReview360[]) => void;
   onMusicianOpportunities?: (opportunities: MusicianOpportunity[]) => void;
   onBarOpportunityProposals?: (proposals: BarOpportunityProposal[]) => void;
+  onVenueFiscalProfiles?: (profiles: VenueFiscalProfile[]) => void;
+  onMusicianTrustProfiles?: (profiles: MusicianTrustProfile[]) => void;
 }
 
 export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): () => void {
@@ -1273,6 +1398,33 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
           callbacks.onBarOpportunityProposals?.(items);
         },
         (error) => handleFirestoreError(error, OperationType.LIST, 'barOpportunityProposals')
+      )
+    );
+  }
+
+  // 8. Private Owner-Scoped Venue Fiscal Profiles & Musician Trust Profiles
+  if (callbacks.onVenueFiscalProfiles) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'venueFiscalProfiles'), where('ownerUid', '==', callbacks.uid)),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as VenueFiscalProfile);
+          callbacks.onVenueFiscalProfiles?.(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, 'venueFiscalProfiles')
+      )
+    );
+  }
+
+  if (callbacks.onMusicianTrustProfiles) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'musicianTrustProfiles'), where('ownerUid', '==', callbacks.uid)),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as MusicianTrustProfile);
+          callbacks.onMusicianTrustProfiles?.(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, 'musicianTrustProfiles')
       )
     );
   }

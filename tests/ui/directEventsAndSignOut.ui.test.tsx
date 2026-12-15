@@ -348,31 +348,14 @@ describe('Direct Events (Sin convocatoria), 5-business-day conversion, and SignO
       'https://example.com/custom-mus-event.jpg'
     );
 
-    // Switch economic mode to Porcentaje de entradas and select Bar / Anfitrión beneficiary (65% Bar -> 35% Músico)
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('direct-mus-econ-mode-porcentaje_entradas'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('direct-mus-econ-pct-beneficiary-bar'));
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByTestId('direct-mus-econ-pct-value'), {
-        target: { value: '65' },
-      });
-    });
-
-    assert.strictEqual(screen.queryByTestId('direct-mus-econ-pct-split-summary'), null);
-
+    // Musician direct events are restricted to $0 (a la gorra / gratuita); percentage ticket split is Bar-only
+    assert.strictEqual(screen.queryByTestId('direct-mus-econ-mode-porcentaje_entradas'), null);
     await act(async () => {
       fireEvent.click(screen.getByTestId('direct-mus-submit-btn'));
     });
 
-    // Card summary clarifies who receives the percentage without complementary split
-    const pctBadges = screen.getAllByText(/65% de entradas para el bar/i);
-    assert.ok(pctBadges.length >= 1);
-    for (const el of pctBadges) {
-      assert.doesNotMatch(el.textContent || '', /35%\s*músico/i);
-    }
+    const freeOrGorraBadges = screen.getAllByText(/A la gorra|Gratis/i);
+    assert.ok(freeOrGorraBadges.length >= 1);
 
     // Switch to Cartelera and verify image + inline "Cambiar foto"
     await act(async () => {

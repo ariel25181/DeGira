@@ -26,6 +26,7 @@ import {
   sanitizeEconomicTermsForMode,
 } from '../../utils/musicianOpportunities.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
+import { canMusicianUseEntryMode } from '../../domain/cuentaYOrdenRules.ts';
 
 interface SubmitBarProposalModalProps {
   isOpen: boolean;
@@ -332,18 +333,40 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
     }
 
     if (existingProposal) {
+      const barOfferedPaid =
+        existingProposal.publicEntryMode === 'paga' && Number(existingProposal.ticketPriceARS || 0) > 0;
+      const keepBarPaidTicket =
+        role === 'musico' && barOfferedPaid && economicTerms.remunerationMode !== 'a_la_gorra';
+
       const normalizedCounterEntry: PublicEntryMode =
-        economicTerms.remunerationMode === 'a_la_gorra'
+        role === 'musico'
+          ? keepBarPaidTicket
+            ? 'paga'
+            : economicTerms.remunerationMode === 'a_la_gorra'
+            ? 'a_la_gorra'
+            : 'gratuita'
+          : economicTerms.remunerationMode === 'a_la_gorra'
           ? 'gratuita'
           : economicTerms.remunerationMode === 'porcentaje_entradas'
           ? 'paga'
           : publicEntryMode;
       const normalizedCounterPrice =
-        normalizedCounterEntry === 'paga'
+        role === 'musico'
+          ? keepBarPaidTicket
+            ? existingProposal.ticketPriceARS
+            : 0
+          : normalizedCounterEntry === 'paga'
           ? ticketPriceARS > 0
             ? ticketPriceARS
             : 8000
           : 0;
+      if (role === 'musico' && !keepBarPaidTicket) {
+        const musCheck = canMusicianUseEntryMode(normalizedCounterEntry, normalizedCounterPrice);
+        if (!musCheck.ok) {
+          setFormError(musCheck.reason || 'Los músicos solo pueden proponer eventos gratuitos o a la gorra ($ 0).');
+          return;
+        }
+      }
       const res = counterBarOpportunityProposal({
         proposalId: existingProposal.id,
         proposedDate: existingProposal.proposedDate,
@@ -371,16 +394,16 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="submit-bar-proposal-title"
-        className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Building2 className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 id="submit-bar-proposal-title" className="text-base font-bold text-slate-100 truncate">
+              <h2 id="submit-bar-proposal-title" className="text-base font-bold text-white truncate">
                 {mode === 'counter' && existingProposal
                   ? `Contraproponer modalidad de pago (v${existingProposal.currentVersion + 1})`
                   : 'Responder oportunidad del músico'}
@@ -394,7 +417,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 shrink-0"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -402,16 +425,16 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
 
         <form
           onSubmit={handleSubmit}
-          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto"
+          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900"
         >
           {/* Opportunity reference summary (profile + rating + equipment + demos + expected payment) */}
-          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onViewMusician?.(opportunity.musicianId)}
-                  className="font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1"
+                  className="font-bold text-white hover:text-amber-400 inline-flex items-center gap-1"
                 >
                   <span>{opportunity.musicianName}</span>
                   <ExternalLink className="w-3 h-3" />
@@ -434,7 +457,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
 
             <div className="text-[11px] text-slate-400">
               {opportunity.membersCount} {opportunity.membersCount === 1 ? 'músico' : 'músicos'} · Equipamiento:{' '}
-              <span className="text-slate-300">{opportunity.technicalRequirements}</span>
+              <span className="text-slate-200">{opportunity.technicalRequirements}</span>
             </div>
 
             {opportunity.demoLinks && opportunity.demoLinks.length > 0 && (
@@ -446,7 +469,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-cyan-300 hover:text-cyan-200 underline inline-flex items-center gap-1"
+                    className="text-cyan-400 hover:underline inline-flex items-center gap-1 font-semibold"
                   >
                     <span>Demo {idx + 1}</span>
                     <ExternalLink className="w-3 h-3" />
@@ -462,19 +485,19 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
               {noOwnedVenues ? (
                 <div
                   data-testid="bar-no-owned-venues-warning"
-                  className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/40 text-rose-200 space-y-1.5"
+                  className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-200 space-y-1.5"
                 >
                   <div className="font-bold flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                     <span>No tenés un local registrado en tu cuenta</span>
                   </div>
-                  <p className="text-[11px] text-rose-300/90">
+                  <p className="text-[11px] text-rose-300">
                     Todo bar debe asociar un local concreto propio antes de enviar una propuesta.
                   </p>
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="proposal-venue-select" className="block text-xs font-semibold text-slate-200 mb-1">
+                  <label htmlFor="proposal-venue-select" className="block text-xs font-semibold text-white mb-1">
                     Local propuesto
                   </label>
                   <select
@@ -482,7 +505,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                     data-testid="proposal-venue-select"
                     value={selectedVenueId}
                     onChange={(e) => setSelectedVenueId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                   >
                     {ownedVenues.map((v) => {
                       const isPending = activeProposalVenueIds.has(v.id);
@@ -499,7 +522,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
 
               {/* Choose 1 date & 1 time slot from Musician's proposed options */}
               <div className="space-y-2">
-                <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-white inline-flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-amber-400" />
                   <span>Elegí una fecha y un horario propuestos por el músico</span>
                 </span>
@@ -507,9 +530,9 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                   {dateOptions.map((dOpt) => (
                     <div
                       key={dOpt.id}
-                      className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
+                      className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2"
                     >
-                      <div className="font-semibold text-slate-200">{formatDateBA(dOpt.date)}</div>
+                      <div className="font-semibold text-white">{formatDateBA(dOpt.date)}</div>
                       <div className="flex flex-wrap gap-2">
                         {dOpt.slots.map((slot) => {
                           const selected =
@@ -526,9 +549,9 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                                 setProposedStartTime(slot.startTime);
                                 setProposedEndTime(slot.endTime);
                               }}
-                              className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 tabular-nums transition-colors ${
+                              className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 tabular-nums transition-colors ${
                                 selected
-                                  ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                                  ? 'bg-amber-500 text-slate-950 border-amber-500 font-black'
                                   : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
                               }`}
                             >
@@ -547,7 +570,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
 
               {/* Decision: Accept payment mode vs Counter-offer payment mode */}
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-slate-200">
+                <span className="block text-xs font-semibold text-white">
                   Decisión sobre modalidad de pago
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -558,10 +581,10 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                     onClick={() => setBarDecision('aceptar_todo')}
                     className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-colors ${
                       oppRequiresConcretePayment
-                        ? 'bg-slate-900/40 border-slate-800 text-slate-600 cursor-not-allowed'
+                        ? 'bg-slate-800 border-slate-700 text-slate-500 opacity-60 cursor-not-allowed'
                         : barDecision === 'aceptar_todo'
-                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200 font-bold'
-                        : 'bg-slate-950 border-slate-700 text-slate-300'
+                        ? 'bg-emerald-950/50 border-emerald-500 text-emerald-300 font-bold'
+                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'
                     }`}
                   >
                     Aceptar fecha, horario y pago ({formatEconomicTermsSummary(opportunity.expectedEconomicTerms)}
@@ -577,8 +600,8 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                     onClick={() => setBarDecision('contraofertar_pago')}
                     className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-colors ${
                       barDecision === 'contraofertar_pago'
-                        ? 'bg-amber-500/20 border-amber-500 text-amber-200 font-bold'
-                        : 'bg-slate-950 border-slate-700 text-slate-300'
+                        ? 'bg-amber-500/15 border-amber-500 text-amber-300 font-bold'
+                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'
                     }`}
                   >
                     Contraproponer modalidad de pago
@@ -587,13 +610,13 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
               </div>
             </>
           ) : existingProposal ? (
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 text-xs">
+            <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1 text-xs">
               <div>
-                Local: <strong className="text-amber-300">{existingProposal.venueName}</strong> ({existingProposal.venueNeighborhood})
+                Local: <strong className="text-white">{existingProposal.venueName}</strong> ({existingProposal.venueNeighborhood})
               </div>
               <div>
                 Fecha y horario elegidos:{' '}
-                <strong className="text-slate-100">
+                <strong className="text-white">
                   {formatDateBA(existingProposal.proposedDate)} · {existingProposal.proposedStartTime} a{' '}
                   {existingProposal.proposedEndTime} hs
                 </strong>
@@ -605,7 +628,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           {(venueConflict || musicianConflict) && (
             <div
               data-testid="proposal-conflict-warning"
-              className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2"
+              className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2"
             >
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>
@@ -629,12 +652,13 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
               allowPendingPercentageNegotiation={false}
               simplified={true}
               showEntryModeSection={role === 'bar'}
+              allowedEntryModes={role === 'musico' ? ['a_la_gorra', 'gratuita'] : ['paga', 'gratuita', 'a_la_gorra']}
               testIdPrefix="prop-econ"
             />
           )}
 
           <div>
-            <label htmlFor="proposal-note" className="block text-xs font-semibold text-slate-200 mb-1">
+            <label htmlFor="proposal-note" className="block text-xs font-semibold text-white mb-1">
               {mode === 'counter' ? 'Mensaje de contraoferta' : 'Nota opcional'}
             </label>
             <input
@@ -651,11 +675,11 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
               }
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
             />
           </div>
 
-          <p className="text-[11px] text-cyan-200 bg-cyan-950/25 border border-cyan-500/30 rounded-lg px-3 py-2">
+          <p className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-xl px-3 py-2">
             {role === 'bar'
               ? 'Al enviar, la propuesta vuelve al músico creador para que revise y apruebe definitivamente o contraproponga.'
               : 'Al contraproponer, el bar podrá aceptar o ajustar el pago, y luego vos tendrás la aprobación final del evento.'}
@@ -664,7 +688,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           {formError && (
             <div
               data-testid="proposal-form-error"
-              className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 font-semibold"
+              className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 font-semibold"
             >
               {formError}
             </div>
@@ -674,7 +698,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs"
             >
               Cancelar
             </button>
@@ -687,12 +711,12 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                 Boolean(musicianConflict)
               }
               data-testid="submit-bar-proposal-btn"
-              className={`min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-colors ${
+              className={`min-h-[44px] px-5 py-2.5 rounded-xl font-black text-xs flex items-center gap-2 transition-colors ${
                 noOwnedVenues ||
                 selectedVenueHasActiveProposal ||
                 venueConflict ||
                 musicianConflict
-                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                   : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
               }`}
             >

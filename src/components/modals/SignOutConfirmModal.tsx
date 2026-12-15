@@ -23,14 +23,14 @@ export const SignOutConfirmModal: React.FC<SignOutConfirmModalProps> = ({
         aria-modal="true"
         aria-labelledby="signout-confirm-title"
         data-testid="signout-confirm-modal"
-        className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-sm bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
               <LogOut className="w-4 h-4" />
             </div>
-            <h2 id="signout-confirm-title" className="text-base font-bold text-slate-100">
+            <h2 id="signout-confirm-title" className="text-base font-bold text-white">
               ¿Cerrar sesión?
             </h2>
           </div>
@@ -38,7 +38,7 @@ export const SignOutConfirmModal: React.FC<SignOutConfirmModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label="Cancelar cierre de sesión"
-            className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -50,7 +50,7 @@ export const SignOutConfirmModal: React.FC<SignOutConfirmModalProps> = ({
             {userDisplayName ? (
               <>
                 {' '}
-                de <strong className="text-slate-100">{userDisplayName}</strong>
+                de <strong className="text-white">{userDisplayName}</strong>
               </>
             ) : null}
             ?
@@ -69,7 +69,7 @@ export const SignOutConfirmModal: React.FC<SignOutConfirmModalProps> = ({
               type="button"
               data-testid="signout-confirm-btn"
               onClick={onConfirm}
-              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-red-500 hover:bg-red-400 text-slate-950 font-black text-xs transition-colors flex items-center justify-center gap-1.5"
+              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Cerrar sesión</span>

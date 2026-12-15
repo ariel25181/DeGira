@@ -52,18 +52,18 @@ function getStatusTextClass(status: MusicianOpportunityStatus): string {
     case 'propuesta_seleccionada':
     case 'en_negociacion':
     case 'con_propuestas':
-      return 'text-amber-300';
+      return 'text-amber-400';
     case 'publicada':
-      return 'text-cyan-300';
+      return 'text-cyan-400';
     case 'borrador':
-      return 'text-slate-300';
+      return 'text-slate-400';
     case 'retirada':
     case 'cerrada_sin_acuerdo':
     case 'cancelada':
     case 'vencida':
     case 'archivada':
     default:
-      return 'text-rose-300';
+      return 'text-rose-400';
   }
 }
 
@@ -216,7 +216,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
               <button
                 type="button"
                 onClick={() => onViewVenue?.(prop.venueId)}
-                className="font-bold text-sm text-slate-100 hover:text-amber-400 text-left"
+                className="font-bold text-sm text-white hover:text-amber-400 text-left transition-colors"
               >
                 {prop.venueName}
               </button>
@@ -225,7 +225,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 {prop.venueNeighborhood} (Cap. <span className="tabular-nums">{prop.venueCapacity}</span>)
               </span>
               <span className="text-slate-500" aria-hidden="true">·</span>
-              <span className="font-mono text-[11px] text-amber-300 font-semibold">
+              <span className="font-mono text-[11px] text-amber-400 font-semibold">
                 v{prop.currentVersion}
               </span>
             </div>
@@ -257,13 +257,13 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 prop.status === 'confirmada'
                   ? 'text-emerald-400'
                   : prop.status === 'aceptada_parcial'
-                  ? 'text-cyan-300'
+                  ? 'text-cyan-400'
                   : prop.status === 'rechazada' ||
                     prop.status === 'retirada' ||
                     prop.status === 'no_disponible' ||
                     prop.status === 'vencida'
-                  ? 'text-rose-300'
-                  : 'text-amber-300'
+                  ? 'text-rose-400'
+                  : 'text-amber-400'
               }`}
             >
               {BAR_PROPOSAL_STATUS_LABELS[prop.status]}
@@ -281,7 +281,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
         )}
 
         {(prop.unavailableReason || prop.rejectionReason || prop.withdrawalReason) && (
-          <p className="text-[11px] text-rose-300">
+          <p className="text-[11px] text-rose-400">
             Motivo: {prop.unavailableReason || prop.rejectionReason || prop.withdrawalReason}
           </p>
         )}
@@ -290,7 +290,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
         {prop.status !== 'confirmada' && !isClosed && (
           <div
             data-testid={`bar-opp-bilateral-status-${prop.id}`}
-            className="text-[11px] text-cyan-200 bg-cyan-950/30 border border-cyan-500/30 rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
+            className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
           >
             <span>
               Bar {barAcceptedCurrent ? `✓ conforme con v${prop.currentVersion}` : 'pendiente de respuesta'}
@@ -321,7 +321,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
         </div>
 
         {isHistOpen && (
-          <div className="pt-2 border-t border-slate-800/80 space-y-1.5 text-[11px]">
+          <div className="pt-2 border-t border-slate-800 space-y-1.5 text-[11px]">
             {prop.versions.map((ver) => (
               <div key={ver.version} className="text-slate-300 flex flex-wrap items-baseline gap-x-2">
                 <strong className="text-amber-400 font-mono">v{ver.version}</strong>
@@ -330,7 +330,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   {formatDateBA(ver.proposedDate)} {ver.proposedStartTime}–{ver.proposedEndTime}
                 </span>
                 <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-emerald-300">{formatEconomicTermsSummary(ver.economicTerms)}</span>
+                <span className="text-emerald-400">{formatEconomicTermsSummary(ver.economicTerms)}</span>
                 {ver.note && <span className="text-slate-400">— &quot;{ver.note}&quot;</span>}
               </div>
             ))}
@@ -387,7 +387,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             )}
 
             {actorIsMusician && !isMusicianTurn && (
-              <span className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5">
+              <span className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
                 <span>Esperando respuesta del bar</span>
               </span>
@@ -396,7 +396,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             {actorIsBar && !isBarTurn && (
               <span
                 data-testid={`bar-waiting-musician-${prop.id}`}
-                className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5"
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>
@@ -416,7 +416,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   setModalProposal(prop);
                   setModalMode('counter');
                 }}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold text-xs inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold text-xs inline-flex items-center gap-1.5"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>Contraofertar pago</span>
@@ -434,7 +434,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   handleFeedback(true, `Propuesta v${prop.currentVersion} de ${prop.venueName} rechazada.`);
                 }
               }}
-              className="min-h-[44px] px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 font-semibold text-xs"
+              className="min-h-[44px] px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-rose-400 font-semibold text-xs"
             >
               Rechazar
             </button>
@@ -483,7 +483,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
               filterTab === t.key
                 ? 'bg-amber-500 text-slate-950 font-bold'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
             {t.label}
@@ -496,8 +496,8 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
           data-testid="opportunity-action-feedback"
           className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
             actionFeedback.ok
-              ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-              : 'bg-rose-950/30 border-rose-500/40 text-rose-200'
+              ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+              : 'bg-rose-950/40 border-rose-500/30 text-rose-200'
           }`}
         >
           <span>{actionFeedback.msg}</span>
@@ -512,8 +512,8 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
       )}
 
       {filteredOpportunities.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-slate-900/50 border border-slate-800 text-center space-y-2">
-          <p className="text-sm font-semibold text-slate-200">
+        <div className="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-2">
+          <p className="text-sm font-semibold text-slate-100">
             {mode === 'convocatorias_musico'
               ? 'Todavía no creaste oportunidades en este estado.'
               : mode === 'convocatorias_bar'
@@ -557,11 +557,17 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                   })
                 : null;
 
+            const isConfirmedPaidEvent =
+              Boolean(confirmedEvent) &&
+              (confirmedEvent!.publicEntryMode === 'paga' ||
+                Number(confirmedEvent!.ticketPriceARS || 0) > 0);
             const canPublishConfirmed =
               Boolean(confirmedEvent) &&
               confirmedEvent!.status !== 'cancelada' &&
               confirmedEvent!.status !== 'archivado' &&
-              ((role === 'musico' && opp.musicianId === currentMusician?.id) ||
+              ((role === 'musico' &&
+                !isConfirmedPaidEvent &&
+                opp.musicianId === currentMusician?.id) ||
                 (role === 'bar' && myOwnedVenueIds.has(confirmedEvent!.venueId)));
 
             const dateOptions =
@@ -614,14 +620,14 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 {/* Title & Status */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
-                    <h3 className="text-base font-bold text-slate-100 leading-snug">
+                    <h3 className="text-base font-bold text-white leading-snug">
                       {opp.title}
                     </h3>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
                       <button
                         type="button"
                         onClick={() => onViewMusician?.(opp.musicianId)}
-                        className="text-amber-300 hover:text-amber-200 font-semibold inline-flex items-center gap-1"
+                        className="text-amber-400 hover:text-amber-300 font-semibold inline-flex items-center gap-1"
                       >
                         <span>{opp.musicianName}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -629,7 +635,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                       {opp.musicianRatingSnapshot && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 text-amber-300 font-semibold tabular-nums">
+                          <span className="inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums">
                             <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                             <span>
                               {opp.musicianRatingSnapshot.reviewCount > 0
@@ -708,7 +714,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                           href={url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-cyan-300 hover:text-cyan-200 underline inline-flex items-center gap-1"
+                          className="text-cyan-400 hover:text-cyan-300 underline inline-flex items-center gap-1"
                         >
                           <span>Demo {idx + 1}</span>
                           <ExternalLink className="w-3 h-3" />
@@ -731,14 +737,14 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 ) : (
                   <div
                     data-testid={`opp-confirmed-event-banner-${opp.id}`}
-                    className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/35 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2.5"
+                    className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2.5"
                   >
                     <div className="space-y-0.5">
                       <div>
                         Evento confirmado:{' '}
-                        <strong>{confirmedEvent?.title || opp.title}</strong> (
+                        <strong className="text-white">{confirmedEvent?.title || opp.title}</strong> (
                         {confirmedEvent?.venueName || 'Bar confirmado'}) · Estado:{' '}
-                        <strong>
+                        <strong className="text-emerald-300">
                           {confirmedEvent?.status === 'publicada'
                             ? 'Publicada en Cartelera'
                             : confirmedEvent?.status === 'para_publicar'
@@ -750,6 +756,15 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                         {confirmedEvent?.eventCode || opp.confirmedEventId}
                       </div>
                     </div>
+
+                    {isConfirmedPaidEvent && role === 'musico' && (
+                      <div
+                        data-testid={`opp-confirmed-paid-bar-only-${opp.id}`}
+                        className="px-3 py-1.5 rounded-lg bg-cyan-950/50 border border-cyan-500/30 text-[11px] text-cyan-200 font-semibold"
+                      >
+                        Solo el bar puede publicar eventos pagos en Cartelera bajo Cuenta y Orden.
+                      </div>
+                    )}
 
                     {canPublishConfirmed && confirmedEvent && (
                       <div className="flex flex-wrap items-center gap-2">
@@ -829,7 +844,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                                 : res.message || 'Error al retirar.'
                             );
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-semibold text-xs inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-rose-400 font-semibold text-xs inline-flex items-center gap-1.5"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           <span>Retirar oportunidad</span>
@@ -845,7 +860,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                                 res.ok ? 'Oportunidad cerrada sin acuerdo.' : res.message || 'Error al cerrar.'
                               );
                             }}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-slate-500 text-slate-300 font-semibold text-xs"
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:border-slate-500 text-slate-200 font-semibold text-xs"
                           >
                             Cerrar sin acuerdo
                           </button>
@@ -868,7 +883,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 {role === 'bar' && !isTerminalOpportunityStatus(opp.status) && !expired && (
                   <div className="space-y-2 pt-1">
                     {barConflictPreview && !hasPendingProposalForAllVenues && (
-                      <div className="text-[11px] text-amber-300 flex items-center gap-1.5">
+                      <div className="text-[11px] text-amber-400 flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           Tu local activo ({barVenueForConflict?.name}) tiene &quot;{barConflictPreview.title}&quot; en esa fecha/horario; elegí otro horario propuesto.
@@ -918,12 +933,12 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 {isAuditOpen && (
                   <div
                     data-testid={`opp-audit-trail-${opp.id}`}
-                    className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-[11px]"
+                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5 text-[11px]"
                   >
                     {opp.auditTrail.map((entry) => (
                       <div key={entry.id} className="flex flex-wrap items-baseline justify-between gap-2 text-slate-300">
                         <span>
-                          <strong className="text-amber-300">{entry.actorName}</strong>: {entry.action}
+                          <strong className="text-amber-400">{entry.actorName}</strong>: {entry.action}
                           {entry.reason ? ` (${entry.reason})` : ''}
                         </span>
                         <span className="font-mono text-[10px] text-slate-500 tabular-nums">

@@ -162,10 +162,10 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('opp-add-date-btn'));
     fireEvent.click(screen.getByTestId('opp-add-slot-btn-0'));
 
-    // Verify simplified 3 payment options ONLY (fijo, a_la_gorra, porcentaje_entradas)
+    // Verify musician ONLY sees $0 options (fijo with free/gorra or a_la_gorra), never paid ticket percentage
     assert.ok(screen.getByTestId('opp-econ-mode-fijo'));
     assert.ok(screen.getByTestId('opp-econ-mode-a_la_gorra'));
-    assert.ok(screen.getByTestId('opp-econ-mode-porcentaje_entradas'));
+    assert.equal(screen.queryByTestId('opp-econ-mode-porcentaje_entradas'), null);
     assert.equal(screen.queryByTestId('opp-econ-mode-mixto'), null);
     assert.equal(screen.queryByTestId('opp-econ-mode-a_definir'), null);
 
@@ -173,16 +173,6 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('opp-econ-mode-a_la_gorra'));
     assert.ok(screen.getByTestId('opp-econ-gorra-only-free'));
     assert.equal(screen.queryByTestId('opp-econ-entry-paga'), null);
-
-    // Switch back to Porcentaje de entradas, select ticket price ($ 5.000), and enable negotiable percentage mode
-    fireEvent.click(screen.getByTestId('opp-econ-mode-porcentaje_entradas'));
-    assert.ok(screen.getByTestId('opp-econ-ticket-price'));
-    assert.ok(screen.getByTestId('opp-econ-ticket-preset-5000'));
-    fireEvent.click(screen.getByTestId('opp-econ-ticket-preset-5000'));
-    assert.equal((screen.getByTestId('opp-econ-ticket-price') as HTMLInputElement).value, '5000');
-    fireEvent.click(screen.getByTestId('opp-econ-pct-negotiable'));
-    // Ticket value selector remains available even when percentage is marked negotiable
-    assert.ok(screen.getByTestId('opp-econ-ticket-price'));
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('opp-publish-btn'));
@@ -193,7 +183,7 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.equal(screen.queryByText('Noche Experimental en Baires'), null);
 
-    // 2. Bar opens Oportunidades de Músicos, submits v1 picking venue + date/slot + concrete payment
+    // 2. Bar opens Oportunidades de Músicos, submits v1 proposing paid entry $5.000 + porcentaje
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-bar1'));
     });
@@ -214,12 +204,14 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
       fireEvent.click(proposeBtnBefore);
     });
 
-    // Bar proposal modal also shows ONLY the 3 simplified payment options and preserves musician's $ 5.000 ticket price
+    // Bar clicks "Contraproponer modalidad de pago" to propose paid ticket $5.000 + porcentaje
+    fireEvent.click(screen.getByTestId('bar-decision-counter-pay'));
     assert.ok(screen.getByTestId('prop-econ-mode-fijo'));
     assert.ok(screen.getByTestId('prop-econ-mode-a_la_gorra'));
     assert.ok(screen.getByTestId('prop-econ-mode-porcentaje_entradas'));
     assert.equal(screen.queryByTestId('prop-econ-mode-mixto'), null);
-    assert.equal(screen.queryByTestId('prop-econ-entry-a_la_gorra'), null);
+    fireEvent.click(screen.getByTestId('prop-econ-mode-porcentaje_entradas'));
+    fireEvent.click(screen.getByTestId('prop-econ-ticket-preset-5000'));
     assert.equal((screen.getByTestId('prop-econ-ticket-price') as HTMLInputElement).value, '5000');
 
     assert.ok(screen.getByTestId('proposal-venue-select'));
@@ -236,7 +228,7 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     assert.equal(proposeBtnAfter.disabled, true);
     assert.ok(screen.getByText(/Ya enviaste una propuesta pendiente de revisión/i));
 
-    // 3. Musician counters v2 (Caché fijo: $75,000) -> Bar accepts v2 -> Musician gives Creator Final Approval
+    // 3. Musician counters v2 (Caché fijo: $75,000, keeping Bar's paid entry) -> Bar accepts v2 -> Musician gives Creator Final Approval
     await act(async () => {
       fireEvent.click(screen.getByTestId('harness-login-mus1'));
     });
@@ -278,7 +270,7 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     });
     assert.ok(screen.getByText(/Aceptaste — esperando aprobación final del músico/i));
 
-    // Still NOT in Cartelera until Musician approves v2 and publishes!
+    // Still NOT in Cartelera until approved and published!
     await act(async () => {
       fireEvent.click(screen.getByTestId('nav-cartelera'));
     });
@@ -303,8 +295,21 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.equal(screen.queryByText('Noche Experimental en Baires'), null);
 
-    // 4. Musician publishes confirmed event to Cartelera directly!
+    // Paid show: Musician sees Bar-only publication notice (cannot self-publish paid events)
     fireEvent.click(screen.getByTestId('nav-convocatorias'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
+    });
+    assert.equal(screen.queryByRole('button', { name: /Publicar en Cartelera/i }), null);
+    assert.ok(document.querySelector('[data-testid^="opp-confirmed-paid-bar-only-"]'));
+
+    // 4. Bar publishes the confirmed paid event to Cartelera and checks Borderaux & Balance
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('harness-login-bar1'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('nav-convocatorias'));
+    });
     await act(async () => {
       fireEvent.click(screen.getByTestId('convocatorias-mode-musician-opps'));
     });
@@ -316,10 +321,6 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.ok(screen.getByText('Noche Experimental en Baires'));
 
-    // Switch to Bar 1 and check Borderaux & Balance
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('harness-login-bar1'));
-    });
     fireEvent.click(screen.getByTestId('nav-perfil'));
     fireEvent.click(screen.getByRole('button', { name: /Borderaux & Balance/i }));
     assert.ok(screen.getByText('Noche Experimental en Baires'));

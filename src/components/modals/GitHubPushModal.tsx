@@ -120,15 +120,15 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
       aria-modal="true"
       aria-labelledby="github-push-modal-title"
     >
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-amber-400 shrink-0">
               <GitBranch className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 id="github-push-modal-title" className="text-base font-black text-slate-100 truncate">
+              <h2 id="github-push-modal-title" className="text-base font-extrabold text-white truncate">
                 Push a GitHub
               </h2>
               <p className="text-[11px] text-slate-400 truncate">
@@ -142,20 +142,20 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
             onClick={handleClose}
             disabled={isPushing}
             aria-label="Cerrar modal de push a GitHub"
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center transition-colors disabled:opacity-40"
+            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors disabled:opacity-40"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 bg-slate-900">
           {result ? (
             <div className="space-y-4 py-2">
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/35">
+              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div className="space-y-1 min-w-0">
-                  <p className="text-sm font-black text-emerald-300">
+                  <p className="text-sm font-extrabold text-emerald-300">
                     Push completado ({result.commitSha})
                   </p>
                   <p className="text-xs text-slate-300 leading-relaxed">{result.summary}</p>
@@ -176,9 +176,9 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                   href={result.repoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-300" />
                   <span>Abrir Repositorio</span>
                 </a>
               </div>
@@ -186,19 +186,19 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition-colors"
+                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
               >
                 Cerrar
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
                   Tu token se usa solo en memoria para autenticar este push en el servidor local y{' '}
-                  <strong className="text-slate-100">no se guarda</strong> en el navegador ni en{' '}
-                  <code className="text-amber-300">.git/config</code>.
+                  <strong className="text-white">no se guarda</strong> en el navegador ni en{' '}
+                  <code className="text-amber-400 font-mono">.git/config</code>.
                 </span>
               </div>
 
@@ -211,7 +211,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                   GitHub Personal Access Token {!hasEnvToken && <span className="text-amber-400">*</span>}
                 </label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="github-pat-input"
                     data-testid="github-token-input"
@@ -233,7 +233,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                     type="button"
                     onClick={() => setShowToken((prev) => !prev)}
                     aria-label={showToken ? 'Ocultar token' : 'Mostrar token'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
                   >
                     {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -269,7 +269,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                     checked={runChecks}
                     onChange={(e) => setRunChecks(e.target.checked)}
                     disabled={isPushing}
-                    className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                    className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500"
                   />
                   <span>Verificar TypeScript y build antes de subir</span>
                 </label>
@@ -280,7 +280,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                     checked={deployPages}
                     onChange={(e) => setDeployPages(e.target.checked)}
                     disabled={isPushing}
-                    className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                    className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500"
                   />
                   <span>Publicar también en rama gh-pages (GitHub Pages)</span>
                 </label>
@@ -289,7 +289,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
               {errorMsg && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-300"
+                  className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300"
                 >
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
                   <span>{errorMsg}</span>
@@ -302,7 +302,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                   type="button"
                   onClick={handleClose}
                   disabled={isPushing}
-                  className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 font-bold text-xs transition-colors disabled:opacity-40"
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition-colors disabled:opacity-40"
                 >
                   Cancelar
                 </button>
@@ -310,7 +310,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                   type="submit"
                   data-testid="github-push-submit-btn"
                   disabled={isPushing || (!token.trim() && !hasEnvToken)}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-sm disabled:opacity-50 transition-all flex items-center justify-center gap-2"
                 >
                   {isPushing ? (
                     <>

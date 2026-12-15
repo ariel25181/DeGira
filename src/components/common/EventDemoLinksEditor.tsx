@@ -17,10 +17,10 @@ interface EventDemoLinksEditorProps {
 }
 
 const PLATFORM_STYLES: Record<string, string> = {
-  spotify: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  youtube: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
-  soundcloud: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  bandcamp: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
+  spotify: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  youtube: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+  soundcloud: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  bandcamp: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
   other: 'bg-slate-800 text-slate-300 border-slate-700',
 };
 
@@ -36,11 +36,11 @@ export const EventDemoLinksEditor: React.FC<EventDemoLinksEditorProps> = ({
 }) => {
   const canAddMore = links.length < MAX_EVENT_DEMO_LINKS;
   const focusBorderClass =
-    accent === 'cyan' ? 'focus:border-cyan-400' : 'focus:border-amber-500';
+    accent === 'cyan' ? 'focus:border-cyan-500' : 'focus:border-amber-500';
   const addBtnAccentClass =
     accent === 'cyan'
-      ? 'text-cyan-300 hover:text-cyan-200 border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20'
-      : 'text-amber-300 hover:text-amber-200 border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20';
+      ? 'text-cyan-300 hover:bg-cyan-500/15 border-cyan-500/30 bg-slate-950'
+      : 'text-amber-300 hover:bg-amber-500/15 border-amber-500/30 bg-slate-950';
 
   const normalizedCurrent = links.map((l) => l.trim().toLowerCase()).filter(Boolean);
   const normalizedDefaults = defaultLinks.map((l) => l.trim().toLowerCase()).filter(Boolean);
@@ -69,10 +69,10 @@ export const EventDemoLinksEditor: React.FC<EventDemoLinksEditorProps> = ({
   return (
     <div
       data-testid={`${testIdPrefix}-editor`}
-      className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5"
+      className="p-3 bg-slate-900/80 rounded-2xl border border-slate-800 space-y-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+        <span className="text-xs font-semibold text-white inline-flex items-center gap-1.5">
           <Link2
             className={`w-3.5 h-3.5 shrink-0 ${
               accent === 'cyan' ? 'text-cyan-400' : 'text-amber-400'
@@ -88,7 +88,7 @@ export const EventDemoLinksEditor: React.FC<EventDemoLinksEditorProps> = ({
               type="button"
               data-testid={`${testIdPrefix}-restore-defaults-btn`}
               onClick={handleRestoreDefaults}
-              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Restaurar defaults</span>
@@ -115,7 +115,7 @@ export const EventDemoLinksEditor: React.FC<EventDemoLinksEditorProps> = ({
       {links.length === 0 ? (
         <div
           data-testid={`${testIdPrefix}-empty`}
-          className="p-2.5 rounded-xl bg-slate-900/70 border border-dashed border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+          className="p-2.5 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
         >
           <span className="text-[11px] text-slate-400">
             No hay links cargados para este evento. Podés sumar enlaces de Spotify o YouTube para que aparezcan en Cartelera.
@@ -159,14 +159,14 @@ export const EventDemoLinksEditor: React.FC<EventDemoLinksEditorProps> = ({
                   placeholder="https://open.spotify.com/... o https://youtube.com/..."
                   value={linkVal}
                   onChange={(e) => handleChangeLink(idx, e.target.value)}
-                  className={`flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none ${focusBorderClass}`}
+                  className={`flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none ${focusBorderClass}`}
                 />
                 <button
                   type="button"
                   data-testid={`${testIdPrefix}-remove-${idx}`}
                   aria-label={`Eliminar link ${idx + 1}`}
                   onClick={() => handleRemoveLink(idx)}
-                  className="w-10 h-10 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 flex items-center justify-center shrink-0 transition-colors"
+                  className="w-10 h-10 rounded-lg bg-slate-950 border border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 flex items-center justify-center shrink-0 transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -179,7 +179,7 @@ export const EventDemoLinksEditor: React.FC<EventDemoLinksEditorProps> = ({
       {errorMessage && (
         <p
           data-testid={`${testIdPrefix}-error`}
-          className="text-[11px] font-semibold text-rose-300"
+          className="text-[11px] font-semibold text-rose-400"
         >
           {errorMessage}
         </p>

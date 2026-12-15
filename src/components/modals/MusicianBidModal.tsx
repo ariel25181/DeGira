@@ -281,16 +281,16 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Music className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-slate-100 truncate">
+              <h3 className="text-base font-bold text-white truncate">
                 Postular Horario para Tocar
               </h3>
               <p className="text-xs text-slate-400 truncate">
@@ -302,20 +302,20 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-100 shrink-0"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs text-slate-300 max-h-[75vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs text-slate-300 max-h-[75vh] overflow-y-auto bg-slate-900">
           {sentSuccess ? (
             <div className="text-center py-8 space-y-2">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center mx-auto">
                 <Check className="w-6 h-6 stroke-[3]" />
               </div>
-              <h4 className="text-base font-bold text-slate-100">
+              <h4 className="text-base font-bold text-white">
                 ¡Propuesta enviada al bar!
               </h4>
               <p className="text-xs text-slate-400">
@@ -326,14 +326,14 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
           ) : (
             <>
               {/* Event details card */}
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+              <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-1.5">
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-400">Fecha del Evento:</span>
-                  <strong className="text-slate-200">{event.date}</strong>
+                  <strong className="text-white">{event.date}</strong>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-400">Horario del Slot:</span>
-                  <span className="text-amber-400 font-bold">{slot.startTime} a {slot.endTime} hs</span>
+                  <span className="text-white font-bold">{slot.startTime} a {slot.endTime} hs</span>
                 </div>
                 <div className="flex justify-between items-start gap-2">
                   <span className="text-slate-400 shrink-0">
@@ -358,8 +358,8 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                       onClick={() => setMusiciansCount(count)}
                       className={`py-2 rounded-xl border font-bold text-xs transition-all ${
                         musiciansCount === count
-                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500/50'
                       }`}
                     >
                       {count} {count === 1 ? 'músico' : 'músicos'}
@@ -380,8 +380,8 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                     onClick={() => setCachetAgreement('agree')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       cachetAgreement === 'agree'
-                        ? 'bg-emerald-950/30 border-emerald-500 text-emerald-300 font-bold'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                        ? 'bg-emerald-950/40 border-emerald-500 text-emerald-200 font-bold'
+                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-600'
                     }`}
                   >
                     <div>✓ Acepto Propuesta del Bar</div>
@@ -396,8 +396,8 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                     onClick={() => setCachetAgreement('counter')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       cachetAgreement === 'counter'
-                        ? 'bg-amber-950/30 border-amber-500 text-amber-300 font-bold'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                        ? 'bg-amber-500/15 border-amber-500 text-amber-300 font-bold'
+                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-600'
                     }`}
                   >
                     <div>Contraproponer Monto Fijo</div>
@@ -413,12 +413,12 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                       onClick={() => setCachetAgreement('a_la_gorra')}
                       className={`p-3 rounded-xl border text-left transition-all ${
                         cachetAgreement === 'a_la_gorra'
-                          ? 'bg-cyan-950/30 border-cyan-500 text-cyan-300 font-bold'
-                          : 'bg-slate-950 border-slate-800 text-slate-400'
+                          ? 'bg-cyan-950/40 border-cyan-500 text-cyan-200 font-bold'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-600'
                       }`}
                     >
                       <div>🎩 Proponer A la Gorra</div>
-                      <div className="text-[11px] text-cyan-400 mt-0.5">
+                      <div className="text-[11px] text-cyan-300 mt-0.5">
                         Aporte libre del público
                       </div>
                     </button>
@@ -426,10 +426,10 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                 </div>
 
                 {cachetAgreement === 'counter' && (
-                  <div className="p-3 bg-slate-950 rounded-xl border border-amber-500/30 space-y-1 animate-in fade-in">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1 animate-in fade-in">
                     <label
                       htmlFor="musician-bid-counter-input"
-                      className="text-[11px] text-slate-400 block"
+                      className="text-[11px] text-slate-300 block"
                     >
                       Monto de contraoferta propuesto (ARS):
                     </label>
@@ -441,14 +441,14 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                       placeholder="Ej: 80000"
                       value={counterCachetText}
                       onChange={(e) => setCounterCachetText(sanitizeNumericInput(e.target.value))}
-                      className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm font-bold text-amber-400 focus:border-amber-500 outline-none"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-slate-100 focus:border-amber-500 outline-none"
                     />
                   </div>
                 )}
 
                 {cachetAgreement === 'a_la_gorra' && (
-                  <div className="p-3 bg-cyan-950/20 rounded-xl border border-cyan-500/30 text-[11px] text-cyan-200 animate-in fade-in">
-                    Tu propuesta se enviará como <strong>Caché A la gorra</strong> ($ 0 fijo del bar, recaudación por gorra del público).
+                  <div className="p-3 bg-cyan-950/40 rounded-xl border border-cyan-500/30 text-[11px] text-cyan-300 animate-in fade-in">
+                    Tu propuesta se enviará como <strong className="text-white">Caché A la gorra</strong> ($ 0 fijo del bar, recaudación por gorra del público).
                   </div>
                 )}
               </div>
@@ -464,7 +464,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   value={equipmentProvided}
                   onChange={(e) => setEquipmentProvided(e.target.value)}
                   placeholder="Ej: Guitarras, pedales, micrófono de voz..."
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
                 />
               </div>
 
@@ -479,12 +479,12 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   value={equipmentNeeded}
                   onChange={(e) => setEquipmentNeeded(e.target.value)}
                   placeholder="Ej: Ampli de bajo, batería base con banqueta, pie de mic..."
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
                 />
               </div>
 
               {/* Music Streaming Links (No video upload, only music app links) */}
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+              <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2">
                 <span className="font-bold text-slate-200 text-xs flex items-center gap-1.5">
                   <Headphones className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Enlaces de Escucha Rápida (Spotify / YouTube / Bandcamp)</span>
@@ -495,30 +495,30 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-400 block">Link a Spotify (Artista / Tema)</label>
+                    <label className="text-[10px] text-slate-400 block mb-1">Link a Spotify (Artista / Tema)</label>
                     <input
                       type="url"
                       value={spotifyUrl}
                       onChange={(e) => setSpotifyUrl(e.target.value)}
                       placeholder="https://open.spotify.com/artist/..."
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-600 focus:border-emerald-500 outline-none"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 block">Canal / Audio YouTube</label>
+                    <label className="text-[10px] text-slate-400 block mb-1">Canal / Audio YouTube</label>
                     <input
                       type="url"
                       value={youtubeUrl}
                       onChange={(e) => setYoutubeUrl(e.target.value)}
                       placeholder="https://youtube.com/@..."
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-600 focus:border-red-500 outline-none"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Stage Plot & Input List */}
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+              <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-200 text-xs flex items-center gap-1.5">
                     <Sliders className="w-3.5 h-3.5 text-amber-400" />
@@ -527,7 +527,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   <button
                     type="button"
                     onClick={addInputChannel}
-                    className="px-2 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-[10px] font-bold rounded border border-amber-500/30 transition flex items-center gap-1"
+                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold rounded-full border border-slate-700 transition flex items-center gap-1"
                   >
                     <Plus className="w-3 h-3" />
                     Canal
@@ -536,7 +536,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
 
                 <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                   {inputList.map((ch, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5 p-1.5 bg-slate-900 rounded-lg border border-slate-800 text-[11px]">
+                    <div key={idx} className="flex items-center gap-1.5 p-1.5 bg-slate-900 rounded-xl border border-slate-800 text-[11px]">
                       <span className="w-6 text-center font-mono font-bold text-amber-400 shrink-0">
                         Ch{ch.channel}
                       </span>
@@ -545,12 +545,12 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                         value={ch.instrument}
                         onChange={(e) => updateInputChannel(idx, 'instrument', e.target.value)}
                         placeholder="Instrumento (ej. Voz Líder)"
-                        className="flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 text-xs"
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-100 text-xs"
                       />
                       <select
                         value={ch.micOrDI}
                         onChange={(e) => updateInputChannel(idx, 'micOrDI', e.target.value)}
-                        className="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-300 text-[10px]"
+                        className="bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-slate-100 text-[10px]"
                       >
                         <option value="Micrófono">Micrófono</option>
                         <option value="Caja Directa (DI)">Caja DI</option>
@@ -561,7 +561,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                         <button
                           type="button"
                           onClick={() => removeInputChannel(idx)}
-                          className="text-slate-500 hover:text-rose-400 p-1"
+                          className="text-slate-400 hover:text-rose-400 p-1"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -572,7 +572,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
               </div>
 
               {/* Optional cancellation deadline */}
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+              <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-1.5">
                 <label
                   htmlFor="musician-bid-cancel-days-input"
                   className="font-bold text-slate-200 block text-xs"
@@ -589,10 +589,10 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   placeholder="Ej: 7 (vacío = sin cancelación directa)"
                   value={cancelDaysBeforeText}
                   onChange={(e) => setCancelDaysBeforeText(sanitizeNumericInput(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300 focus:border-amber-500 outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-slate-100 focus:border-amber-500 outline-none"
                 />
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Si no ingresás días, o al vencer el plazo configurado, se quitará el botón para retractarte y solo podrás enviar una urgencia al administrador (<strong>ariel.najlis@gmail.com</strong>).
+                  Si no ingresás días, o al vencer el plazo configurado, se quitará el botón para retractarte y solo podrás enviar una urgencia al administrador (<strong className="text-slate-200">ariel.najlis@gmail.com</strong>).
                 </p>
               </div>
 
@@ -606,25 +606,25 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Comentario sobre el repertorio o prueba de sonido..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
                 />
               </div>
 
               {/* Clash warning card */}
               {detectedClashes.length > 0 && (
-                <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 space-y-2 animate-in fade-in">
+                <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 space-y-2 animate-in fade-in">
                   <div className="flex items-center gap-2 text-amber-300 font-extrabold text-xs">
                     <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>⚠️ Advertencia de Superposición de Horario (Clash)</span>
                   </div>
-                  <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                    Detectamos que ya tenés un compromiso o propuesta para la misma fecha (<strong>{event.date}</strong>) en horarios superpuestos:
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Detectamos que ya tenés un compromiso o propuesta para la misma fecha (<strong className="text-white">{event.date}</strong>) en horarios superpuestos:
                   </p>
                   <div className="space-y-1">
                     {detectedClashes.map((c, i) => (
                       <div
                         key={i}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-amber-500/30 text-[11px] text-slate-200 flex items-center justify-between gap-2"
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-500/30 text-[11px] text-slate-100 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <div>
@@ -636,7 +636,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                             </div>
                           )}
                         </div>
-                        <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded shrink-0">
+                        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full shrink-0">
                           {c.status}
                         </span>
                       </div>
@@ -645,12 +645,12 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   <p className="text-[10px] text-slate-400 leading-normal">
                     La app te avisa para evitar superposiciones accidentales, pero tenés la libertad de proponer en distintos bares u horarios y decidir cuál aceptar.
                   </p>
-                  <label className="flex items-center gap-2 text-[11px] text-amber-300 font-bold cursor-pointer pt-1">
+                  <label className="flex items-center gap-2 text-[11px] text-white font-bold cursor-pointer pt-1">
                     <input
                       type="checkbox"
                       checked={clashConfirmedByUser}
                       onChange={(e) => setClashConfirmedByUser(e.target.checked)}
-                      className="rounded text-amber-500 focus:ring-amber-400 bg-slate-900 border-slate-700"
+                      className="rounded text-amber-500 focus:ring-amber-500 bg-slate-950 border-slate-700"
                     />
                     <span>Comprendo el aviso de superposición y deseo enviar mi propuesta de todas formas</span>
                   </label>
@@ -658,7 +658,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
               )}
 
               {submitError && (
-                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+                <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                   <span>{submitError}</span>
                 </div>
@@ -667,10 +667,10 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
               {/* Live Confirmation Summary before Submit */}
               <div
                 data-testid="musician-bid-summary"
-                className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
               >
                 <span className="text-slate-400">
-                  Resumen: <strong className="text-slate-100">{musiciansCount} {musiciansCount === 1 ? 'músico' : 'músicos'}</strong>
+                  Resumen: <strong className="text-white">{musiciansCount} {musiciansCount === 1 ? 'músico' : 'músicos'}</strong>
                 </span>
                 <span className="text-emerald-400 font-bold text-right">
                   {cachetAgreement === 'agree' && isBarEventPercentage ? 'Condición:' : 'Caché:'} {selectedCachetLabel}
@@ -679,7 +679,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-all flex items-center justify-center gap-2"
               >
                 <span>
                   {detectedClashes.length > 0 && !clashConfirmedByUser

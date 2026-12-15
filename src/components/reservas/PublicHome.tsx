@@ -24,26 +24,26 @@ export const PublicHome: React.FC<{ onSwitchUse: () => void }> = ({ onSwitchUse 
 
   return (
     <div className="space-y-3">
-      <Card className="space-y-2">
-        <h2 className="text-base font-bold text-slate-100">Cartelera de shows en vivo</h2>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Barrios">
-          {BARRIOS.map((b) => <button key={b} aria-pressed={barrios.includes(b)} onClick={() => setBarrios(toggle(barrios, b))} className={`rounded-full px-2 py-1 text-[11px] ${barrios.includes(b) ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'}`}>{b}</button>)}
+      <Card className="space-y-2.5">
+        <h2 className="text-base font-bold text-white">Cartelera de shows en vivo</h2>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Barrios">
+          {BARRIOS.map((b) => <button key={b} aria-pressed={barrios.includes(b)} onClick={() => setBarrios(toggle(barrios, b))} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${barrios.includes(b) ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'}`}>{b}</button>)}
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Géneros">
-          {GENEROS.map((g) => <button key={g} aria-pressed={generos.includes(g)} onClick={() => setGeneros(toggle(generos, g))} className={`rounded-full px-2 py-1 text-[11px] ${generos.includes(g) ? 'bg-cyan-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'}`}>{g}</button>)}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Géneros">
+          {GENEROS.map((g) => <button key={g} aria-pressed={generos.includes(g)} onClick={() => setGeneros(toggle(generos, g))} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${generos.includes(g) ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'}`}>{g}</button>)}
         </div>
       </Card>
       {act.error && <Banner kind="error">{act.error}</Banner>}
       {loading && shows.length === 0 ? <Empty>Buscando shows…</Empty> : shows.length === 0 ? <Empty>Todavía no hay shows confirmados con esos filtros.</Empty> : (
         <>
-          <p className="text-xs text-slate-500">{total} {total === 1 ? 'show confirmado' : 'shows confirmados'}</p>
+          <p className="text-xs text-slate-400">{total} {total === 1 ? 'show confirmado' : 'shows confirmados'}</p>
           {shows.map((s) => (
             <Card key={s.bookingId} className="flex gap-3">
-              {s.coverPhoto ? <img src={s.coverPhoto} alt="" className="h-20 w-20 rounded-xl object-cover" /> : <div className="h-20 w-20 rounded-xl bg-slate-800" />}
+              {s.coverPhoto ? <img src={s.coverPhoto} alt="" className="h-20 w-20 rounded-xl object-cover shrink-0" /> : <div className="h-20 w-20 rounded-xl bg-slate-800 border border-slate-700 shrink-0" />}
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-sm font-bold text-slate-100">{s.musicianName}</h3>
+                <h3 className="truncate text-sm font-bold text-white">{s.musicianName}</h3>
                 <p className="text-xs text-slate-300">en {s.venueName} · {s.neighborhood}</p>
-                <p className="text-xs text-amber-300">{fmtDateTime(s.startsAt)} – {fmtTime(s.endsAt)}</p>
+                <p className="text-xs font-semibold text-amber-400">{fmtDateTime(s.startsAt)} – {fmtTime(s.endsAt)}</p>
                 <div className="mt-1 flex flex-wrap gap-1">{s.genres.slice(0, 4).map((g) => <Pill key={g} tone="cyan">{g}</Pill>)}</div>
               </div>
             </Card>
@@ -52,7 +52,7 @@ export const PublicHome: React.FC<{ onSwitchUse: () => void }> = ({ onSwitchUse 
         </>
       )}
       <Card className="space-y-2 text-center">
-        <p className="text-sm text-slate-200">¿Tenés un bar o tocás en vivo?</p>
+        <p className="text-sm text-slate-200 font-medium">¿Tenés un bar o tocás en vivo?</p>
         <Btn onClick={onSwitchUse}>Cambiar mi tipo de uso</Btn>
       </Card>
     </div>

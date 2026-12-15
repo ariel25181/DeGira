@@ -8,6 +8,7 @@
  */
 
 import type { UserRole } from '../types/index.ts';
+import { ADMIN_SETTLEMENT_RECIPIENTS, PLATFORM_COMMISSION_PERCENT } from '../config/platformConfig.ts';
 
 export interface SentEmailRecord {
   id: string;
@@ -31,7 +32,8 @@ export interface SentEmailRecord {
     | 'reservation_expired'
     | 'event_cancelled_notice'
     | 'negotiation_annulled_publish'
-    | 'admin_urgency';
+    | 'admin_urgency'
+    | 'post_show_confirmation';
   sentAt: string;
 }
 
@@ -562,6 +564,94 @@ Equipo DeGira`,
     type: 'negotiation_annulled_publish',
   });
 }
+
+/**
+ * 13. Confirmación post-show del bar (+1 h): notifica por correo a músicos participantes y a Ariel + Matías
+ */
+export function sendPostShowConfirmationEmails(params: {
+  eventTitle: string;
+  eventDate: string;
+  venueName: string;
+  venueId: string;
+  barCuit?: string;
+  outcome: 'completed_ok' | 'had_issues';
+  description: string;
+  grossCollectedARS: number;
+  refundsARS: number;
+  commissionARS: number;
+  musicianPayoutARS: number;
+  barPayoutARS: number;
+  musicians: Array<{ id: string; name: string; email: string }>;
+}) {
+  const outcomeLabel =
+    params.outcome === 'completed_ok'
+      ? 'Finalizó correctamente'
+      : 'Finalizó con observaciones / incidencias';
+
+  const grossCollectedARS = Number(params.grossCollectedARS || 0);
+  const refundsARS = Number(params.refundsARS || 0);
+  const commissionARS = Number(params.commissionARS || 0);
+  const musicianPayoutARS = Number(params.musicianPayoutARS || 0);
+  const barPayoutARS = Number(params.barPayoutARS || 0);
+
+  const musicianRecords = params.musicians.map((m) =>
+    saveEmailRecord({
+      to: m.email,
+      targetRole: 'musico',
+      targetEntityId: m.id,
+      senderRole: 'bar',
+      senderEntityId: params.venueId,
+      subject: `✅ Show confirmado por ${params.venueName}: "${params.eventTitle}" (Liquidación habilitada)`,
+      bodyText: `Hola ${m.name},
+
+${params.venueName} confirmó la realización de "${params.eventTitle}" (${params.eventDate}) una hora después de finalizado el show.
+
+- Estado informado por el bar: ${outcomeLabel}
+- Descripción / detalle del bar: "${params.description}"
+- Monto estimado a liquidar al músico: $${musicianPayoutARS.toLocaleString('es-AR')}
+
+La liquidación por cuenta y orden ya quedó habilitada para transferencia desde DeGira.
+
+Equipo DeGira`,
+      type: 'post_show_confirmation',
+    })
+  );
+
+  const adminBody = `Confirmación post-show enviada por el bar ${params.venueName}${
+    params.barCuit ? ` (CUIT ${params.barCuit})` : ''
+  }:
+
+- Evento: ${params.eventTitle} (${params.eventDate})
+- Resultado informado: ${outcomeLabel}
+- Descripción obligatoria del bar: "${params.description}"
+
+Resumen de Custodia y Liquidación (Cuenta y Orden):
+- Recaudación bruta MP en custodia: $${grossCollectedARS.toLocaleString('es-AR')}
+- Devoluciones aplicadas: -$${refundsARS.toLocaleString('es-AR')}
+- Comisión DeGira (${PLATFORM_COMMISSION_PERCENT}%): $${commissionARS.toLocaleString('es-AR')}
+- A transferir a músico(s): $${musicianPayoutARS.toLocaleString('es-AR')}
+- A transferir al bar vendedor: $${barPayoutARS.toLocaleString('es-AR')}
+
+Músicos participantes: ${params.musicians.map((m) => m.name).join(', ') || 'Sin banda asignada'}`;
+
+  const adminEmails = [ADMIN_SETTLEMENT_RECIPIENTS.ariel, ADMIN_SETTLEMENT_RECIPIENTS.matias].filter(
+    (email, idx, arr) => Boolean(email) && arr.indexOf(email) === idx
+  );
+
+  const adminRecords = adminEmails.map((adminEmail) =>
+    saveEmailRecord({
+      to: adminEmail,
+      senderRole: 'bar',
+      senderEntityId: params.venueId,
+      subject: `💼 Liquidación habilitada: ${params.eventTitle} (${params.venueName})`,
+      bodyText: adminBody,
+      type: 'post_show_confirmation',
+    })
+  );
+
+  return { musicianRecords, adminRecords };
+}
+
 
 
 

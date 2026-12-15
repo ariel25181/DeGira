@@ -12,6 +12,7 @@ import {
   handleMercadoPagoWebhookOnServer,
   MercadoPagoHttpError,
   processMercadoPagoPaymentOnServer,
+  refundMercadoPagoPaymentOnServer,
   verifyMercadoPagoPaymentForReservationOnServer,
 } from './server/mercadopago.ts';
 import {
@@ -363,6 +364,30 @@ app.get('/api/mercadopago/payment-status/:reservationId', async (req, res) => {
       found: false,
       reservationId,
       error: err?.message || 'Error consultando el estado del pago en Mercado Pago.',
+    });
+  }
+});
+
+app.post('/api/mercadopago/refund', async (req, res) => {
+  const { paymentId, reservationId, amountARS, reason } = req.body || {};
+  try {
+    const result = await refundMercadoPagoPaymentOnServer({
+      paymentId: String(paymentId || ''),
+      reservationId: typeof reservationId === 'string' ? reservationId : undefined,
+      amountARS: amountARS !== undefined ? Number(amountARS) : undefined,
+      reason: typeof reason === 'string' ? reason : undefined,
+    });
+    return res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof MercadoPagoHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    return res.status(status).json({
+      ok: false,
+      error: err?.message || 'No se pudo procesar el reembolso en Mercado Pago.',
     });
   }
 });

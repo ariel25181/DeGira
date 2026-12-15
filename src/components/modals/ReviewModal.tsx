@@ -158,60 +158,60 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-950/30 via-slate-900 to-slate-900">
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold">
               <Star className="w-5 h-5 fill-amber-400" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-100 font-display">
+              <h3 className="text-lg font-bold text-white font-display">
                 Calificar a {targetName}
               </h3>
               <p className="text-xs text-slate-400">
-                Feedback bilateral estilo Airbnb • Fecha: {formatDateBA(showDate)}
+                Feedback bilateral • Fecha: {formatDateBA(showDate)}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Cerrar modal de reseña"
-            className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-full transition-colors"
+            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-6 flex-1 text-slate-200">
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-6 flex-1 text-slate-300 bg-slate-900">
           {submitted ? (
             <div className="text-center py-6 space-y-4">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center mx-auto">
                 <CheckCircle className="w-6 h-6 stroke-[2.5]" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-base font-black text-slate-100">
+                <h4 className="text-base font-extrabold text-white">
                   ¡Calificación Registrada!
                 </h4>
                 <p className="text-xs text-slate-400">
-                  Tu reseña ya se publicó en el perfil de <strong className="text-slate-200">{targetName}</strong>.
+                  Tu reseña ya se publicó en el perfil de <strong className="text-white">{targetName}</strong>.
                 </p>
               </div>
 
               {remainingPendingCount > 0 && nextPendingItem ? (
-                <div className="p-4 rounded-2xl bg-slate-950/90 border border-amber-500/40 text-left space-y-3">
+                <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 text-left space-y-3">
                   <div className="space-y-1">
-                    <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
                       {remainingPendingCount} {remainingPendingCount === 1 ? 'pendiente' : 'pendientes'}
                     </span>
-                    <p className="text-sm font-bold text-slate-100">
+                    <p className="text-sm font-bold text-white">
                       ¿Querés seguir calificando los shows pendientes?
                     </p>
                     <p className="text-xs text-slate-300">
                       Todavía tenés {remainingPendingCount}{' '}
                       {remainingPendingCount === 1 ? 'calificación habilitada' : 'calificaciones habilitadas'}. Siguiente:{' '}
-                      <strong className="text-amber-300">{nextPendingItem.title}</strong>.
+                      <strong className="text-white">{nextPendingItem.title}</strong>.
                     </p>
                   </div>
 
@@ -221,7 +221,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         type="button"
                         data-testid="continue-next-review-btn"
                         onClick={() => onContinueNext(nextPendingItem)}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/20"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm"
                       >
                         <span>Sí, seguir calificando</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -232,7 +232,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         type="button"
                         data-testid="view-all-pending-reviews-btn"
                         onClick={onOpenAllPending}
-                        className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition-colors"
+                        className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition-colors"
                       >
                         Ver todos ({remainingPendingCount})
                       </button>
@@ -241,7 +241,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                       type="button"
                       data-testid="finish-review-later-btn"
                       onClick={onClose}
-                      className="px-3 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-slate-200 font-bold text-xs transition-colors"
+                      className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white font-bold text-xs transition-colors"
                     >
                       Más tarde
                     </button>
@@ -249,7 +249,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs font-semibold text-emerald-300">
+                  <p className="text-xs font-semibold text-emerald-400">
                     ¡Al día! Ya no te quedan calificaciones pendientes.
                   </p>
                   <button
@@ -266,7 +266,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
           ) : (
             <>
           {!availability.isAvailable && (
-            <div className="bg-cyan-950/40 border border-cyan-500/40 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-cyan-200 leading-relaxed">
+            <div className="bg-cyan-950/40 border border-cyan-500/30 rounded-2xl p-3.5 flex items-start space-x-3 text-xs text-cyan-200 leading-relaxed">
               <Lock className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold text-cyan-300">Calificación aún no habilitada</p>
@@ -278,16 +278,16 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
           )}
 
           {/* Reputation badge note */}
-          <div className="bg-amber-950/20 border border-amber-900/40 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-amber-200/90 leading-relaxed">
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 flex items-start space-x-3 text-xs text-amber-200 leading-relaxed">
             <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <p>
-              Tu calificación impacta directamente en la reputación pública de <strong>{targetName}</strong> en el ecosistema musical de Buenos Aires.
+              Tu calificación impacta directamente en la reputación pública de <strong className="text-white">{targetName}</strong> en el ecosistema musical de Buenos Aires.
             </p>
           </div>
 
           {/* Overall Rating */}
-          <div className="text-center py-2 bg-slate-950/60 rounded-xl border border-slate-800/80 p-4">
-            <label className="block text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">
+          <div className="text-center bg-slate-950/70 rounded-2xl border border-slate-800 p-4">
+            <label className="block text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">
               Calificación General
             </label>
             <div className="flex items-center justify-center space-x-2">
@@ -309,7 +309,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 </button>
               ))}
             </div>
-            <span className="text-sm font-bold text-amber-400 mt-1 block">
+            <span className="text-sm font-bold text-white mt-1.5 block">
               {overallRating === 5
                 ? '⭐ 5.0 - Experiencia Excelente'
                 : overallRating === 4
@@ -322,13 +322,13 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
           {/* Breakdown Criteria */}
           <div className="space-y-4">
-            <h4 className="text-xs uppercase font-semibold tracking-wider text-slate-400">
+            <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400">
               Desglose detallado de criterios (1 a 5)
             </h4>
 
             {targetType === 'venue' ? (
               <>
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Calidad de Sonido & Acústica</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -337,10 +337,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setSoundQuality(val)}
                         aria-label={`Sonido: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= soundQuality
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -349,7 +349,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Puntualidad en el Pago del Caché</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -358,10 +358,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setPaymentReliability(val)}
                         aria-label={`Pago: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= paymentReliability
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -370,7 +370,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Hospitalidad, Comida & Camarín</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -379,10 +379,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setHospitality(val)}
                         aria-label={`Hospitalidad: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= hospitality
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -391,7 +391,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Trato y Respeto a los Artistas</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -400,10 +400,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setRespect(val)}
                         aria-label={`Trato: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= respect
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -414,7 +414,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               </>
             ) : (
               <>
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Puntualidad (Prueba y Show)</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -423,10 +423,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setPunctuality(val)}
                         aria-label={`Puntualidad: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= punctuality
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -435,7 +435,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Nivel de Sonido en Vivo</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -444,10 +444,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setLiveSound(val)}
                         aria-label={`Sonido: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= liveSound
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -456,7 +456,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Convocatoria de Público & Consumo</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -465,10 +465,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setCrowdDrawing(val)}
                         aria-label={`Convocatoria: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= crowdDrawing
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -477,7 +477,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-sm text-slate-200">
                   <span>Profesionalismo & Cuidado de Equipos</span>
                   <div className="flex items-center space-x-1">
                     {[1, 2, 3, 4, 5].map((val) => (
@@ -486,10 +486,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         key={val}
                         onClick={() => setProfessionalism(val)}
                         aria-label={`Profesionalismo: ${val} puntos`}
-                        className={`w-7 h-7 text-xs rounded font-bold transition-colors ${
+                        className={`w-7 h-7 text-xs rounded-lg font-bold transition-colors border ${
                           val <= professionalism
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         {val}
@@ -503,7 +503,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
           {/* Highlights / Badges */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Destacados rápidos (Etiquetas de reputación)
             </label>
             <div className="flex flex-wrap gap-2">
@@ -514,13 +514,13 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                     type="button"
                     key={tag}
                     onClick={() => toggleTag(tag)}
-                    className={`text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center space-x-1 ${
+                    className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors flex items-center space-x-1 ${
                       isSelected
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                        : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-slate-600'
+                        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
                     }`}
                   >
-                    {isSelected && <CheckCircle className="w-3 h-3 text-amber-400" />}
+                    {isSelected && <CheckCircle className="w-3 h-3 text-slate-950" />}
                     <span>{tag}</span>
                   </button>
                 );
@@ -530,7 +530,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
           {/* Comment */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Comentario público sincero
             </label>
             <textarea
@@ -538,7 +538,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder={`Contá cómo fue la experiencia con ${targetName}: cumplimiento de acuerdos, sonido, comida, onda del lugar...`}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
 
@@ -547,10 +547,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             <button
               type="submit"
               disabled={!availability.isAvailable}
-              className={`w-full py-3.5 px-4 font-bold rounded-xl transition-all flex items-center justify-center space-x-2 ${
+              className={`w-full py-3.5 px-4 font-black rounded-xl transition-all flex items-center justify-center space-x-2 ${
                 availability.isAvailable
-                  ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                  : 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
+                  ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm'
+                  : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
               }`}
             >
               {availability.isAvailable ? (

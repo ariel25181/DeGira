@@ -22,6 +22,8 @@ import type {
 } from '../types/index.ts';
 import { formatARS, formatCachet } from './bookingLogic.ts';
 import { makeUniqueId } from './slotBidding.ts';
+import { canMusicianUseEntryMode } from '../domain/cuentaYOrdenRules.ts';
+import { DEFAULT_CANCELLATION_POLICY, PLATFORM_COMMISSION_PERCENT } from '../config/platformConfig.ts';
 
 export const DEFAULT_OPPORTUNITY_TIMEZONE = 'America/Argentina/Buenos_Aires';
 
@@ -715,6 +717,14 @@ export function createMusicianOpportunityState(params: {
     return { ok: false, reason: 'Ingresá un título para el evento.' };
   }
 
+  const musicianModeCheck = canMusicianUseEntryMode(
+    input.publicEntryMode,
+    input.expectedTicketPriceARS
+  );
+  if (!musicianModeCheck.ok) {
+    return { ok: false, reason: musicianModeCheck.reason };
+  }
+
   const membersCount = Math.round(Number(input.membersCount) || 0);
   if (membersCount < 1 || membersCount > 50) {
     return { ok: false, reason: 'Indicá cuántos músicos integran el show (entre 1 y 50).' };
@@ -942,6 +952,13 @@ export function publishMusicianOpportunityTransition(params: {
   }
   if (isOpportunityExpired(opportunity, nowMs)) {
     return { ok: false, reason: 'La fecha u hora límite ya venció; actualizala antes de publicar.' };
+  }
+  const musicianModeCheck = canMusicianUseEntryMode(
+    opportunity.publicEntryMode,
+    opportunity.expectedTicketPriceARS
+  );
+  if (!musicianModeCheck.ok) {
+    return { ok: false, reason: musicianModeCheck.reason };
   }
   const econCheck = validateEconomicTerms({
     terms: opportunity.expectedEconomicTerms,
@@ -1434,6 +1451,18 @@ export function counterBarProposalTransition(params: {
   const effectiveDate = actor === 'musico' ? proposal.proposedDate : proposedDate;
   const effectiveStartTime = actor === 'musico' ? proposal.proposedStartTime : proposedStartTime;
   const effectiveEndTime = actor === 'musico' ? proposal.proposedEndTime : proposedEndTime;
+
+  if (
+    actor === 'musico' &&
+    proposal.publicEntryMode !== 'paga' &&
+    (publicEntryMode === 'paga' || Number(ticketPriceARS) > 0)
+  ) {
+    return {
+      ok: false,
+      reason:
+        'Solo los bares pueden definir entradas pagas para publicar en cartelera. Como músico solo podés proponer eventos gratuitos o a la gorra ($ 0).',
+    };
+  }
 
   const normalizedTerms = sanitizeEconomicTermsForMode(economicTerms, publicEntryMode);
   const normalizedTicketPrice =
@@ -1932,6 +1961,9 @@ export function acceptProposalVersionTransition(params: {
     },
     status: 'para_publicar',
     eventCode: `DG-${shortVenueTag}-${rand4}`,
+    platformFeePercent: PLATFORM_COMMISSION_PERCENT,
+    cancellationPolicy: venue.cancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+    mpEscrowCustody: proposal.publicEntryMode === 'paga' && proposal.ticketPriceARS > 0,
     lastActionAt: nowIso,
     lastActionSummary: `Confirmado desde oportunidad de ${opportunity.musicianName} (v${targetVersion})`,
     lastActionActor: actorName,

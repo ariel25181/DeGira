@@ -388,48 +388,48 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   return (
     <div className="space-y-5 pb-24">
       {/* Banner */}
-      <div className="bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-            <Handshake className="w-3.5 h-3.5 mr-1" />
-            {isBar
-              ? 'Gestión de Postulaciones de Músicos & Sala'
-              : 'Gestión de Acuerdos & Feedback Bilateral'}
+      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            <Handshake className="w-3.5 h-3.5" />
+            <span>
+              {isBar
+                ? 'Gestión de Postulaciones de Músicos & Sala'
+                : 'Gestión de Acuerdos & Feedback Bilateral'}
+            </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-100 font-display">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display tracking-tight">
             {isBar
               ? 'Postulaciones Recibidas & Fechas del Bar'
               : 'Mis Fechas & Reputación Bilateral'}
           </h1>
-          <p className="text-xs text-slate-400 max-w-md leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
             {isBar
-              ? 'Revisá las propuestas de bandas y solistas que se postularon a tus eventos, negociá el caché o contraofertá, y calificá tus shows finalizados.'
-              : 'Al estilo Airbnb, tras finalizar cada show, bares y músicos dejan calificaciones y comentarios honestos para nutrir la reputación mutua.'}
+              ? 'Revisá las propuestas de bandas y solistas, negociá el caché y calificá tus shows finalizados.'
+              : 'Tras finalizar cada show, bares y músicos dejan calificaciones verificadas para nutrir la reputación mutua.'}
           </p>
         </div>
       </div>
 
-      {/* Role-strict sub-tabs switcher (unified surface & no awkward mobile wrapping) */}
+      {/* Role-strict sub-tabs switcher */}
       {isBar ? (
         <div className="flex flex-wrap sm:flex-nowrap gap-1 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs">
           <button
             type="button"
             onClick={() => setActiveSubTab('bar_bids')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'bar_bids'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <Users className="w-3.5 h-3.5 shrink-0" />
+            <Users className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'bar_bids' ? 'text-slate-950' : 'text-amber-400'}`} />
             <span>Postulaciones Recibidas</span>
             {pendingBarBidsCount > 0 && (
               <span
                 data-testid="pending-bar-bids-badge"
-                className={`w-4 h-4 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
-                  activeSubTab === 'bar_bids'
-                    ? 'bg-slate-950 text-amber-400'
-                    : 'bg-amber-500 text-slate-950'
+                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'bar_bids' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
                 {pendingBarBidsCount}
@@ -440,34 +440,32 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('upcoming')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'upcoming'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>Confirmadas</span>
-            <span className="text-[10px] opacity-80">({upcomingShows.length})</span>
+            <span className={`text-[10px] tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-900' : 'text-slate-400'}`}>({upcomingShows.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSubTab('pending_reviews')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'pending_reviews'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Star className="w-3.5 h-3.5 shrink-0" />
             <span>Por Calificar</span>
             {pendingReviewItems.length > 0 && (
               <span
-                className={`w-4 h-4 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
-                  activeSubTab === 'pending_reviews'
-                    ? 'bg-slate-950 text-amber-400'
-                    : 'bg-amber-500 text-slate-950'
+                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'pending_reviews' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
                 {availableReviewsCount || pendingReviewItems.length}
@@ -479,10 +477,10 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             data-testid="agreements-tab-opportunities"
             onClick={() => setActiveSubTab('opportunity_proposals')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'opportunity_proposals'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Handshake className="w-3.5 h-3.5 shrink-0" />
@@ -490,10 +488,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             {actionableOppsCount > 0 && (
               <span
                 data-testid="agreements-opportunities-badge"
-                className={`px-1.5 h-4 rounded text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums ${
-                  activeSubTab === 'opportunity_proposals'
-                    ? 'bg-slate-950 text-amber-400'
-                    : 'bg-cyan-400 text-slate-950'
+                className={`px-1.5 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'opportunity_proposals' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
                 {actionableOppsCount}
@@ -506,20 +502,18 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('pending_reviews')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'pending_reviews'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <Star className="w-3.5 h-3.5 shrink-0" />
+            <Star className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'pending_reviews' ? 'text-slate-950' : 'text-amber-400'}`} />
             <span>Por Calificar</span>
             {pendingReviewItems.length > 0 && (
               <span
-                className={`w-4 h-4 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
-                  activeSubTab === 'pending_reviews'
-                    ? 'bg-slate-950 text-amber-400'
-                    : 'bg-amber-500 text-slate-950'
+                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'pending_reviews' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
                 {availableReviewsCount || pendingReviewItems.length}
@@ -530,24 +524,24 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('upcoming')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'upcoming'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>Confirmadas</span>
-            <span className="text-[10px] opacity-80">({upcomingShows.length})</span>
+            <span className={`text-[10px] tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-900' : 'text-slate-400'}`}>({upcomingShows.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSubTab('applications')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'applications'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5 shrink-0" />
@@ -555,10 +549,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             {pendingMusicianCounterCount > 0 && (
               <span
                 data-testid="pending-musician-counter-badge"
-                className={`w-4 h-4 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
-                  activeSubTab === 'applications'
-                    ? 'bg-slate-950 text-amber-400'
-                    : 'bg-cyan-400 text-slate-950'
+                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'applications' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
                 {pendingMusicianCounterCount}
@@ -570,10 +562,10 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             data-testid="agreements-tab-opportunities"
             onClick={() => setActiveSubTab('opportunity_proposals')}
-            className={`flex-1 min-w-fit py-2 px-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeSubTab === 'opportunity_proposals'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Handshake className="w-3.5 h-3.5 shrink-0" />
@@ -581,10 +573,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             {actionableOppsCount > 0 && (
               <span
                 data-testid="agreements-opportunities-badge"
-                className={`px-1.5 h-4 rounded text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums ${
-                  activeSubTab === 'opportunity_proposals'
-                    ? 'bg-slate-950 text-amber-400'
-                    : 'bg-cyan-400 text-slate-950'
+                className={`px-1.5 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                  activeSubTab === 'opportunity_proposals' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
                 {actionableOppsCount}
@@ -648,9 +638,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           )}
 
           {barEventHierarchies.length === 0 && (barBidFilter !== 'todas' || barBidEventStateFilter !== 'todos' || barBidEventIdFilter !== 'todos' || incomingOpenCallApps.length === 0) ? (
-            <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
+            <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
               <Users className="w-8 h-8 text-amber-400 mx-auto mb-1" />
-              <p className="text-slate-200 font-bold">
+              <p className="text-white font-bold">
                 {incomingBarBids.length === 0
                   ? 'Todavía no recibiste postulaciones de músicos.'
                   : 'No hay postulaciones en este estado.'}
@@ -667,25 +657,25 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 <section
                   key={evGroup.eventId}
                   data-testid={`bar-bids-event-group-${evGroup.eventId}`}
-                  className="bg-slate-900/50 border border-slate-800 rounded-3xl p-4 space-y-3"
+                  className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3"
                 >
                   {/* Event Hierarchy Header */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm sm:text-base font-extrabold text-slate-100 font-display">
+                        <h3 className="text-sm sm:text-base font-extrabold text-white font-display">
                           {evGroup.event?.title || 'Evento del Bar'}
                         </h3>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
                             evGroup.eventDisplayState === 'a_calificar'
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                               : evGroup.eventDisplayState === 'publicada'
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                               : evGroup.eventDisplayState === 'para_publicar'
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                               : evGroup.eventDisplayState === 'cancelada'
-                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                               : 'bg-slate-800 text-slate-300 border-slate-700'
                           }`}
                         >
@@ -713,7 +703,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                   <div className="space-y-3">
                     {evGroup.statusGroups.map((sg) => (
                       <div key={sg.bucket} className="space-y-2">
-                        <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 px-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-amber-400 px-1">
                           <span>{sg.label}</span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-[10px]">
                             {sg.bids.length}
@@ -746,10 +736,10 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     key={bid.id}
                     className={`p-4 sm:p-5 rounded-2xl border text-xs space-y-3 shadow-md ${
                       bid.status === 'aceptada' && !isArchivedEv && !isCancelledEv
-                        ? 'bg-emerald-950/20 border-emerald-500/40'
+                        ? 'bg-emerald-950/30 border-emerald-500/30'
                         : bid.status === 'rechazada' || isEventClosedForNeg || hasAcceptedOtherInSlot
-                        ? 'bg-slate-900/60 border-slate-800 opacity-80'
-                        : 'bg-slate-900/90 border-slate-800'
+                        ? 'bg-slate-950/70 border-slate-800 opacity-80'
+                        : 'bg-slate-950/70 border-slate-800'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -758,7 +748,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           {event?.title || 'Evento del Bar'} • {event?.venueName}
                         </div>
                         <div className="flex flex-wrap items-center gap-2 mt-1">
-                          <h4 className="font-extrabold text-sm text-slate-100">
+                          <h4 className="font-extrabold text-sm text-white">
                             {bid.musicianName}
                           </h4>
                           <span className="text-[11px] text-slate-400">
@@ -772,9 +762,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           </button>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-2">
-                          <span>Fecha: <strong className="text-slate-200">{formatDateBA(event?.date || '')}</strong></span>
+                          <span>Fecha: <strong className="text-slate-100">{formatDateBA(event?.date || '')}</strong></span>
                           {slot && (
-                            <span>• Horario: <strong className="text-amber-300">{slot.startTime} a {slot.endTime} hs</strong></span>
+                            <span>• Horario: <strong className="text-amber-400">{slot.startTime} a {slot.endTime} hs</strong></span>
                           )}
                         </div>
                       </div>
@@ -790,16 +780,16 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         <span
                           className={`mt-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] inline-block uppercase border ${
                             bid.status === 'aceptada' && !isArchivedEv && !isCancelledEv
-                              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                               : isArchivedEv
-                              ? 'bg-slate-800 text-slate-300 border-slate-600'
+                              ? 'bg-slate-800 text-slate-300 border-slate-700'
                               : isCancelledEv || bid.status === 'rechazada' || isEventClosedForNeg || hasAcceptedOtherInSlot || slot?.status === 'confirmado'
-                              ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                               : bid.status === 'contraoferta_bar'
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                               : bid.status === 'contraoferta_musico'
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                           }`}
                         >
                           {bid.status === 'aceptada'
@@ -829,12 +819,12 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
                     <div
                       data-testid={`bar-bid-last-action-${bid.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800/90 text-[11px] text-slate-300"
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300"
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
                         <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span className="break-words">
-                          <strong className="text-slate-200">Último cambio:</strong>{' '}
+                          <strong className="text-white">Último cambio:</strong>{' '}
                           <span className="text-amber-300 font-semibold">{bidLastAction.actorLabel}</span> — {bidLastAction.summary}
                         </span>
                       </span>
@@ -843,7 +833,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       </span>
                     </div>
 
-                    <div className="p-2.5 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1 text-[11px]">
+                    <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-800 space-y-1 text-[11px]">
                       <div className="text-slate-400">
                         Equipamiento del músico: <strong className="text-slate-200">{bid.equipmentProvided}</strong>
                       </div>
@@ -863,7 +853,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             href={bid.musicLinks.spotifyUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-2 py-0.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
+                            className="px-2 py-0.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
                           >
                             <span>Spotify</span>
                             <ExternalLink className="w-2.5 h-2.5" />
@@ -874,7 +864,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             href={bid.musicLinks.youtubeUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-2 py-0.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
+                            className="px-2 py-0.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
                           >
                             <span>YouTube</span>
                             <ExternalLink className="w-2.5 h-2.5" />
@@ -885,7 +875,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             href={bid.musicLinks.bandcampUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-2 py-0.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
+                            className="px-2 py-0.5 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
                           >
                             <span>Bandcamp</span>
                             <ExternalLink className="w-2.5 h-2.5" />
@@ -904,7 +894,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           {bid.inputList.map((ch, idx) => (
                             <span
                               key={idx}
-                              className="px-1.5 py-0.5 bg-slate-950 border border-slate-800 text-[10px] text-slate-300 rounded font-mono"
+                              className="px-1.5 py-0.5 bg-slate-900 border border-slate-700 text-[10px] text-slate-300 rounded font-mono"
                             >
                               Ch{ch.channel}: {ch.instrument} ({ch.micOrDI})
                             </span>
@@ -914,7 +904,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     )}
 
                     {bid.history && bid.history.length > 0 && (
-                      <div className="space-y-1 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-[11px]">
+                      <div className="space-y-1 bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-[11px]">
                         {bid.history.map((h) => (
                           <div key={h.id} className="text-slate-300 break-words">
                             <strong className="text-amber-400">{h.actorName}:</strong> {h.note} ({formatEventOrBidRemuneration({
@@ -970,13 +960,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     setCounterInputId(null);
                                   }
                                 }}
-                                className="flex-1 py-2 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1"
+                                className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1"
                               >
                                 <Check className="w-3.5 h-3.5 stroke-[3]" />
                                 <span>Aceptar Propuesta</span>
                               </button>
                             ) : (
-                              <span className="flex-1 py-2 px-3 bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold rounded-lg text-[11px] flex items-center justify-center gap-1">
+                              <span className="flex-1 py-2 px-3 bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 font-semibold rounded-lg text-[11px] flex items-center justify-center gap-1">
                                 <Clock className="w-3.5 h-3.5" />
                                 <span>Esperando respuesta del músico</span>
                               </span>
@@ -995,7 +985,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   setNegError(null);
                                   setCounterInputId(isCounteringThis ? null : bid.id);
                                 }}
-                                className="py-2 px-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
+                                className="py-2 px-3 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
                               >
                                 Contraproponer
                               </button>
@@ -1016,7 +1006,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   setCounterInputId(null);
                                 }
                               }}
-                              className="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-rose-400 font-semibold rounded-lg text-xs"
+                              className="py-2 px-3 bg-slate-800 hover:bg-rose-950/60 border border-rose-500/30 text-rose-300 font-semibold rounded-lg text-xs"
                             >
                               Rechazar
                             </button>
@@ -1027,7 +1017,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           )}
 
                           {isCounteringThis && (
-                            <div className="p-3 bg-slate-950 rounded-xl border border-amber-500/40 space-y-2 animate-in fade-in">
+                            <div className="p-3 bg-slate-900 rounded-xl border border-amber-500/30 space-y-2 animate-in fade-in">
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -1035,7 +1025,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                                     counterCachetType === 'fijo'
                                       ? 'bg-amber-500 text-slate-950 border-amber-500'
-                                      : 'bg-slate-900 text-slate-300 border-slate-700'
+                                      : 'bg-slate-950 text-slate-300 border-slate-700'
                                   }`}
                                 >
                                   Monto Fijo
@@ -1045,8 +1035,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   onClick={() => setCounterCachetType('a_la_gorra')}
                                   className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                                     counterCachetType === 'a_la_gorra'
-                                      ? 'bg-cyan-500 text-slate-950 border-cyan-500'
-                                      : 'bg-slate-900 text-slate-300 border-slate-700'
+                                      ? 'bg-amber-500 text-slate-950 border-amber-500'
+                                      : 'bg-slate-950 text-slate-300 border-slate-700'
                                   }`}
                                 >
                                   🎩 A la gorra
@@ -1063,7 +1053,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     placeholder="Ej: 80000"
                                     value={counterAmountText}
                                     onChange={(e) => setCounterAmountText(sanitizeNumericInput(e.target.value))}
-                                    className="px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-amber-400 font-bold w-32"
+                                    className="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs text-amber-300 font-bold w-32"
                                   />
                                 </div>
                               )}
@@ -1073,7 +1063,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                 placeholder="Nota de contrapropuesta para el músico..."
                                 value={counterNote}
                                 onChange={(e) => setCounterNote(e.target.value)}
-                                className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100"
+                                className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder-slate-500"
                               />
                               <button
                                 onClick={() => {
@@ -1122,11 +1112,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
               {incomingOpenCallApps.map((app) => (
                 <div
                   key={app.id}
-                  className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs"
+                  className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs"
                 >
                   <div className="flex items-start justify-between">
                     <div>
-                      <div className="font-bold text-slate-100 text-sm">{app.musicianName}</div>
+                      <div className="font-bold text-white text-sm">{app.musicianName}</div>
                       <div className="text-slate-400">
                         Para {app.callVenue} • Fecha: {formatDateBA(app.callDate)} ({app.callNeighborhood})
                       </div>
@@ -1135,10 +1125,10 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     <span
                       className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
                         app.status === 'aceptada'
-                          ? 'bg-emerald-500/20 text-emerald-400'
+                          ? 'bg-emerald-500/15 text-emerald-300'
                           : app.status === 'rechazada'
-                          ? 'bg-rose-500/20 text-rose-400'
-                          : 'bg-amber-500/20 text-amber-400'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-amber-500/15 text-amber-300'
                       }`}
                     >
                       {app.status === 'aceptada'
@@ -1149,7 +1139,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     </span>
                   </div>
 
-                  <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-slate-300 italic">
+                  <div className="p-2.5 bg-slate-950/70 rounded-xl border border-slate-800 text-slate-300 italic">
                     "{app.note}"
                   </div>
 
@@ -1172,7 +1162,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
       {/* SubTab: Calificaciones Pendientes Post-Show (habilitadas 2hs tras finalizar) */}
       {activeSubTab === 'pending_reviews' && (
         <div className="space-y-4">
-          <div className="bg-amber-950/20 border border-amber-900/40 rounded-2xl p-4 flex items-start space-x-3 text-xs text-amber-200/90 leading-relaxed">
+          <div className="bg-amber-950/40 border border-amber-500/30 rounded-2xl p-4 flex items-start space-x-3 text-xs text-amber-300 leading-relaxed">
             <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
               <p className="font-bold text-amber-300 mb-0.5">
@@ -1185,9 +1175,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           </div>
 
           {pendingReviewItems.length === 0 ? (
-            <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
+            <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
               <CheckCircle className="w-8 h-8 text-emerald-400 mx-auto mb-1" />
-              <p className="text-slate-200 font-bold">¡Estás al día con todas las calificaciones!</p>
+              <p className="text-white font-bold">¡Estás al día con todas las calificaciones!</p>
               <p className="text-xs text-slate-400">
                 Cuando finalice tu próximo show y pasen 2 horas desde el cierre, aparecerá aquí para que puedas darle feedback a la contraparte.
               </p>
@@ -1212,7 +1202,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       <div
                         className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                           isUnlocked
-                            ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                             : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                         }`}
                       >
@@ -1223,7 +1213,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             : item.availability.waitLabel}
                         </span>
                       </div>
-                      <h3 className="text-lg font-bold text-slate-100 font-display">
+                      <h3 className="text-lg font-bold text-white font-display">
                         {item.title}
                       </h3>
                       <p className="text-xs text-slate-400">
@@ -1245,21 +1235,21 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                   <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs space-y-1 text-slate-300">
                     <div className="flex justify-between gap-2">
                       <span className="text-slate-400">Bar Anfitrión:</span>
-                      <span className="font-semibold text-slate-200 text-right">
+                      <span className="font-semibold text-white text-right">
                         {item.venueName} ({item.venueNeighborhood})
                       </span>
                     </div>
                     {item.musicianNames.length > 0 && (
                       <div className="flex justify-between gap-2">
                         <span className="text-slate-400">Banda / Músico:</span>
-                        <span className="font-semibold text-slate-200 text-right">
+                        <span className="font-semibold text-white text-right">
                           {item.musicianNames.join(', ')}
                         </span>
                       </div>
                     )}
                     <div className="flex justify-between gap-2">
                       <span className="text-slate-400">A calificar:</span>
-                      <span className="font-semibold text-amber-300 text-right">
+                      <span className="font-semibold text-amber-400 text-right">
                         {item.targetSummary}
                       </span>
                     </div>
@@ -1288,7 +1278,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             );
                           }
                         }}
-                        className="flex-1 py-3 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold rounded-xl text-xs shadow-md transition-all flex items-center justify-center space-x-2"
+                        className="flex-1 py-3 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-md transition-all flex items-center justify-center space-x-2"
                       >
                         <Star className="w-4 h-4 fill-slate-950" />
                         <span>Calificar a {targetName}</span>
@@ -1315,9 +1305,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
       {activeSubTab === 'upcoming' && (
         <div className="space-y-4">
           {upcomingShows.length === 0 ? (
-            <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
+            <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
               <p className="text-slate-300 font-medium">No tenés fechas próximas acordadas.</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 {isBar
                   ? 'Aceptá una postulación en "Postulaciones Recibidas" o publicá una nueva fecha en "Mis Eventos".'
                   : 'Revisá las convocatorias abiertas de bares o publicá tu disponibilidad.'}
@@ -1327,7 +1317,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             upcomingShows.map((show) => (
               <div
                 key={show.id}
-                className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-md space-y-3"
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-md space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center space-x-3">
@@ -1337,7 +1327,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       className="w-12 h-12 rounded-xl object-cover border border-slate-700"
                     />
                     <div>
-                      <h3 className="font-bold text-slate-100 text-base font-display">
+                      <h3 className="font-bold text-white text-base font-display">
                         {show.musicianName} en {show.venueName}
                       </h3>
                       <div className="text-xs text-slate-400 flex items-center space-x-1 mt-0.5">
@@ -1347,7 +1337,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     </div>
                   </div>
 
-                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                     Confirmado en Cartelera
                   </span>
                 </div>
@@ -1355,7 +1345,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
                   <div>
                     <span className="text-slate-400 block text-[10px]">Fecha del Show</span>
-                    <span className="font-bold text-slate-200">{formatDateBA(show.date)}</span>
+                    <span className="font-bold text-white">{formatDateBA(show.date)}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">Horario</span>
@@ -1459,8 +1449,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             <div
               className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between animate-in fade-in ${
                 retractionFeedback.success
-                  ? 'bg-emerald-950/80 border border-emerald-500/40 text-emerald-200'
-                  : 'bg-rose-950/80 border border-rose-500/40 text-rose-200'
+                  ? 'bg-emerald-950/30 border border-emerald-500/30 text-emerald-300'
+                  : 'bg-rose-950/40 border border-rose-500/30 text-rose-300'
               }`}
             >
               <span>{retractionFeedback.msg}</span>
@@ -1474,13 +1464,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           )}
 
           {musicianFilteredVenueGroups.length === 0 ? (
-            <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
+            <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
               <p className="text-slate-300 font-medium">
                 {mySlotBids.length === 0 && myApplications.length === 0
                   ? 'No enviaste propuestas todavía.'
                   : 'No tenés interacciones con bares en este filtro.'}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 {mySlotBids.length === 0 && myApplications.length === 0
                   ? 'Mirá la pestaña de "Convocatorias" y postulate a los horarios de show que te interesen.'
                   : 'Probá seleccionando otro filtro o local arriba para revisar tus interacciones.'}
@@ -1492,14 +1482,14 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 <section
                   key={venueGroup.venueId}
                   data-testid={`musician-venue-group-${venueGroup.venueId}`}
-                  className="bg-slate-950/70 border border-slate-800 rounded-3xl p-4 space-y-4"
+                  className="bg-slate-900/70 border border-slate-800 rounded-3xl p-4 space-y-4"
                 >
                   {/* Local Header */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
                     <div className="flex items-center gap-2 min-w-0">
                       <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
                       <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-extrabold text-slate-100 truncate">
+                        <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
                           {venueGroup.venueName}
                         </h3>
                         <p className="text-[11px] text-slate-400">
@@ -1511,7 +1501,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     </div>
                     <div className="flex items-center gap-2">
                       {venueGroup.pendingReviewCount > 0 && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
                           {venueGroup.pendingReviewCount} A calificar
                         </span>
                       )}
@@ -1534,7 +1524,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     >
                       <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-amber-400 px-1">
                         <span>Estado de Evento: {stateGroup.label}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-[10px]">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-[10px]">
                           {stateGroup.events.length}
                         </span>
                       </div>
@@ -1543,11 +1533,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         <div
                           key={evGroup.eventId}
                           data-testid={`musician-event-group-${evGroup.eventId}`}
-                          className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3.5 space-y-3"
+                          className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3"
                         >
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
                             <div>
-                              <h4 className="text-sm font-extrabold text-slate-100 font-display">
+                              <h4 className="text-sm font-extrabold text-white font-display">
                                 {evGroup.event?.title || 'Convocatoria del Bar'}
                               </h4>
                               <p className="text-[11px] text-slate-400">
@@ -1571,7 +1561,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   <span>Calificar ahora</span>
                                 </button>
                               )}
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-950 border border-slate-700 text-amber-300">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-950 border border-slate-700 text-amber-400">
                                 {EVENT_DISPLAY_STATE_LABELS[evGroup.eventDisplayState]}
                               </span>
                             </div>
@@ -1580,7 +1570,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           {evGroup.statusGroups.length === 0 &&
                             evGroup.legacyApplications.length === 0 &&
                             evGroup.confirmedSlotsCountForMusician > 0 && (
-                              <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
+                              <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
                                 Tenés {evGroup.confirmedSlotsCountForMusician}{' '}
                                 {evGroup.confirmedSlotsCountForMusician === 1 ? 'horario acordado' : 'horarios acordados'} con {venueGroup.venueName} para este evento.
                               </div>
@@ -1637,7 +1627,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 return (
                   <div
                     key={bid.id}
-                    className={`bg-slate-900/90 border rounded-2xl p-4 sm:p-5 space-y-3 shadow-md ${
+                    className={`bg-slate-900 border rounded-2xl p-4 sm:p-5 space-y-3 shadow-md ${
                       bid.status === 'aceptada' && !isReadOnlyEv
                         ? 'border-emerald-500/40'
                         : bid.retracted || isClosedByPublish || isReadOnlyEv
@@ -1650,11 +1640,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-slate-100 text-sm font-display">
+                          <h4 className="font-bold text-white text-sm font-display">
                             {event?.title || 'Propuesta de Evento Musical'}
                           </h4>
                           {hasClash && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 border border-amber-500/40 text-amber-300">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 border border-amber-500/30 text-amber-300">
                               <AlertTriangle className="w-3 h-3 text-amber-400" />
                               <span>Clash detectado en fecha</span>
                             </span>
@@ -1673,16 +1663,16 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         <span
                           className={`px-2.5 py-1 rounded-full font-bold text-[10px] inline-block uppercase border ${
                             bid.status === 'aceptada' && !isReadOnlyEv
-                              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                               : isArchivedEv
-                              ? 'bg-slate-800 text-slate-300 border-slate-600'
+                              ? 'bg-slate-800 text-slate-300 border-slate-700'
                               : bid.retracted
                               ? 'bg-slate-800 text-slate-400 border-slate-700'
                               : isCancelledEv || isClosedByPublish || bid.status === 'rechazada'
-                              ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                               : bid.status === 'contraoferta_bar'
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 animate-pulse'
-                              : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                           }`}
                         >
                           {bid.retracted
@@ -1712,12 +1702,12 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
                     <div
                       data-testid={`musician-bid-last-action-${bid.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800/90 text-[11px] text-slate-300"
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300"
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
                         <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span className="break-words">
-                          <strong className="text-slate-200">Último cambio:</strong>{' '}
+                          <strong className="text-white">Último cambio:</strong>{' '}
                           <span className="text-amber-300 font-semibold">{bidLastAction.actorLabel}</span> — {bidLastAction.summary}
                         </span>
                       </span>
@@ -1730,7 +1720,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
                       <div>
                         <span className="text-slate-400 text-[10px] uppercase font-semibold block">Fecha</span>
-                        <strong className="text-slate-200">{formatDateBA(eventDateStr)}</strong>
+                        <strong className="text-white">{formatDateBA(eventDateStr)}</strong>
                       </div>
                       <div>
                         <span className="text-slate-400 text-[10px] uppercase font-semibold block">Horario Slot</span>
@@ -1740,7 +1730,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       </div>
                       <div>
                         <span className="text-slate-400 text-[10px] uppercase font-semibold block">Músicos</span>
-                        <strong className="text-slate-200 font-bold">
+                        <strong className="text-white font-bold">
                           {bid.musiciansCount} {bid.musiciansCount === 1 ? 'músico' : 'músicos'}
                         </strong>
                       </div>
@@ -1760,13 +1750,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
                     {/* Equipment Details */}
                     <div className="text-[11px] text-slate-400 space-y-0.5">
-                      <div>Llevás: <strong className="text-slate-300">{bid.equipmentProvided}</strong></div>
-                      <div>Pedís al bar: <strong className="text-slate-300">{bid.equipmentNeeded}</strong></div>
+                      <div>Llevás: <strong className="text-slate-200">{bid.equipmentProvided}</strong></div>
+                      <div>Pedís al bar: <strong className="text-slate-200">{bid.equipmentNeeded}</strong></div>
                     </div>
 
                     {/* Reminder, Counter-offer & Retract Actions */}
                     {!bid.retracted && bid.status !== 'rechazada' && !isClosedByPublish && !isReadOnlyEv && (
-                      <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                      <div className="pt-2 border-t border-slate-800 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           {/* Reminder Button */}
                           {(bid.status === 'pendiente_bar' || bid.status === 'contraoferta_musico') && (
@@ -1775,7 +1765,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                 const res = sendMusicianProposalReminder(bid.id);
                                 setRetractionFeedback({ id: bid.id, msg: res.message, success: res.success });
                               }}
-                              className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                              className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors"
                             >
                               <Bell className="w-3.5 h-3.5" />
                               <span>
@@ -1811,7 +1801,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     setCounterInputId(null);
                                   }
                                 }}
-                                className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs"
+                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs"
                               >
                                 Aceptar
                               </button>
@@ -1828,7 +1818,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   setNegError(null);
                                   setCounterInputId(counterInputId === bid.id ? null : bid.id);
                                 }}
-                                className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
+                                className="px-3 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold rounded-lg text-xs"
                               >
                                 Contraproponer
                               </button>
@@ -1847,7 +1837,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     setCounterInputId(null);
                                   }
                                 }}
-                                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-rose-400 rounded-lg text-xs"
+                                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-rose-400 rounded-lg text-xs"
                               >
                                 Rechazar
                               </button>
@@ -1858,8 +1848,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           <div>
                             {canRetract ? (
                               confirmRetractBidId === bid.id ? (
-                                <div className="flex items-center gap-1.5 bg-rose-950/50 border border-rose-500/40 rounded-xl px-2.5 py-1">
-                                  <span className="text-[11px] text-rose-200 font-semibold">
+                                <div className="flex items-center gap-1.5 bg-rose-950/40 border border-rose-500/30 rounded-xl px-2.5 py-1">
+                                  <span className="text-[11px] text-rose-300 font-semibold">
                                     ¿Liberar horario?
                                   </span>
                                   <button
@@ -1869,7 +1859,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                       setRetractionFeedback({ id: bid.id, msg: res.message, success: res.success });
                                       setConfirmRetractBidId(null);
                                     }}
-                                    className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-[11px]"
+                                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px]"
                                   >
                                     Confirmar Retracción
                                   </button>
@@ -1889,7 +1879,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     setConfirmRetractBidId(bid.id);
                                     setUrgencyBidId(null);
                                   }}
-                                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-900/30 text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
+                                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/50 text-rose-400 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" />
                                   <span>Retractarme ({musCancelPolicy?.remainingLabel})</span>
@@ -1905,7 +1895,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   setUrgencyReason('');
                                   setUrgencyError(null);
                                 }}
-                                className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold flex items-center gap-1 transition-all"
+                                className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1 transition-all"
                               >
                                 <AlertTriangle className="w-3.5 h-3.5" />
                                 <span>Enviar urgencia al administrador</span>
@@ -1919,8 +1909,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             data-testid={`musician-cancel-policy-${bid.id}`}
                             className={`px-3 py-1.5 rounded-xl border text-[11px] flex items-start gap-2 ${
                               musCancelPolicy.canCancel
-                                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
-                                : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
+                                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                                : 'bg-amber-950/30 border-amber-500/30 text-amber-300'
                             }`}
                           >
                             <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -1931,9 +1921,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         {musCancelPolicy?.urgentOnly && urgencyBidId === bid.id && event && (
                           <div
                             data-testid={`musician-urgency-panel-${bid.id}`}
-                            className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2"
+                            className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 space-y-2"
                           >
-                            <p className="text-xs font-bold text-amber-200">
+                            <p className="text-xs font-bold text-amber-300">
                               Enviar solicitud urgente al administrador ({ADMIN_URGENCY_EMAIL}) por "{event.title}":
                             </p>
                             <input
@@ -1942,7 +1932,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               placeholder="Describí el motivo de fuerza mayor o urgencia..."
                               value={urgencyReason}
                               onChange={(e) => setUrgencyReason(e.target.value)}
-                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
                             />
                             {urgencyError && (
                               <p className="text-[11px] text-rose-400 font-semibold">{urgencyError}</p>
@@ -1990,7 +1980,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                         )}
 
                         {bid.status === 'contraoferta_bar' && counterInputId === bid.id && (
-                          <div className="p-3 bg-slate-950 rounded-xl border border-amber-500/40 space-y-2.5 animate-in fade-in">
+                          <div className="p-3 bg-slate-950/70 rounded-xl border border-amber-500/30 space-y-2.5 animate-in fade-in">
                             <div className="space-y-1">
                               <span className="text-[11px] text-slate-400 block">Cantidad de músicos en escenario:</span>
                               <div className="grid grid-cols-4 gap-1.5">
@@ -2001,8 +1991,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     onClick={() => setCounterMusiciansCount(cnt)}
                                     className={`py-1 rounded-lg border text-[11px] font-bold ${
                                       counterMusiciansCount === cnt
-                                        ? 'bg-amber-500 text-slate-950 border-amber-500'
-                                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
                                     }`}
                                   >
                                     {cnt} {cnt === 1 ? 'músico' : 'músicos'}
@@ -2017,8 +2007,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                 onClick={() => setCounterCachetType('fijo')}
                                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                                   counterCachetType === 'fijo'
-                                    ? 'bg-amber-500 text-slate-950 border-amber-500'
-                                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
                                 }`}
                               >
                                 Monto Fijo
@@ -2028,8 +2018,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                 onClick={() => setCounterCachetType('a_la_gorra')}
                                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                                   counterCachetType === 'a_la_gorra'
-                                    ? 'bg-cyan-500 text-slate-950 border-cyan-500'
-                                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                                    ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
                                 }`}
                               >
                                 🎩 Proponer A la gorra
@@ -2046,7 +2036,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   placeholder="Ej: 80000"
                                   value={counterAmountText}
                                   onChange={(e) => setCounterAmountText(sanitizeNumericInput(e.target.value))}
-                                  className="px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-amber-400 font-bold w-32"
+                                  className="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs text-amber-400 font-bold w-32 outline-none focus:border-amber-500"
                                 />
                               </div>
                             )}
@@ -2056,7 +2046,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               placeholder="Nota de contrapropuesta para el bar..."
                               value={counterNote}
                               onChange={(e) => setCounterNote(e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100"
+                              className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
                             />
                             <button
                               type="button"
@@ -2103,11 +2093,11 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           {evGroup.legacyApplications.map((app) => (
                             <div
                               key={app.id}
-                              className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs"
+                              className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs"
                             >
                               <div className="flex items-start justify-between">
                                 <div>
-                                  <div className="font-bold text-slate-100 text-sm">{app.callVenue}</div>
+                                  <div className="font-bold text-white text-sm">{app.callVenue}</div>
                                   <div className="text-slate-400">
                                     Fecha: {formatDateBA(app.callDate)} ({app.callNeighborhood})
                                   </div>
@@ -2117,14 +2107,14 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                   const isLegacyArch = isLegacyCallArchived(app, nowTickMs);
                                   return (
                                     <span
-                                      className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                                      className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] border ${
                                         isLegacyArch
-                                          ? 'bg-slate-800 text-slate-300 border border-slate-600'
+                                          ? 'bg-slate-800 text-slate-300 border-slate-700'
                                           : app.status === 'aceptada'
-                                          ? 'bg-emerald-500/20 text-emerald-400'
+                                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                                           : app.status === 'rechazada' || app.callStatus === 'cerrada_confirmada'
-                                          ? 'bg-rose-500/20 text-rose-400'
-                                          : 'bg-amber-500/20 text-amber-400'
+                                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                          : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                                       }`}
                                     >
                                       {isLegacyArch
@@ -2141,7 +2131,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                 })()}
                               </div>
 
-                              <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-slate-300 italic">
+                              <div className="p-2.5 bg-slate-950/70 rounded-xl border border-slate-800 text-slate-300 italic">
                                 "{app.note}"
                               </div>
 

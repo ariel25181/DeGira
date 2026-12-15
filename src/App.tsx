@@ -17,6 +17,7 @@ import { ShowDetailModal } from './components/modals/ShowDetailModal.tsx';
 import { ReviewModal } from './components/modals/ReviewModal.tsx';
 import { Review360Modal } from './components/modals/Review360Modal.tsx';
 import { PendingReviewsReminderModal } from './components/modals/PendingReviewsReminderModal.tsx';
+import { PostShowConfirmationModal } from './components/modals/PostShowConfirmationModal.tsx';
 import { NotificationsDrawer } from './components/modals/NotificationsDrawer.tsx';
 import { ShareModal } from './components/modals/ShareModal.tsx';
 import { FeedbackModal } from './components/modals/FeedbackModal.tsx';
@@ -33,6 +34,7 @@ import { OnboardingFlow } from './components/flow/OnboardingFlow.tsx';
 import { RoleIconMenuModal, ROLE_ACTIVITIES } from './components/flow/RoleActivityNav.tsx';
 import { getActiveSession } from './lib/degiraSession.ts';
 import { getPendingReviewsForRole, PendingReviewItem } from './utils/reviewEligibility.ts';
+import { isEventEligibleForPostShowConfirmation } from './domain/cuentaYOrdenRules.ts';
 import { captureAppScreenshotSync } from './utils/captureScreenshot.ts';
 import { parseMercadoPagoReturnParams, type MercadoPagoReturnParams } from './utils/mercadoPago.ts';
 
@@ -52,6 +54,7 @@ function MainApp() {
     liveShows,
     publicEventReservations,
     confirmMercadoPagoReservationPayment,
+    submitPostShowConfirmation,
     reservations,
     reviews360,
     loginTriggerCount,
@@ -347,6 +350,34 @@ function MainApp() {
   const primaryAvailableReview = pendingReviewsSummary.availableNow[0] || null;
   const primaryWaitingReview = pendingReviewsSummary.waitingWindow[0] || null;
 
+  // Confirmación obligatoria +1 h post-show para Bares (bloquea liquidación hasta confirmar)
+  const [postShowTick, setPostShowTick] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setPostShowTick(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const pendingPostShowEvents = React.useMemo(() => {
+    if (role !== 'bar') return [];
+    return eventProposals.filter((ev) => {
+      if (currentVenue && ev.venueId !== currentVenue.id) return false;
+      return isEventEligibleForPostShowConfirmation({
+        date: ev.date,
+        startTime: ev.startTime,
+        endTime: ev.endTime,
+        status: ev.status,
+        publicEntryMode: ev.publicEntryMode,
+        ticketPriceARS: ev.ticketPriceARS,
+        postShowConfirmation: ev.postShowConfirmation,
+        nowMs: postShowTick,
+      });
+    });
+  }, [role, eventProposals, currentVenue, postShowTick]);
+
+  const [isPostShowModalOpen, setIsPostShowModalOpen] = useState(false);
+  const [postShowSelectedEventId, setPostShowSelectedEventId] = useState<string | null>(null);
+  const [pendingPostShowCheck, setPendingPostShowCheck] = useState<boolean>(() => !isOnboardingOpen);
+
   // Recordatorio automático en pantalla al loguearse con calificaciones pendientes detalladas
   const [isPendingReviewsReminderOpen, setIsPendingReviewsReminderOpen] = useState(false);
   const [pendingLoginReminderCheck, setPendingLoginReminderCheck] = useState<boolean>(() => !isOnboardingOpen);
@@ -354,17 +385,26 @@ function MainApp() {
   useEffect(() => {
     if (!isOnboardingOpen && loginTriggerCount > 0) {
       setPendingLoginReminderCheck(true);
+      setPendingPostShowCheck(true);
     }
   }, [loginTriggerCount, isOnboardingOpen]);
 
   useEffect(() => {
+    if (!isOnboardingOpen && role === 'bar' && pendingPostShowEvents.length > 0 && pendingPostShowCheck) {
+      setPendingPostShowCheck(false);
+      setPostShowSelectedEventId(pendingPostShowEvents[0].id);
+      setIsPostShowModalOpen(true);
+    }
+  }, [isOnboardingOpen, role, pendingPostShowEvents, pendingPostShowCheck]);
+
+  useEffect(() => {
     if (!isOnboardingOpen && pendingLoginReminderCheck) {
       setPendingLoginReminderCheck(false);
-      if (pendingReviewsSummary.allEndedPending.length > 0) {
+      if (pendingReviewsSummary.allEndedPending.length > 0 && pendingPostShowEvents.length === 0) {
         setIsPendingReviewsReminderOpen(true);
       }
     }
-  }, [isOnboardingOpen, pendingLoginReminderCheck, pendingReviewsSummary.allEndedPending.length]);
+  }, [isOnboardingOpen, pendingLoginReminderCheck, pendingReviewsSummary.allEndedPending.length, pendingPostShowEvents.length]);
 
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
@@ -471,6 +511,7 @@ function MainApp() {
     setIsIconMenuOpen(true);
     if (!wasTourOnly) {
       setPendingLoginReminderCheck(true);
+      setPendingPostShowCheck(true);
     }
   };
 
@@ -496,21 +537,21 @@ function MainApp() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-start items-center p-0 md:p-4 selection:bg-amber-500 selection:text-slate-950 font-sans">
-      {/* Device frame container or responsive container */}
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-start items-center p-0 md:p-4 selection:bg-amber-500/30 selection:text-amber-200 font-sans">
+      {/* Device frame container or responsive desktop/mobile container */}
       <div
-        className={`w-full transition-all duration-300 flex flex-col min-h-screen ${
+        className={`w-full transition-all duration-300 flex flex-col min-h-screen bg-slate-950 ${
           isMobileFrame
-            ? 'max-w-[420px] rounded-[44px] border-[10px] border-slate-800 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9)] overflow-hidden my-auto'
-            : 'max-w-xl sm:border sm:border-slate-800/80 sm:rounded-3xl sm:my-3 sm:shadow-2xl'
-        } bg-slate-950`}
+            ? 'max-w-[420px] rounded-[44px] border-[10px] border-slate-800 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8)] overflow-hidden my-auto'
+            : 'max-w-6xl md:border md:border-slate-800/80 md:rounded-3xl md:my-2 md:shadow-2xl'
+        }`}
       >
-        {/* Simulated Mobile Status Bar (Visible in frame mode or at top) */}
+        {/* Simulated Mobile Status Bar (Visible in frame mode) */}
         {isMobileFrame && (
           <div className="px-6 pt-3 pb-1 flex items-center justify-between text-xs text-slate-400 bg-slate-950 z-50 select-none">
-            <span className="font-semibold text-slate-200">21:42</span>
+            <span className="font-semibold text-slate-100">21:42</span>
             {/* Dynamic Island / Speaker notch */}
-            <div className="w-24 h-4 bg-slate-900 rounded-full border border-slate-800" />
+            <div className="w-24 h-4 bg-black border border-slate-800 rounded-full" />
             <div className="flex items-center space-x-1.5">
               <Signal className="w-3.5 h-3.5" />
               <Wifi className="w-3.5 h-3.5" />
@@ -519,7 +560,7 @@ function MainApp() {
           </div>
         )}
 
-        {/* Global Sticky Header with Role Switcher & Icon Menu trigger */}
+        {/* Global Sticky Header with Role Pill & Tools */}
         <Header
           isMobileFrame={isMobileFrame}
           setIsMobileFrame={setIsMobileFrame}
@@ -539,58 +580,39 @@ function MainApp() {
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
         />
 
-        {/* PWA Update Available Banner (when update arrives mid-form or waiting) */}
+        {/* PWA Update Available Banner */}
         <PWAUpdateBanner />
 
         {/* PWA In-App Install Prompt Banner */}
         <PWAInstallBanner onOpenGuide={() => setIsInstallGuideOpen(true)} />
 
-        {/* Current Active User Greeting & Account Status */}
-        <div className="bg-slate-900/90 border-b border-slate-800/80 px-4 py-2 flex items-center justify-between text-xs text-slate-400 gap-2">
-          <div className="flex items-center space-x-2 truncate">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <span className="text-amber-400 font-bold shrink-0">Bienvenido,</span>
-            <strong className="text-slate-100 font-black truncate max-w-[160px] sm:max-w-[280px]">
-              {userDisplayName}
-            </strong>
-            <span className="text-slate-600 hidden xs:inline">•</span>
-            <span className="hidden xs:inline text-slate-400 text-[11px] uppercase font-semibold">
-              {role === 'musico'
-                ? 'Perfil Músico'
-                : role === 'bar'
-                ? 'Perfil Bar'
-                : 'Público General'}
-            </span>
-          </div>
-        </div>
-
-        {/* Cloud Sync Banner (Sincronización compartida entre dispositivos) */}
+        {/* Slim Cloud Sync Strip */}
         <div
           data-testid="cloud-sync-bar"
-          className={`border-b px-3.5 py-1.5 flex items-center justify-between gap-2 text-[11px] ${
+          className={`border-b px-3 sm:px-6 py-1 flex items-center justify-between gap-2 text-[11px] ${
             cloudSyncStatus === 'connected' && firebaseUser
               ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
               : cloudSyncStatus === 'error'
-              ? 'bg-rose-950/30 border-rose-500/35 text-rose-200'
-              : 'bg-slate-900/80 border-slate-800/80 text-slate-300'
+              ? 'bg-rose-950/30 border-rose-500/30 text-rose-200'
+              : 'bg-slate-900/80 border-slate-800 text-slate-300'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
             {cloudSyncStatus === 'syncing' ? (
-              <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin shrink-0" />
+              <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin shrink-0" />
             ) : cloudSyncStatus === 'connected' && firebaseUser ? (
               <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             ) : (
               <CloudOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             )}
-            <span className="truncate">
+            <span className="truncate font-medium">
               {cloudSyncStatus === 'syncing'
                 ? 'Sincronizando nube compartida…'
                 : cloudSyncStatus === 'connected' && firebaseUser
-                ? `Nube sincronizada • ${firebaseUser.email || 'Google'}`
+                ? `Nube sincronizada · ${firebaseUser.email || 'Google'}`
                 : cloudSyncStatus === 'error' && cloudSyncError
                 ? cloudSyncError
-                : 'Modo local • Conectá Google para ver eventos entre celulares'}
+                : 'Modo local · Conectá Google para sincronizar entre celulares'}
             </span>
           </div>
 
@@ -599,7 +621,7 @@ function MainApp() {
               <button
                 type="button"
                 onClick={() => void disconnectCloud()}
-                className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[10px] transition-colors"
+                className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold text-[10px] transition-colors whitespace-nowrap shrink-0"
               >
                 Desconectar
               </button>
@@ -608,7 +630,7 @@ function MainApp() {
                 type="button"
                 onClick={() => void connectCloudWithGoogle()}
                 disabled={cloudSyncStatus === 'syncing'}
-                className="px-2.5 py-0.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[10px] transition-colors disabled:opacity-50"
+                className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 shadow-xs"
               >
                 Conectar Nube (Google)
               </button>
@@ -616,46 +638,72 @@ function MainApp() {
           </div>
         </div>
 
-        {/* Post-Event 360 Rating Banner (habilitado estrictamente 2hs post-evento) */}
+        {/* Post-Event 360 Rating Banner (+2 hs post-show) */}
         {primaryAvailableReview ? (
-          <div className="bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-slate-900 border-b border-amber-500/40 px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+          <div className="bg-amber-950/35 border-b border-amber-500/30 px-4 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
-              <span className="text-slate-200 truncate text-[11px]">
-                Show finalizado (+2 hs): <strong className="text-amber-400">{primaryAvailableReview.title}</strong>. ¡Dejá tu calificación 360°!
+              <span className="text-amber-100 truncate text-xs">
+                Show finalizado (+2 hs): <strong className="font-semibold text-white">{primaryAvailableReview.title}</strong> · ¡Dejá tu calificación 360°!
               </span>
             </div>
             <button
               onClick={() => handleRatePendingItem(primaryAvailableReview)}
-              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shrink-0 shadow-sm transition-all"
+              className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors whitespace-nowrap"
             >
               Calificar
             </button>
           </div>
         ) : primaryWaitingReview ? (
-          <div className="bg-slate-900/95 border-b border-cyan-500/30 px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+          <div className="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
-              <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span className="text-slate-300 truncate text-[11px]">
-                Show finalizado: <strong className="text-cyan-300">{primaryWaitingReview.title}</strong> • {primaryWaitingReview.availability.waitLabel}
+              <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+              <span className="text-slate-300 truncate text-xs">
+                Show finalizado: <strong className="text-white">{primaryWaitingReview.title}</strong> · {primaryWaitingReview.availability.waitLabel}
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-bold text-[10px] shrink-0">
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-[11px] shrink-0 whitespace-nowrap">
               Espera 2 hs
             </span>
           </div>
         ) : null}
 
+        {/* Banner persistente de Confirmación +1 h Post-Show para Bar */}
+        {role === 'bar' && pendingPostShowEvents.length > 0 && (
+          <div
+            data-testid="post-show-confirmation-banner"
+            className="bg-amber-950/40 border-b border-amber-500/30 px-4 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-amber-100 truncate text-xs">
+                Liquidación retenida (+1 h post-show): <strong className="text-white">{pendingPostShowEvents[0].title}</strong> pendiente de confirmación.
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="open-post-show-banner-btn"
+              onClick={() => {
+                setPostShowSelectedEventId(pendingPostShowEvents[0].id);
+                setIsPostShowModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors whitespace-nowrap"
+            >
+              Confirmar show
+            </button>
+          </div>
+        )}
+
         {mpReturnBanner && (
           <div
             data-testid="mp-return-status-banner"
             role={mpReturnBanner.tone === 'error' ? 'alert' : 'status'}
-            className={`border-b px-3.5 py-2 flex items-center justify-between gap-2 text-xs ${
+            className={`border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 text-xs ${
               mpReturnBanner.tone === 'success'
-                ? 'bg-emerald-950/75 border-emerald-500/40 text-emerald-100'
+                ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
                 : mpReturnBanner.tone === 'error'
-                ? 'bg-rose-950/75 border-rose-500/40 text-rose-100'
-                : 'bg-cyan-950/75 border-cyan-500/40 text-cyan-100'
+                ? 'bg-rose-950/40 border-rose-500/30 text-rose-200'
+                : 'bg-cyan-950/40 border-cyan-500/30 text-cyan-200'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -668,13 +716,13 @@ function MainApp() {
                   }`}
                 />
               )}
-              <span className="text-[11px] leading-snug">{mpReturnBanner.text}</span>
+              <span className="text-xs leading-snug font-medium">{mpReturnBanner.text}</span>
             </div>
             <button
               type="button"
               onClick={() => setMpReturnBanner(null)}
               aria-label="Cerrar aviso de Mercado Pago"
-              className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0 transition-colors"
+              className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -682,7 +730,7 @@ function MainApp() {
         )}
 
         {/* Main Tab Content View */}
-        <main className="flex-1 p-4 pb-20 overflow-y-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 overflow-y-auto bg-slate-950">
           {activeTab === 'cartelera' && (
             <CatalogView
               onSelectShow={handleSelectShow}
@@ -729,6 +777,10 @@ function MainApp() {
               onSelectTab={setActiveTab}
               onSignOut={requestSignOut}
               requestedSpectatorTab={spectatorTabRequest}
+              onOpenPostShowConfirmation={(eventId?: string) => {
+                setPostShowSelectedEventId(eventId || pendingPostShowEvents[0]?.id || null);
+                setIsPostShowModalOpen(true);
+              }}
             />
           )}
         </main>
@@ -805,7 +857,7 @@ function MainApp() {
       />
 
       <PendingReviewsReminderModal
-        isOpen={!isOnboardingOpen && isPendingReviewsReminderOpen}
+        isOpen={!isOnboardingOpen && !isPostShowModalOpen && isPendingReviewsReminderOpen}
         onClose={() => setIsPendingReviewsReminderOpen(false)}
         role={role}
         userDisplayName={userDisplayName}
@@ -816,6 +868,15 @@ function MainApp() {
           setIsIconMenuOpen(false);
           setActiveTab(role === 'musico' ? 'acuerdos' : role === 'bar' ? 'convocatorias' : 'perfil');
         }}
+      />
+
+      <PostShowConfirmationModal
+        isOpen={!isOnboardingOpen && role === 'bar' && isPostShowModalOpen && pendingPostShowEvents.length > 0}
+        onClose={() => setIsPostShowModalOpen(false)}
+        events={pendingPostShowEvents}
+        publicEventReservations={publicEventReservations}
+        selectedEventId={postShowSelectedEventId}
+        onSubmitConfirmation={submitPostShowConfirmation}
       />
 
       <NotificationsDrawer

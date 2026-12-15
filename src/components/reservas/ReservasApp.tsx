@@ -39,11 +39,11 @@ const Home: React.FC<{ profile: Profile; requestedTab: { tab: ReservasTab; n: nu
 
   return (
     <div className="space-y-3">
-      <nav aria-label="Secciones de reservas" className="flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/70 p-1">
+      <nav aria-label="Secciones de reservas" className="flex gap-1 overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800 p-1">
         {tabs.map(([id, label]) => (
           <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}
-            className={`relative shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold ${tab === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}>
-            {label}{id === 'avisos' && unread > 0 && <span aria-label={`${unread} avisos sin leer`} className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{unread}</span>}
+            className={`relative shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${tab === id ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-400 hover:text-white'}`}>
+            {label}{id === 'avisos' && unread > 0 && <span aria-label={`${unread} avisos sin leer`} className={`ml-1 rounded-full px-1.5 text-[10px] font-bold ${tab === id ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'}`}>{unread}</span>}
           </button>
         ))}
       </nav>
@@ -97,10 +97,10 @@ const Flow: React.FC = () => {
     <HelpContext.Provider value={help}>
       <div className="space-y-3">
         <div className="flex justify-end gap-2">
-          <button onClick={openNov} className="relative rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-200" aria-label={unread > 0 ? `Novedades, ${unread} sin ver` : 'Novedades'}>
+          <button onClick={openNov} className="relative rounded-full border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 shadow-xs transition-colors" aria-label={unread > 0 ? `Novedades, ${unread} sin ver` : 'Novedades'}>
             ✨ Novedades{unread > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-slate-950">{unread}</span>}
           </button>
-          <button onClick={() => setTourOpen(true)} className="rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-200" aria-label="Ver el tour de bienvenida">❓ Tour</button>
+          <button onClick={() => setTourOpen(true)} className="rounded-full border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 shadow-xs transition-colors" aria-label="Ver el tour de bienvenida">❓ Tour</button>
         </div>
         {content}
       </div>

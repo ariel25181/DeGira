@@ -35,6 +35,8 @@ import {
   Bell,
   Lock,
   X,
+  FileText,
+  Building2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatARS, formatCachet, formatDateBA } from '../utils/bookingLogic.ts';
@@ -72,7 +74,23 @@ import {
 } from '../utils/eventDemoLinks.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
+import { AirbnbVenueOnboardingFields } from './common/AirbnbVenueOnboardingFields.tsx';
+import { MusicianTrustPayoutFields } from './common/MusicianTrustPayoutFields.tsx';
 import { canPayReservationWithMercadoPago } from '../utils/mercadoPago.ts';
+import { DEFAULT_CANCELLATION_POLICY } from '../config/platformConfig.ts';
+import {
+  AIRBNB_POLICY_DETAILS,
+  calculateAirbnbTicketRefund,
+  computeCuentaYOrdenSettlement,
+  getEventStartDateTimeMs,
+  validateBarManualInvoice,
+  validateMusicianTrustProfile,
+  validateVenueAirbnbOnboarding,
+  type AirbnbCancellationTier,
+  type BarInvoiceType,
+  type MusicianTrustProfile,
+  type VenueFiscalProfile,
+} from '../domain/cuentaYOrdenRules.ts';
 import { MusicGenre, NeighborhoodBA, PublicEventReservation, MusicianInputChannel, MusicianMusicLinks, EventProposal } from '../types/index.ts';
 import { UploadReceiptModal } from './modals/UploadReceiptModal.tsx';
 import { BarDoorCheckInModal } from './modals/BarDoorCheckInModal.tsx';
@@ -84,6 +102,7 @@ interface ProfileViewProps {
   onOpenReview360?: (event: EventProposal) => void;
   onSelectTab?: (tab: string) => void;
   onSignOut?: () => void;
+  onOpenPostShowConfirmation?: (eventId?: string) => void;
   requestedSpectatorTab?: {
     tab: 'reservas' | 'pendientes_calificar' | 'preferencias';
     nonce: number;
@@ -97,6 +116,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenReview360,
   onSelectTab,
   onSignOut,
+  onOpenPostShowConfirmation,
   requestedSpectatorTab,
 }) => {
   const {
@@ -130,6 +150,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     updatePublicUserProfile,
     spectatorBenefits,
     updateMusicianMusicLinks,
+    venueFiscalProfiles,
+    musicianTrustProfiles,
+    saveVenueFiscalProfile,
+    saveMusicianTrustProfile,
+    registerBarManualInvoice,
     reviews360,
     setActiveMusicianId,
     setActiveVenueId,
@@ -167,7 +192,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     | 'eventos_interacciones'
     | 'comprobantes'
     | 'borderaux'
+    | 'cuenta_orden'
     | 'links_musica'
+    | 'datos_confianza'
   >('reviews');
   const [barProfileEventFilter, setBarProfileEventFilter] = useState<'todos' | EventDisplayState>('todos');
   const [barProfileEventIdFilter, setBarProfileEventIdFilter] = useState<string>('todos');
@@ -177,6 +204,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [musicianProfileEventIdFilter, setMusicianProfileEventIdFilter] = useState<string>('todos');
   const [musicianProfileStatusFilter, setMusicianProfileStatusFilter] = useState<MusicianBidFilterState>('todas');
   const [paymentConfirmBanner, setPaymentConfirmBanner] = useState<string | null>(null);
+
+  // Manual Bar invoice form state in Borderaux
+  const [openInvoiceEventId, setOpenInvoiceEventId] = useState<string | null>(null);
+  const [invoiceType, setInvoiceType] = useState<BarInvoiceType>('B');
+  const [invoicePuntoVenta, setInvoicePuntoVenta] = useState<string>('0001');
+  const [invoiceNumber, setInvoiceNumber] = useState<string>('');
+  const [invoiceIssuedDate, setInvoiceIssuedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [invoiceAmountText, setInvoiceAmountText] = useState<string>('');
+  const [invoiceNotes, setInvoiceNotes] = useState<string>('');
+  const [invoiceFeedback, setInvoiceFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  // Editable Airbnb Venue Fiscal Profile & Musician Trust Profile
+  const [venueFiscalDraft, setVenueFiscalDraft] = useState<Partial<VenueFiscalProfile>>({});
+  const [venueFiscalFeedback, setVenueFiscalFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [musicianTrustDraft, setMusicianTrustDraft] = useState<Partial<MusicianTrustProfile>>({});
+  const [musicianTrustFeedback, setMusicianTrustFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Selected genres & hoods for spectator
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>(
@@ -200,8 +243,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (currentMusician) {
       setMusicianLinks(currentMusician.musicLinks || { spotifyUrl: '', youtubeUrl: '', bandcampUrl: '' });
       setMusicianInputList(currentMusician.defaultInputList || []);
+      const existingTrust = musicianTrustProfiles[currentMusician.id];
+      setMusicianTrustDraft(
+        existingTrust || {
+          musicianId: currentMusician.id,
+          ownerUserId: currentMusician.id,
+          responsibleFullName: currentMusician.stageName,
+          streamingOrSocialUrl: currentMusician.musicLinks?.spotifyUrl || currentMusician.instagramHandle || '',
+          technicalRiderSummary: currentMusician.technicalRider || '',
+          payoutAccountType: 'mercadopago',
+        }
+      );
+      setMusicianTrustFeedback(null);
     }
-  }, [currentMusician]);
+  }, [currentMusician, musicianTrustProfiles]);
+
+  useEffect(() => {
+    if (currentVenue) {
+      const existingFiscal = venueFiscalProfiles[currentVenue.id];
+      setVenueFiscalDraft(
+        existingFiscal || {
+          venueId: currentVenue.id,
+          ownerUserId: currentVenue.ownerBarId || currentVenue.id,
+          defaultCancellationPolicy: currentVenue.cancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+          payoutCbuOrAlias: currentVenue.venueCbuAlias || '',
+          address: currentVenue.address,
+          neighborhood: currentVenue.neighborhood,
+          capacity: currentVenue.capacity,
+          photoCount: Math.max(3, currentVenue.photos?.length || 1),
+          houseRules: currentVenue.hospitality || '',
+        }
+      );
+      setVenueFiscalFeedback(null);
+    }
+  }, [currentVenue, venueFiscalProfiles]);
 
   // Guard activeTab when switching between bar/musico or viewing another profile
   useEffect(() => {
@@ -221,12 +296,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     if (
       viewingAsVenue &&
-      (activeTab === 'links_musica' || activeTab === 'eventos_interacciones' || activeTab === 'musica_publica')
+      (activeTab === 'links_musica' ||
+        activeTab === 'datos_confianza' ||
+        activeTab === 'eventos_interacciones' ||
+        activeTab === 'musica_publica')
     ) {
       setActiveTab('reviews');
     } else if (
       !viewingAsVenue &&
-      (activeTab === 'comprobantes' || activeTab === 'borderaux' || activeTab === 'eventos_estados' || activeTab === 'musica_publica')
+      (activeTab === 'comprobantes' ||
+        activeTab === 'borderaux' ||
+        activeTab === 'cuenta_orden' ||
+        activeTab === 'eventos_estados' ||
+        activeTab === 'musica_publica')
     ) {
       setActiveTab('reviews');
     }
@@ -409,45 +491,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     return (
       <div className="space-y-5 pb-24 animate-in fade-in duration-200">
-        {/* Welcome Greeting Banner */}
-        <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-slate-900 border border-amber-500/30 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl overflow-hidden border-2 border-amber-500/50 shadow-md shrink-0">
-              <img src="./icons/degira-van.jpg" alt="DeGira Camioneta VW" className="w-full h-full object-cover" />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-100">
-                ¡Bienvenido a DeGira, <span className="text-amber-400">{userDisplayName}</span>!
-              </h2>
-              <p className="text-xs text-slate-400">
-                Panel de Público General • Eventos reservados, comprobantes y pases QR
-              </p>
-            </div>
-          </div>
-        </div>
-
         {/* Spectator User Profile Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <img
                 src={currentPublicUser?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'}
                 alt={userDisplayName}
-                className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-500/40 shadow-md shrink-0"
+                className="w-14 h-14 rounded-full object-cover border border-slate-700 shadow-sm shrink-0"
               />
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-black text-slate-100 truncate">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-extrabold text-white truncate font-display">
                     {userDisplayName}
                   </h1>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-purple-500/15 text-purple-400 border border-purple-500/30 shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
                     Público General
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 truncate mt-0.5">
                   {currentPublicUser?.email || 'publico1@degira.com.ar'}
                 </p>
-                <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500">
+                <div className="flex items-center gap-2 mt-1 text-[11px]">
                   <span className="flex items-center gap-1 text-emerald-400 font-semibold">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     Cuenta Verificada (24hs)
@@ -460,7 +525,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 onClick={onSignOut}
                 title="Cerrar sesión"
-                className="px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 hover:text-red-300 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0"
+                className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-rose-400 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Cerrar sesión</span>
@@ -472,37 +537,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="grid grid-cols-3 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold gap-1">
             <button
               onClick={() => setSpectatorTab('reservas')}
-              className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1 ${
+              className={`min-h-[40px] py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                 spectatorTab === 'reservas'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Ticket className="w-3.5 h-3.5" />
+              <Ticket className={`w-3.5 h-3.5 shrink-0 ${spectatorTab === 'reservas' ? 'text-slate-950' : 'text-amber-400'}`} />
               <span className="truncate">Mis Reservas ({publicEventReservations.length + reservations.length})</span>
             </button>
 
             <button
               onClick={() => setSpectatorTab('pendientes_calificar')}
-              className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1 ${
+              className={`min-h-[40px] py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                 spectatorTab === 'pendientes_calificar'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Star className="w-3.5 h-3.5" />
+              <Star className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Por Calificar</span>
             </button>
 
             <button
               onClick={() => setSpectatorTab('preferencias')}
-              className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1 ${
+              className={`min-h-[40px] py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                 spectatorTab === 'preferencias'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Music className="w-3.5 h-3.5" />
+              <Music className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Mis Datos</span>
             </button>
           </div>
@@ -557,10 +622,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               {totalReservationsCount === 0 ? (
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-3">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-3xl">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-3xl">
                     🎫
                   </div>
-                  <h4 className="text-base font-bold text-slate-100">
+                  <h4 className="text-base font-bold text-white">
                     Todavía no tenés eventos reservados
                   </h4>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
@@ -569,7 +634,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {onSelectTab && (
                     <button
                       onClick={() => onSelectTab('cartelera')}
-                      className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
+                      className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-lg transition-all"
                     >
                       <Calendar className="w-4 h-4" />
                       <span>Ver Cartelera de Eventos</span>
@@ -623,7 +688,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   />
 
                   {filteredReservationEventGroups.length === 0 ? (
-                    <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
                       No tenés reservas en este estado. Probá con otro filtro.
                     </div>
                   ) : (
@@ -631,23 +696,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <section
                         key={evGroup.eventKey}
                         data-testid={`spectator-res-event-group-${evGroup.eventKey}`}
-                        className="bg-slate-900/60 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-4 shadow-lg"
+                        className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-4 shadow-lg"
                       >
                         {/* Parent Event Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-base font-extrabold text-slate-100 font-display">
+                              <h4 className="text-base font-extrabold text-white font-display">
                                 {evGroup.eventTitle}
                               </h4>
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
                                   evGroup.eventDisplayState === 'a_calificar'
-                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                                     : evGroup.eventDisplayState === 'publicada'
-                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                                     : evGroup.eventDisplayState === 'cancelada'
-                                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                                     : 'bg-slate-800 text-slate-300 border-slate-700'
                                 }`}
                               >
@@ -685,7 +750,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   <span>Calificar ahora</span>
                                 </button>
                               ) : (
-                                <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
+                                <span className="px-2.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
                                   <Lock className="w-3 h-3" />
                                   <span>Habilita 2hs post-show ({evGroup.pendingReviewItem.availability.unlockTimeText})</span>
                                 </span>
@@ -702,7 +767,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               data-testid={`spectator-res-status-${evGroup.eventKey}-${sg.bucket}`}
                               className="space-y-2.5"
                             >
-                              <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 px-1">
+                              <div className="flex items-center justify-between text-[11px] font-bold text-amber-400 px-1">
                                 <span>{sg.label}</span>
                                 <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-[10px]">
                                   {sg.publicReservations.length + sg.legacyReservations.length}
@@ -710,40 +775,60 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               </div>
 
                               {/* Public Event Reservations in this Status */}
-                              {sg.publicReservations.map((res) => {
+                                {sg.publicReservations.map((res) => {
                                 const msRemaining = Math.max(0, res.expiresAt - currentTime);
                                 const min = Math.floor(msRemaining / 60000);
                                 const sec = Math.floor((msRemaining % 60000) / 1000);
                                 const isExpired =
                                   res.status === 'expirada' ||
                                   (res.status === 'pendiente_pago' && msRemaining === 0);
+                                const parentEvent = eventProposals.find((e) => e.id === res.eventId);
+                                const resPolicy: AirbnbCancellationTier =
+                                  parentEvent?.cancellationPolicy ||
+                                  venueFiscalProfiles[res.venueId]?.defaultCancellationPolicy ||
+                                  DEFAULT_CANCELLATION_POLICY;
+                                const eventStartMs = getEventStartDateTimeMs(res.eventDate, res.eventStartTime);
+                                const eventStartIso = Number.isFinite(eventStartMs)
+                                  ? new Date(eventStartMs).toISOString()
+                                  : res.createdAt;
+                                const refundPreview =
+                                  res.totalARS > 0
+                                    ? calculateAirbnbTicketRefund({
+                                        policy: resPolicy,
+                                        ticketTotalARS: res.totalARS,
+                                        eventStartIso,
+                                        cancelledAtIso: new Date(currentTime).toISOString(),
+                                        purchasedAtIso: res.mpPaidAt || res.createdAt,
+                                        cancelledBy: 'buyer',
+                                      })
+                                    : null;
 
                                 return (
                                   <div
                                     key={res.id}
-                                    className={`bg-slate-950/80 border rounded-2xl p-4 space-y-3 ${
+                                    className={`bg-slate-950/70 border rounded-2xl p-4 space-y-3 ${
                                       res.status === 'confirmada'
-                                        ? 'border-emerald-500/40'
+                                        ? 'border-emerald-500/30'
                                         : res.status === 'comprobante_subido'
-                                        ? 'border-cyan-500/40'
+                                        ? 'border-cyan-500/30'
                                         : isExpired || res.status === 'cancelada'
                                         ? 'border-slate-800 opacity-75'
-                                        : 'border-amber-500/40'
+                                        : 'border-amber-500/30'
                                     }`}
                                   >
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
                                       <div>
                                         <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
                                           {res.eventTitle}
                                         </span>
-                                        <h5 className="text-sm font-extrabold text-slate-100 mt-0.5">
+                                        <h5 className="text-sm font-extrabold text-white mt-0.5">
                                           {res.venueName}
                                         </h5>
                                       </div>
 
                                       <div>
                                         {res.status === 'confirmada' && (
-                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
                                             <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
                                             <span>
                                               {res.paymentMethod === 'mercadopago'
@@ -754,14 +839,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         )}
 
                                         {res.status === 'comprobante_subido' && (
-                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-bold">
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold">
                                             <Clock className="w-3.5 h-3.5 text-cyan-400" />
                                             <span>Comprobante en Revisión por el Bar</span>
                                           </div>
                                         )}
 
                                         {res.status === 'pendiente_pago' && !isExpired && (
-                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-bold animate-pulse">
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
                                             <Clock className="w-3.5 h-3.5 text-amber-400" />
                                             <span>
                                               Quedan {min}:{sec < 10 ? `0${sec}` : sec} para pagar
@@ -770,14 +855,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         )}
 
                                         {isExpired && (
-                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold">
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">
                                             <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
                                             <span>Reserva Expirada (Cupo liberado)</span>
                                           </div>
                                         )}
 
                                         {res.status === 'cancelada' && !isExpired && (
-                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold">
+                                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">
                                             <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
                                             <span>
                                               {sg.bucket === 'rechazada' ? 'Comprobante Rechazado' : 'Reserva Cancelada'}
@@ -788,7 +873,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     </div>
 
                                     {res.rejectionReason && (
-                                      <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-[11px] text-rose-200">
+                                      <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-[11px] text-rose-300">
                                         Motivo: {res.rejectionReason}
                                       </div>
                                     )}
@@ -805,7 +890,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => handleCopyCode(res.eventCode)}
-                                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-[11px] flex items-center gap-1 transition-colors"
                                       >
                                         <Copy className="w-3 h-3" />
                                         <span>{copiedCode === res.eventCode ? 'Copiado' : 'Copiar'}</span>
@@ -816,7 +901,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       <div className="flex items-center gap-2">
                                         <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
                                         <span>
-                                          <strong>{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
+                                          <strong className="text-white">{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
                                         </span>
                                       </div>
                                       <div className="flex items-center gap-2">
@@ -833,12 +918,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         <DollarSign className="w-4 h-4 text-amber-400 shrink-0" />
                                         <span>
                                           Monto Total:{' '}
-                                          <strong>{res.totalARS === 0 ? 'Gratis ($ 0)' : formatARS(res.totalARS)}</strong>
+                                          <strong className="text-white">{res.totalARS === 0 ? 'Gratis ($ 0)' : formatARS(res.totalARS)}</strong>
                                         </span>
                                       </div>
                                     </div>
 
-                                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    {res.totalARS > 0 && (
+                                      <div
+                                        data-testid={`res-policy-${res.id}`}
+                                        className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2"
+                                      >
+                                        <span>
+                                          <strong className="text-cyan-300">
+                                            {AIRBNB_POLICY_DETAILS[resPolicy].shortLabel}
+                                          </strong>
+                                          {res.status === 'confirmada' && refundPreview
+                                            ? ` · Si cancelás ahora: ${refundPreview.refundPercent}% (${formatARS(refundPreview.refundAmountARS)})`
+                                            : ''}
+                                        </span>
+                                        {res.status === 'cancelada' && (
+                                          <span
+                                            data-testid={`res-refund-badge-${res.id}`}
+                                            className={`font-bold ${
+                                              res.refundStatus && res.refundStatus !== 'none'
+                                                ? 'text-emerald-400'
+                                                : 'text-slate-400'
+                                            }`}
+                                          >
+                                            {res.refundStatus && res.refundStatus !== 'none'
+                                              ? `Reembolso MP: ${formatARS(res.refundAmountARS || 0)}${
+                                                  res.refundId ? ` (#${res.refundId})` : ''
+                                                }`
+                                              : 'Sin reembolso aplicable según política'}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                                       <div>
                                         {res.status === 'confirmada' && (
                                           <span className="text-emerald-400 font-semibold text-[11px] flex items-center gap-1">
@@ -852,8 +969,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                           </span>
                                         )}
                                         {res.status === 'pendiente_pago' && !isExpired && (
-                                          <span className="text-amber-400 text-[11px]">
-                                            Transferí indicando el código y subí la captura antes de que venza.
+                                          <span className="text-amber-300 text-[11px]">
+                                            {res.totalARS > 0
+                                              ? 'Completá el pago online con tarjeta en Mercado Pago antes de que venza el cupo.'
+                                              : 'Confirmá antes de que venza tu cupo.'}
                                           </span>
                                         )}
                                       </div>
@@ -862,8 +981,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         {res.status === 'pendiente_pago' && !isExpired && (
                                           <>
                                             {confirmCancelResId === res.id ? (
-                                              <div className="flex flex-wrap items-center gap-1.5 bg-rose-950/60 border border-rose-500/40 rounded-xl px-2.5 py-1.5">
-                                                <span className="text-[11px] text-rose-200 font-semibold">
+                                              <div className="flex flex-wrap items-center gap-1.5 bg-rose-950/40 border border-rose-500/30 rounded-xl px-2.5 py-1.5">
+                                                <span className="text-[11px] text-rose-300 font-semibold">
                                                   ¿Liberar cupo?
                                                 </span>
                                                 <button
@@ -873,7 +992,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                                     cancelPublicEventReservation(res.id);
                                                     setConfirmCancelResId(null);
                                                   }}
-                                                  className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-[11px]"
+                                                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px]"
                                                 >
                                                   Confirmar
                                                 </button>
@@ -890,26 +1009,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                                 type="button"
                                                 data-testid={`cancel-res-${res.id}`}
                                                 onClick={() => setConfirmCancelResId(res.id)}
-                                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
+                                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/50 text-rose-400 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
                                                 title="Dejar caer la reserva de inmediato"
                                               >
                                                 <Trash2 className="w-3.5 h-3.5" />
                                                 <span>Cancelar Reserva</span>
                                               </button>
                                             )}
-                                            <button
-                                              onClick={() => setSelectedResForUpload(res)}
-                                              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
-                                            >
-                                              <Upload className="w-3.5 h-3.5" />
-                                              <span>Subir Comprobante</span>
-                                            </button>
+                                            {res.totalARS === 0 && (
+                                              <button
+                                                onClick={() => setSelectedResForUpload(res)}
+                                                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
+                                              >
+                                                <Upload className="w-3.5 h-3.5" />
+                                                <span>Subir Comprobante</span>
+                                              </button>
+                                            )}
                                             {canPayReservationWithMercadoPago(res, currentTime) && (
                                               <button
                                                 type="button"
                                                 data-testid={`pay-mp-res-${res.id}`}
                                                 onClick={() => setSelectedResForMercadoPago(res)}
-                                                className="px-3.5 py-2 rounded-xl bg-[#009EE3] hover:bg-[#008ed0] text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-colors"
+                                                className="px-3.5 py-2 rounded-xl bg-[#009EE3] hover:bg-[#0082BC] text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-colors"
                                               >
                                                 <CreditCard className="w-3.5 h-3.5" />
                                                 <span>Pagar con Mercado Pago</span>
@@ -920,6 +1041,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                                         {res.status === 'confirmada' && (
                                           <>
+                                            {confirmCancelResId === res.id ? (
+                                              <div className="flex flex-wrap items-center gap-1.5 bg-rose-950/40 border border-rose-500/30 rounded-xl px-2.5 py-1.5">
+                                                <span className="text-[11px] text-rose-300 font-semibold">
+                                                  {refundPreview
+                                                    ? `Reembolso ${refundPreview.refundPercent}% (${formatARS(refundPreview.refundAmountARS)})`
+                                                    : '¿Cancelar entrada?'}
+                                                </span>
+                                                <button
+                                                  type="button"
+                                                  data-testid={`confirm-cancel-res-${res.id}`}
+                                                  onClick={() => {
+                                                    cancelPublicEventReservation(res.id);
+                                                    setConfirmCancelResId(null);
+                                                  }}
+                                                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px]"
+                                                >
+                                                  Confirmar Cancelación
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setConfirmCancelResId(null)}
+                                                  className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                                                >
+                                                  Volver
+                                                </button>
+                                              </div>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                data-testid={`cancel-res-${res.id}`}
+                                                onClick={() => setConfirmCancelResId(res.id)}
+                                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/50 text-rose-400 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
+                                              >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                                <span>Cancelar Entrada</span>
+                                              </button>
+                                            )}
                                             <button
                                               onClick={() => downloadOfflineTicket(res)}
                                               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition border border-slate-700"
@@ -930,7 +1088,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                             </button>
                                             <button
                                               onClick={() => setVisibleQrResId(visibleQrResId === res.id ? null : res.id)}
-                                              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md"
+                                              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md"
                                             >
                                               <QrCode className="w-3.5 h-3.5" />
                                               <span>{visibleQrResId === res.id ? 'Ocultar QR' : 'Ver QR de Acceso'}</span>
@@ -941,7 +1099,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     </div>
 
                                     {visibleQrResId === res.id && res.status === 'confirmada' && (
-                                      <div className="p-4 bg-slate-900 rounded-2xl border border-emerald-500/40 text-center space-y-3 animate-in fade-in duration-200">
+                                      <div className="p-4 bg-slate-900 rounded-2xl border border-emerald-500/30 text-center space-y-3 animate-in fade-in duration-200">
                                         <div className="w-40 h-40 mx-auto bg-white p-2.5 rounded-2xl shadow-lg">
                                           <img
                                             src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
@@ -960,7 +1118,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                           </p>
                                           <button
                                             onClick={() => downloadOfflineTicket(res)}
-                                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold rounded-lg border border-amber-500/30 transition"
+                                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold rounded-lg border border-amber-500/30 transition"
                                           >
                                             <Download className="w-3.5 h-3.5" />
                                             <span>Guardar Pase en mi Celular (Uso Offline)</span>
@@ -976,7 +1134,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               {sg.legacyReservations.map((res) => (
                                 <div
                                   key={res.id}
-                                  className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg"
+                                  className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg"
                                 >
                                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
                                     <div>
@@ -984,23 +1142,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
                                           {res.showTitle || res.musicianName}
                                         </span>
-                                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
                                           Cód: {res.reservationCode}
                                         </span>
                                       </div>
-                                      <h5 className="text-base font-extrabold text-slate-100 mt-0.5">
+                                      <h5 className="text-base font-extrabold text-white mt-0.5">
                                         {res.musicianName}
                                       </h5>
                                     </div>
 
                                     <div>
                                       {res.paymentStatus === 'pagado_mp' ? (
-                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
                                           <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
                                           <span>Pagado con Mercado Pago</span>
                                         </div>
                                       ) : (
-                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold">
+                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
                                           <Clock className="w-3.5 h-3.5 text-amber-400" />
                                           <span>Pago Pendiente</span>
                                         </div>
@@ -1012,7 +1170,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     <div className="flex items-center gap-2">
                                       <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
                                       <span>
-                                        <strong>{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
+                                        <strong className="text-white">{res.venueName}</strong> — {res.venueAddress} ({res.venueNeighborhood})
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -1027,22 +1185,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     </div>
                                     <div className="flex items-center gap-2">
                                       <DollarSign className="w-4 h-4 text-amber-400 shrink-0" />
-                                      <span>Total abonado: <strong>{formatARS(res.totalARS)}</strong></span>
+                                      <span>Total abonado: <strong className="text-white">{formatARS(res.totalARS)}</strong></span>
                                     </div>
                                   </div>
 
-                                  <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                  <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                                     {res.mpPaymentId && (
                                       <span className="text-[11px] text-slate-400 font-mono flex items-center gap-1">
                                         <CreditCard className="w-3 h-3 text-[#009EE3]" />
-                                        <span>Comprobante MP: <strong>{res.mpPaymentId}</strong></span>
+                                        <span>Comprobante MP: <strong className="text-slate-200">{res.mpPaymentId}</strong></span>
                                       </span>
                                     )}
 
                                     <div className="flex items-center gap-2 ml-auto">
                                       <button
                                         onClick={() => setVisibleQrResId(visibleQrResId === res.id ? null : res.id)}
-                                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 transition-colors"
                                       >
                                         <QrCode className="w-3.5 h-3.5 text-amber-400" />
                                         <span>{visibleQrResId === res.id ? 'Ocultar Pase' : 'Ver Pase QR'}</span>
@@ -1061,11 +1219,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                           className="w-full h-full object-contain"
                                         />
                                       </div>
-                                      <p className="text-xs font-bold text-slate-200">
+                                      <p className="text-xs font-bold text-white">
                                         Pase de Acceso para la puerta de {res.venueName}
                                       </p>
                                       <p className="text-[11px] text-slate-400">
-                                        Presentá este código QR o indicá el código <strong>{res.reservationCode}</strong> al llegar.
+                                        Presentá este código QR o indicá el código <strong className="text-amber-300">{res.reservationCode}</strong> al llegar.
                                       </p>
                                     </div>
                                   )}
@@ -1101,20 +1259,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2 shadow-xl">
                 <div className="flex items-center gap-2">
                   <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
-                  <h3 className="text-base font-bold text-slate-100 font-display">
+                  <h3 className="text-base font-bold text-white font-display">
                     Eventos y Bares Pendientes de Calificar
                   </h3>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Las calificaciones 360° solo están disponibles <strong className="text-amber-300">2 horas después de finalizado</strong> cada evento. Calificá la experiencia en el bar y la actuación de los músicos para desbloquear cupones de descuento.
+                  Las calificaciones 360° solo están disponibles <strong className="text-amber-400">2 horas después de finalizado</strong> cada evento. Calificá la experiencia en el bar y la actuación de los músicos para desbloquear cupones de descuento.
                 </p>
               </div>
 
               {pendingItems.length === 0 ? (
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
                   <div className="text-3xl">⭐</div>
-                  <h4 className="text-sm font-bold text-slate-200">No tenés eventos pendientes de calificación</h4>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  <h4 className="text-sm font-bold text-white">No tenés eventos pendientes de calificación</h4>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
                     Cuando finalice un evento con tu entrada confirmada y hayan pasado 2 horas desde el cierre, aparecerá aquí para calificar al bar y a los músicos.
                   </p>
                 </div>
@@ -1126,7 +1284,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className={`bg-slate-900/90 border rounded-2xl p-4 sm:p-5 space-y-3 shadow-md ${
+                        className={`bg-slate-900 border rounded-2xl p-4 sm:p-5 space-y-3 shadow-md ${
                           isUnlocked ? 'border-amber-500/40' : 'border-slate-800 opacity-90'
                         }`}
                       >
@@ -1142,7 +1300,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 ? 'Show finalizado (+2 hs) • Listo para reseña'
                                 : item.availability.waitLabel}
                             </span>
-                            <h4 className="text-base font-bold text-slate-100 mt-0.5">{item.title}</h4>
+                            <h4 className="text-base font-bold text-white mt-0.5">{item.title}</h4>
                             <div className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
                               <MapPin className="w-3.5 h-3.5 text-amber-400" />
                               <span>
@@ -1151,7 +1309,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </div>
                             {item.musicianNames.length > 0 && (
                               <div className="text-[11px] text-slate-300 mt-1">
-                                Artistas: <strong>{item.musicianNames.join(', ')}</strong>
+                                Artistas: <strong className="text-white">{item.musicianNames.join(', ')}</strong>
                               </div>
                             )}
                           </div>
@@ -1159,8 +1317,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <span
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${
                               isUnlocked
-                                ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                                : 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30'
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                             }`}
                           >
                             {isUnlocked ? 'Pendiente' : 'En espera (2hs)'}
@@ -1194,7 +1352,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   );
                                 }
                               }}
-                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md"
+                              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md"
                             >
                               <Star className="w-3.5 h-3.5 fill-slate-950" />
                               <span>Calificar Bar & Músicos</span>
@@ -1203,7 +1361,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <button
                               type="button"
                               disabled
-                              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-400 border border-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-not-allowed"
+                              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-500 border border-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-not-allowed"
                             >
                               <Lock className="w-3.5 h-3.5" />
                               <span>{item.availability.waitLabel}</span>
@@ -1223,7 +1381,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {spectatorTab === 'preferencias' && (
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-5 shadow-xl">
             <div>
-              <h3 className="text-base font-bold text-slate-100">
+              <h3 className="text-base font-bold text-white">
                 Mi Perfil y Preferencias Porteñas
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -1232,7 +1390,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {/* DATOS PERSONALES DEL ESPECTADOR (VALIDAR O CAMBIAR DATOS) */}
-            <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3">
+            <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
               <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">
                 👤 Mis Datos Personales (Validar o Cambiar)
               </span>
@@ -1243,7 +1401,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="text"
                     value={customNameInput}
                     onChange={(e) => setCustomNameInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                   />
                 </div>
                 <div>
@@ -1252,7 +1410,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="email"
                     value={customEmailInput}
                     onChange={(e) => setCustomEmailInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                   />
                 </div>
                 <div>
@@ -1261,7 +1419,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="tel"
                     value={customPhoneInput}
                     onChange={(e) => setCustomPhoneInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
@@ -1278,7 +1436,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     setUserDataSavedFeedback(true);
                     setTimeout(() => setUserDataSavedFeedback(false), 2500);
                   }}
-                  className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
                 >
                   Guardar Datos de Contacto
                 </button>
@@ -1291,15 +1449,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {/* NOTIFICACIONES PUSH PWA */}
-            <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5">
+            <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Bell className="w-4 h-4 text-amber-400" />
-                  <span className="text-xs font-bold text-slate-200">
+                  <span className="text-xs font-bold text-white">
                     Notificaciones Push en Tiempo Real (Service Worker PWA)
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                   Activas
                 </span>
               </div>
@@ -1316,7 +1474,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       body: 'Las notificaciones push en tiempo real están sincronizadas con tu Service Worker.',
                     });
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold border border-amber-500/30 transition flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-amber-500/30 transition flex items-center gap-1.5"
                 >
                   <Bell className="w-3.5 h-3.5" />
                   <span>Probar Notificación Push</span>
@@ -1338,8 +1496,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => toggleGenre(g)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                         isSelected
-                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md shadow-amber-500/20'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-sm'
+                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
                       }`}
                     >
                       {isSelected ? `✓ ${g}` : g}
@@ -1363,8 +1521,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => toggleHood(h)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                         isSelected
-                          ? 'bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-500/20'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold shadow-md'
+                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
                       }`}
                     >
                       {isSelected ? `✓ ${h}` : h}
@@ -1378,7 +1536,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={handleSavePreferences}
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg transition-all"
               >
                 <Check className="w-4 h-4 stroke-[2.5]" />
                 <span>Guardar Preferencias</span>
@@ -1414,7 +1572,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             >
               <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="text-base font-bold text-slate-100 truncate">
+                  <h3 className="text-base font-bold text-white truncate">
                     Pagar Entrada con Mercado Pago
                   </h3>
                   <p className="text-xs text-slate-400 truncate">
@@ -1425,7 +1583,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   aria-label="Cerrar modal de Mercado Pago"
                   onClick={() => setSelectedResForMercadoPago(null)}
-                  className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-100 shrink-0"
+                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1444,11 +1602,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     )
                   }
                   getAuthIdToken={getAuthIdToken}
-                  onSwitchToTransfer={() => {
-                    const target = selectedResForMercadoPago;
-                    setSelectedResForMercadoPago(null);
-                    setSelectedResForUpload(target);
-                  }}
                   onPaymentApproved={(mpResult) => {
                     confirmMercadoPagoReservationPayment({
                       reservationId: selectedResForMercadoPago.id,
@@ -1500,7 +1653,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <Wine className="w-6 h-6" />
           </div>
           <div className="space-y-1.5 max-w-md mx-auto">
-            <h1 className="text-xl font-extrabold text-slate-100 font-display">
+            <h1 className="text-xl font-extrabold text-white font-display">
               Todavía no tenés locales registrados
             </h1>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -1511,7 +1664,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('convocatorias')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg transition-all"
             >
               <span>Ir a Mis Eventos para crear mi primer local</span>
               <ArrowRight className="w-4 h-4" />
@@ -1577,7 +1730,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               type="button"
               data-testid="profile-back-btn"
               onClick={onClearTarget}
-              className="text-xs text-slate-400 hover:text-slate-200 font-semibold"
+              className="text-xs text-slate-400 hover:text-white font-semibold"
             >
               Ir a mi perfil (Público General)
             </button>
@@ -1597,26 +1750,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             alt={isVenue ? venueProfile?.name : musicianProfile?.stageName}
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
 
           <div className="absolute top-4 left-4">
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-950/80 text-amber-400 border border-amber-500/30 backdrop-blur-md">
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-950/85 backdrop-blur-md border border-slate-700 text-amber-300 shadow-sm">
               {isVenue ? `🍸 ${venueProfile?.type}` : `🎸 ${musicianProfile?.format}`}
             </span>
           </div>
 
-          <div className="absolute top-4 right-4 flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 backdrop-blur-md">
-            <ShieldCheck className="w-3.5 h-3.5" />
+          <div className="absolute top-4 right-4 flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-950/85 backdrop-blur-md border border-emerald-500/30 text-emerald-300 shadow-sm">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>Perfil Verificado</span>
           </div>
         </div>
 
         <div className="p-5 space-y-4">
           {!viewingTarget && isVenue && barOwnedVenues.length > 1 && (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
               <label
                 htmlFor="profile-venue-switcher"
-                className="text-[11px] font-bold text-slate-300 shrink-0"
+                className="text-[11px] font-bold text-slate-200 shrink-0"
               >
                 Local / Sala seleccionada:
               </label>
@@ -1625,7 +1778,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 data-testid="profile-venue-switcher"
                 value={venueProfile?.id || barOwnedVenues[0]?.id || ''}
                 onChange={(e) => setActiveVenueId(e.target.value)}
-                className="w-full sm:w-auto flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-slate-100 focus:border-amber-500 outline-none"
+                className="w-full sm:w-auto flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 focus:border-amber-500 outline-none"
               >
                 {barOwnedVenues.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -1638,7 +1791,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-extrabold text-slate-100 font-display">
+              <h1 className="text-2xl font-extrabold text-white font-display tracking-tight">
                 {isVenue ? venueProfile?.name : musicianProfile?.stageName}
               </h1>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 mt-1">
@@ -1657,27 +1810,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-amber-300 text-[11px] font-semibold transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold transition-colors"
                   >
-                    <ExternalLink className="w-3 h-3" />
+                    <ExternalLink className="w-3 h-3 text-amber-400" />
                     <span>Ver en Google Maps</span>
                   </a>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center space-x-3 bg-slate-950/60 p-2.5 rounded-2xl border border-slate-800 self-start sm:self-auto">
+            <div className="flex items-center space-x-3 bg-slate-950/70 p-2.5 rounded-2xl border border-slate-800 self-start sm:self-auto">
               <div className="text-center px-2 border-r border-slate-800">
-                <div className="text-xl font-black text-amber-400 flex items-center justify-center">
-                  <Star className="w-5 h-5 fill-amber-400 mr-1" />
+                <div className="text-xl font-black text-amber-400 flex items-center justify-center tabular-nums">
+                  <Star className="w-4 h-4 fill-amber-400 text-amber-400 mr-1" />
                   <span>
                     {(isVenue ? venueProfile?.rating : musicianProfile?.rating)?.toFixed(2)}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-500 font-medium">Reputación</div>
+                <div className="text-[10px] text-slate-400 font-medium">Reputación</div>
               </div>
               <div className="text-xs text-slate-400">
-                <strong className="text-slate-200">
+                <strong className="text-white tabular-nums">
                   {isVenue ? venueProfile?.reviewCount : musicianProfile?.reviewCount}
                 </strong>{' '}
                 reseñas bilaterales
@@ -1694,12 +1847,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             return (
               <div className="space-y-2.5" data-testid="public-musician-header-music">
                 <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/80 text-slate-300">
-                    <Instagram className="w-3.5 h-3.5 mr-1.5 text-pink-400" />
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-950/70 border border-slate-800 text-slate-200 font-medium">
+                    <Instagram className="w-3.5 h-3.5 mr-1.5 text-rose-400" />
                     {musicianProfile.instagramHandle}
                   </span>
                   {musicianProfile.spotifyDemoTitle && (
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/80 text-emerald-400">
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium">
                       <Disc3 className="w-3.5 h-3.5 mr-1.5" />
                       {musicianProfile.spotifyDemoTitle}
                     </span>
@@ -1716,12 +1869,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       const { platform, label } = classifyDemoLinkPlatform(url);
                       const chipClass =
                         platform === 'spotify'
-                          ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                          ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-300'
                           : platform === 'youtube'
-                          ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+                          ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/30 text-rose-300'
                           : platform === 'bandcamp'
-                          ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300'
-                          : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300';
+                          ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/30 text-cyan-300'
+                          : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300';
                       return (
                         <a
                           key={`${url}-${idx}`}
@@ -1729,7 +1882,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid={`profile-musician-music-link-${idx}`}
-                          className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${chipClass}`}
+                          className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${chipClass}`}
                         >
                           <span>{label}</span>
                           <ExternalLink className="w-3 h-3 shrink-0" />
@@ -1743,16 +1896,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           })()}
 
           {isVenue && !viewingTarget && (
-            <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs text-slate-300">
                 <span className="font-semibold text-slate-400">Alias Transferencias Bar:</span>
-                <span className="font-mono bg-slate-950 px-2 py-0.5 rounded-md border border-slate-800 text-amber-400 font-bold">
+                <span className="font-mono bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 text-amber-300 font-bold">
                   {venueProfile?.venueCbuAlias || 'Definilo al crear tu local'}
                 </span>
               </div>
               <button
                 onClick={() => setShowDoorCheckInModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                className="min-h-[40px] px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center gap-1.5"
               >
                 <span>🚪 Control de Puerta & Check-in QR</span>
               </button>
@@ -1760,7 +1913,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
 
           {hasMusicianDirectEvents && (
-            <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-slate-300">
                 Gestionás eventos directos publicados en Cartelera y Ticketera.
               </div>
@@ -1768,7 +1921,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="button"
                 data-testid="musician-door-checkin-btn"
                 onClick={() => setShowDoorCheckInModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                className="min-h-[40px] px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center gap-1.5"
               >
                 <span>🚪 Control de Puerta & Check-in QR</span>
               </button>
@@ -1778,13 +1931,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {/* Tabs Menu */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2.5 text-xs font-bold">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3 text-xs font-bold">
         <button
           onClick={() => setActiveTab('reviews')}
-          className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+          className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
             activeTab === 'reviews'
-              ? 'bg-amber-500 text-slate-950 font-black'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+              : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
           }`}
         >
           Reseñas & Calificaciones ({isVenue ? venueProfile?.reviews.length : musicianProfile?.reviews.length})
@@ -1795,10 +1948,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             data-testid="profile-musician-public-music-tab"
             onClick={() => setActiveTab('musica_publica')}
-            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'musica_publica'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             Música & Próximos Shows
@@ -1806,10 +1959,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ) : (
           <button
             onClick={() => setActiveTab('backline')}
-            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'backline'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             {isVenue ? 'Backline & Sala' : 'Rider Técnico'}
@@ -1821,10 +1974,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             data-testid="profile-bar-events-tab"
             onClick={() => setActiveTab('eventos_estados')}
-            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'eventos_estados'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             Mis Eventos & Estados
@@ -1835,15 +1988,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             data-testid="profile-comprobantes-tab"
             onClick={() => setActiveTab('comprobantes')}
-            className={`relative px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`relative min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
               activeTab === 'comprobantes'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             <span>Confirmar Pagos ({pendingReceipts.length})</span>
             {pendingReceipts.length > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                  activeTab === 'comprobantes'
+                    ? 'bg-slate-950 text-amber-400'
+                    : 'bg-amber-500 text-slate-950'
+                }`}
+              >
+                {pendingReceipts.length}
+              </span>
             )}
           </button>
         )}
@@ -1851,13 +2012,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {isVenue && !viewingTarget && (
           <button
             onClick={() => setActiveTab('borderaux')}
-            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'borderaux'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             Borderaux & Balance
+          </button>
+        )}
+
+        {isVenue && !viewingTarget && (
+          <button
+            type="button"
+            data-testid="profile-bar-airbnb-tab"
+            onClick={() => setActiveTab('cuenta_orden')}
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === 'cuenta_orden'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+            }`}
+          >
+            Anfitrión Airbnb & Fiscal
           </button>
         )}
 
@@ -1866,10 +2042,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             data-testid="profile-musician-events-tab"
             onClick={() => setActiveTab('eventos_interacciones')}
-            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'eventos_interacciones'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             Mis Eventos & Bares
@@ -1879,13 +2055,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {!isVenue && !viewingTarget && (
           <button
             onClick={() => setActiveTab('links_musica')}
-            className={`px-4 py-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'links_musica'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
             Mis Enlaces & Input List
+          </button>
+        )}
+
+        {!isVenue && !viewingTarget && (
+          <button
+            type="button"
+            data-testid="profile-musician-trust-tab"
+            onClick={() => setActiveTab('datos_confianza')}
+            className={`min-h-[38px] px-4 py-2 rounded-full transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === 'datos_confianza'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+            }`}
+          >
+            Confianza & Cuenta MP/Banco
           </button>
         )}
       </div>
@@ -1926,7 +2117,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-400">
-                Eventos de <strong className="text-slate-200">{venueProfile?.name || 'tu local'}</strong> agrupados por estado (incluyendo A calificar), con las interacciones de músicos agrupadas debajo de cada evento:
+                Eventos de <strong className="text-white">{venueProfile?.name || 'tu local'}</strong> agrupados por estado (incluyendo A calificar), con las interacciones de músicos agrupadas debajo de cada evento:
               </p>
               {onSelectTab && (
                 <button
@@ -2014,20 +2205,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <h4 className="text-sm sm:text-base font-extrabold text-slate-100">
+                                <h4 className="text-sm sm:text-base font-extrabold text-white">
                                   {ev.title}
                                 </h4>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-amber-300 border border-slate-700">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-950 text-amber-400 border border-slate-700">
                                   {EVENT_DISPLAY_STATE_LABELS[stateGroup.state]}
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-400 mt-0.5">
                                 {formatDateBA(ev.date)} • {ev.startTime} a {ev.endTime} hs • Entrada:{' '}
-                                <strong className="text-slate-200">
+                                <strong className="text-white">
                                   {(ev.ticketPriceARS ?? 8000) === 0 ? 'Gratis ($ 0)' : formatARS(ev.ticketPriceARS ?? 8000)}
                                 </strong>{' '}
                                 • {ev.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas' ? 'Remuneración:' : 'Cachet base:'}{' '}
-                                <strong className="text-amber-300">
+                                <strong className="text-amber-400">
                                   {formatEventOrBidRemuneration({
                                     economicTerms: ev.agreedEconomicTerms,
                                     amountARS: ev.baseCachetARS,
@@ -2050,7 +2241,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     <span>Calificar ahora</span>
                                   </button>
                                 ) : (
-                                  <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
+                                  <span className="px-2.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
                                     <Lock className="w-3 h-3" />
                                     <span>Habilita 2hs post-show ({pendingItem.availability.unlockTimeText})</span>
                                   </span>
@@ -2060,7 +2251,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onSelectTab('convocatorias')}
-                                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px]"
+                                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px]"
                                 >
                                   Ver en Mis Eventos
                                 </button>
@@ -2070,11 +2261,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                           {/* Musician interactions grouped by status under this Event */}
                           {ev.isDirectEvent ? (
-                            <p className="text-[11px] text-emerald-300/90 font-semibold">
+                            <p className="text-[11px] text-emerald-400 font-semibold">
                               Convocatorias, negociaciones y propuestas: No aplica (evento directo en cartelera y ticketera).
                             </p>
                           ) : !evHierarchy || evHierarchy.statusGroups.length === 0 ? (
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-slate-400">
                               Sin postulaciones o interacciones de músicos registradas para este evento.
                             </p>
                           ) : (
@@ -2083,9 +2274,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 <div
                                   key={sg.bucket}
                                   data-testid={`profile-bar-event-${ev.id}-bid-status-${sg.bucket}`}
-                                  className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 space-y-2"
+                                  className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2"
                                 >
-                                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-400">
                                     <span>{sg.label}</span>
                                     <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-[10px]">
                                       {sg.bids.length}
@@ -2103,10 +2294,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                           className="flex flex-wrap items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-900 border border-slate-800"
                                         >
                                           <div>
-                                            <span className="font-bold text-slate-100">{bid.musicianName}</span>
+                                            <span className="font-bold text-white">{bid.musicianName}</span>
                                             <span className="text-slate-400"> • Slot {slotLabel}</span>
                                           </div>
-                                          <span className="font-bold text-amber-300">
+                                          <span className="font-bold text-amber-400">
                                             {formatEventOrBidRemuneration({
                                               economicTerms: matchedSlot?.agreedEconomicTerms || ev.agreedEconomicTerms,
                                               amountARS: bid.proposedCachetARS,
@@ -2268,7 +2459,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <section
                     key={vg.venueId}
                     data-testid={`profile-musician-venue-group-${vg.venueId}`}
-                    className="bg-slate-900/50 border border-slate-800 rounded-3xl p-4 space-y-4"
+                    className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-4"
                   >
                     {/* Level 1: Local / Bar */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
@@ -2310,9 +2501,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               data-testid={`profile-musician-event-group-${evItem.eventId}`}
                               className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3"
                             >
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
                                 <div>
-                                  <h4 className="text-sm font-bold text-slate-100">
+                                  <h4 className="text-sm font-bold text-white">
                                     {evItem.event?.title ||
                                       (evItem.legacyApplications[0]?.callDate
                                         ? `Convocatoria ${formatDateBA(evItem.legacyApplications[0].callDate)}`
@@ -2345,7 +2536,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       <span>Calificar ahora</span>
                                     </button>
                                   ) : (
-                                    <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1 self-start sm:self-auto">
+                                    <span className="px-2.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1 self-start sm:self-auto">
                                       <Lock className="w-3 h-3" />
                                       <span>Habilita 2hs post-show ({evItem.pendingReviewItem.availability.unlockTimeText})</span>
                                     </span>
@@ -2360,7 +2551,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   data-testid={`profile-musician-event-${evItem.eventId}-bid-status-${sg.bucket}`}
                                   className="space-y-1.5"
                                 >
-                                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 px-1">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-400 px-1">
                                     <span>{sg.label}</span>
                                     <span className="text-[10px] text-slate-400">{sg.bids.length}</span>
                                   </div>
@@ -2375,12 +2566,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
                                       >
                                         <div>
-                                          <span className="font-bold text-slate-100">Slot {slotLabel}</span>
+                                          <span className="font-bold text-white">Slot {slotLabel}</span>
                                           <span className="text-slate-400">
                                             {' '}• {bid.musiciansCount} músicos
                                           </span>
                                         </div>
-                                        <span className="font-bold text-amber-300">
+                                        <span className="font-bold text-amber-400">
                                           {formatEventOrBidRemuneration({
                                             economicTerms: matchedSlot?.agreedEconomicTerms || evItem.event?.agreedEconomicTerms,
                                             amountARS: bid.proposedCachetARS,
@@ -2403,7 +2594,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     <span className="text-slate-300">Postulación Convocatoria</span>
                                     <span
                                       className={`font-bold ${
-                                        isLegacyArch ? 'text-slate-400' : 'text-amber-300'
+                                        isLegacyArch ? 'text-slate-500' : 'text-amber-400'
                                       }`}
                                     >
                                       {isLegacyArch ? 'Vencida • Archivada' : app.status}
@@ -2437,7 +2628,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {paymentConfirmBanner && (
-            <div className="p-3.5 bg-emerald-950/70 border border-emerald-500/40 rounded-2xl text-xs text-emerald-200 font-semibold flex items-center justify-between gap-2">
+            <div className="p-3.5 bg-emerald-950/30 border border-emerald-500/30 rounded-2xl text-xs text-emerald-300 font-semibold flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>{paymentConfirmBanner}</span>
@@ -2454,7 +2645,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {pendingReceipts.length === 0 ? (
             <div className="p-8 bg-slate-900 border border-slate-800 rounded-3xl text-center space-y-2">
               <CheckCircle className="w-10 h-10 text-emerald-400 mx-auto" />
-              <h4 className="text-base font-bold text-slate-100">
+              <h4 className="text-base font-bold text-white">
                 No hay pagos pendientes de confirmación
               </h4>
               <p className="text-xs text-slate-400">
@@ -2472,20 +2663,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 return (
                   <div
                     key={res.id}
-                    className="p-4 sm:p-5 bg-slate-900 border border-amber-500/40 rounded-2xl space-y-3"
+                    className="p-4 sm:p-5 bg-slate-900 border border-amber-500/30 rounded-2xl space-y-3"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
                       <div>
-                        <h4 className="text-base font-bold text-slate-100">{res.eventTitle}</h4>
+                        <h4 className="text-base font-bold text-white">{res.eventTitle}</h4>
                         <p className="text-xs text-slate-400">
-                          Cliente: <strong>{res.userName}</strong> ({res.userEmail}) • <strong className="text-amber-300">{res.partySize} {res.partySize === 1 ? 'persona' : 'personas'}</strong>
+                          Cliente: <strong className="text-slate-200">{res.userName}</strong> ({res.userEmail}) • <strong className="text-amber-400">{res.partySize} {res.partySize === 1 ? 'persona' : 'personas'}</strong>
                         </p>
                         {targetEvent && (
                           <p className="text-[11px] text-slate-300 mt-1">
                             Cupo actual: <strong className="text-emerald-400">{targetEvent.remainingCapacity}</strong> / {targetEvent.totalCapacity} lugares
                             {projectedRemaining !== null && (
                               <span className="text-slate-400">
-                                {' '}→ Luego de confirmar: <strong className={projectedRemaining === 0 ? 'text-rose-400' : 'text-amber-300'}>{projectedRemaining}</strong> / {targetEvent.totalCapacity}
+                                {' '}→ Luego de confirmar: <strong className={projectedRemaining === 0 ? 'text-rose-400' : 'text-amber-400'}>{projectedRemaining}</strong> / {targetEvent.totalCapacity}
                               </span>
                             )}
                           </p>
@@ -2498,18 +2689,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </div>
 
                     {res.receiptImage && (
-                      <div className="p-2 bg-slate-950 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-center gap-3">
+                      <div className="p-2 bg-slate-950/70 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-center gap-3">
                         <img
                           src={res.receiptImage}
                           alt="Comprobante subido"
-                          className="w-36 h-36 object-contain rounded-lg border border-slate-700 bg-black/40"
+                          className="w-36 h-36 object-contain rounded-lg border border-slate-800 bg-slate-950"
                         />
                         <div className="text-xs space-y-1.5 flex-1 min-w-0">
-                          <div className="font-bold text-slate-200">Lectura Automática Gemini OCR:</div>
+                          <div className="font-bold text-white">Lectura Automática Gemini OCR:</div>
                           <p className="text-[11px] text-slate-300 bg-slate-900 p-2.5 rounded-lg border border-slate-800">
                             {res.receiptOcrNotes || 'Comprobante verificado con código correspondiente.'}
                           </p>
-                          <div className="text-amber-300 font-bold">
+                          <div className="text-amber-400 font-bold">
                             Monto a acreditar: {formatARS(res.totalARS)}
                           </div>
                         </div>
@@ -2518,8 +2709,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                     <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-end gap-2">
                       {rejectingResId === res.id ? (
-                        <div className="w-full bg-slate-950 p-3 rounded-xl border border-red-500/40 space-y-2 animate-in fade-in">
-                          <label className="text-[11px] font-bold text-red-300 block">
+                        <div className="w-full bg-slate-950 p-3 rounded-xl border border-rose-500/30 space-y-2 animate-in fade-in">
+                          <label className="text-[11px] font-bold text-rose-300 block">
                             Motivo del rechazo de transferencia:
                           </label>
                           <input
@@ -2527,7 +2718,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             value={rejectReason}
                             onChange={(e) => setRejectReason(e.target.value)}
                             placeholder="Ej: Comprobante ilegible, alias erróneo o importe incompleto"
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-400"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-500"
                           />
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -2548,7 +2739,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 setRejectingResId(null);
                                 setRejectReason('');
                               }}
-                              className="px-3.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 text-white font-bold text-xs"
+                              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs"
                             >
                               Confirmar Rechazo
                             </button>
@@ -2561,7 +2752,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               setRejectingResId(res.id);
                               setRejectReason('');
                             }}
-                            className="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-bold transition-all"
+                            className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all"
                           >
                             Rechazar Comprobante
                           </button>
@@ -2579,7 +2770,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 );
                               }
                             }}
-                            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
                           >
                             <Check className="w-4 h-4 stroke-[3]" />
                             <span>Confirmar Pago & Enviar Entrada QR</span>
@@ -2604,19 +2795,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   return (
                     <div
                       key={res.id}
-                      className="p-3 bg-slate-900/70 border border-emerald-500/20 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs"
+                      className="p-3 bg-slate-900 border border-emerald-500/30 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div>
-                        <span className="font-bold text-slate-200">{res.userName}</span>
+                        <span className="font-bold text-white">{res.userName}</span>
                         <span className="text-slate-400"> • {res.eventTitle} ({res.partySize} pers.)</span>
                       </div>
                       <div className="flex items-center gap-2">
                         {ev && (
-                          <span className="text-[11px] text-amber-300 font-semibold">
+                          <span className="text-[11px] text-amber-400 font-semibold">
                             Cupo restante: {ev.remainingCapacity}/{ev.totalCapacity}
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">
                           Confirmada
                         </span>
                       </div>
@@ -2639,25 +2830,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               {isVenue && venueProfile ? (
                 <>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Sonido & Acústica</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {venueProfile.ratingBreakdown.soundQuality.toFixed(1)}
                     </strong>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Puntualidad de Pago</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {venueProfile.ratingBreakdown.paymentReliability.toFixed(1)}
                     </strong>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Hospitalidad & Trato</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {venueProfile.ratingBreakdown.hospitality.toFixed(1)}
                     </strong>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Respeto al Músico</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {venueProfile.ratingBreakdown.respect.toFixed(1)}
@@ -2666,25 +2857,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </>
               ) : musicianProfile ? (
                 <>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Puntualidad Prueba</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {musicianProfile.ratingBreakdown.punctuality.toFixed(1)}
                     </strong>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Sonido en Vivo</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {musicianProfile.ratingBreakdown.liveSound.toFixed(1)}
                     </strong>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Convocatoria Público</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {musicianProfile.ratingBreakdown.crowdDrawing.toFixed(1)}
                     </strong>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-slate-400 block text-[11px]">Profesionalismo</span>
                     <strong className="text-base text-amber-400 font-extrabold">
                       ⭐ {musicianProfile.ratingBreakdown.professionalism.toFixed(1)}
@@ -2710,8 +2901,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       className="w-8 h-8 rounded-full object-cover"
                     />
                     <div>
-                      <div className="text-xs font-bold text-slate-200">{rev.authorName}</div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-xs font-bold text-white">{rev.authorName}</div>
+                      <div className="text-[10px] text-slate-400">
                         Show en {rev.showVenueName} • {formatDateBA(rev.showDate)}
                       </div>
                     </div>
@@ -2725,7 +2916,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {rev.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-400"
+                      className="text-[10px] px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-slate-400"
                     >
                       #{tag}
                     </span>
@@ -2759,12 +2950,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </h3>
 
               {musicianProfile.spotifyDemoTitle && (
-                <div className="p-3.5 bg-slate-950 rounded-xl border border-emerald-500/30 flex items-center justify-between gap-2">
+                <div className="p-3.5 bg-slate-950/70 rounded-xl border border-emerald-500/30 flex items-center justify-between gap-2">
                   <div>
                     <span className="text-[10px] font-bold uppercase text-emerald-400 block">
                       Tema / Demo destacado
                     </span>
-                    <strong className="text-sm text-slate-100">{musicianProfile.spotifyDemoTitle}</strong>
+                    <strong className="text-sm text-white">{musicianProfile.spotifyDemoTitle}</strong>
                   </div>
                   <Disc3 className="w-5 h-5 text-emerald-400 shrink-0" />
                 </div>
@@ -2780,10 +2971,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-100 transition-colors"
+                        className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-200 transition-colors"
                       >
                         <div className="min-w-0">
-                          <span className="text-emerald-300 block">{label}</span>
+                          <span className="text-emerald-400 block">{label}</span>
                           <span className="text-[10px] text-slate-400 font-mono truncate block">
                             {url.replace(/^https?:\/\//i, '')}
                           </span>
@@ -2815,10 +3006,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {upcomingShows.map((ev) => (
                     <div
                       key={ev.id}
-                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div className="space-y-0.5">
-                        <div className="font-bold text-slate-100">{ev.title}</div>
+                        <div className="font-bold text-white">{ev.title}</div>
                         <div className="text-slate-400">
                           {ev.venueName} ({ev.venueNeighborhood}) • {formatDateBA(ev.date)} • {ev.startTime} a {ev.endTime} hs
                         </div>
@@ -2861,12 +3052,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </li>
                 ))}
               </ul>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
-                <strong>Acústica de Sala:</strong>
+              <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
+                <strong className="text-slate-200">Acústica de Sala:</strong>
                 <p>{venueProfile.acousticCharacteristics}</p>
               </div>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
-                <strong>Hospitalidad Músicos:</strong>
+              <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
+                <strong className="text-slate-200">Hospitalidad Músicos:</strong>
                 <p>{venueProfile.hospitality}</p>
               </div>
             </>
@@ -2876,13 +3067,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <Music className="w-4 h-4 text-amber-400" />
                 <span>Rider Técnico y Cachet de Referencia</span>
               </h3>
-              <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-2">
+              <div className="p-3.5 bg-slate-950/70 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-2">
                 <span className="text-[11px] font-bold text-amber-400 block">
                   Requerimientos Técnicos para el Bar:
                 </span>
                 <p className="leading-relaxed">{musicianProfile.technicalRider}</p>
               </div>
-              <div className="flex items-center justify-between p-3.5 bg-slate-950 rounded-xl border border-slate-800 text-xs">
+              <div className="flex items-center justify-between p-3.5 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
                 <span className="text-slate-400">Cachet sugerido / base:</span>
                 <strong className="text-base text-amber-400 font-extrabold">
                   {formatARS(musicianProfile.minCachetDefault)}
@@ -2900,7 +3091,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <DollarSign className="w-5 h-5 text-emerald-400" />
                   <span>Borderaux del Evento & Liquidación de Sala</span>
                 </h3>
@@ -2908,7 +3099,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   Total recaudado por entradas vs. cachet pactado al músico = Margen neto de sala
                 </p>
               </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 self-start sm:self-auto">
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">
                 Borderaux en Vivo 100% Transparente
               </span>
             </div>
@@ -2932,7 +3123,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               return (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3.5 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-[11px] text-slate-400 block font-medium">
                       Recaudación Neta Entradas
                     </span>
@@ -2945,7 +3136,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3.5 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-[11px] text-slate-400 block font-medium">
                       Remuneración Pactada a Músicos
                     </span>
@@ -2953,13 +3144,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       {formatARS(totalMusicianPay)}
                     </strong>
                   </div>
-                  <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800">
+                  <div className="p-3.5 bg-slate-950/70 rounded-xl border border-slate-800">
                     <span className="text-[11px] text-slate-400 block font-medium">
                       Margen Neto de Sala
                     </span>
                     <strong
                       className={`text-lg font-extrabold tabular-nums ${
-                        totalNet >= 0 ? 'text-cyan-400' : 'text-red-400'
+                        totalNet >= 0 ? 'text-cyan-400' : 'text-rose-400'
                       }`}
                     >
                       {formatARS(totalNet)}
@@ -3001,6 +3192,45 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   p.slots.map((s) => s.assignedMusicianName).filter(Boolean).join(', ') ||
                   'Artista Convocado';
 
+                const assignedMusicianId = p.slots.find((s) => s.assignedMusicianId)?.assignedMusicianId;
+                const musTrust = assignedMusicianId ? musicianTrustProfiles[assignedMusicianId] : undefined;
+                const barFiscal = venueFiscalProfiles[p.venueId];
+                const isPaidEventForCustody =
+                  p.publicEntryMode === 'paga' || ticketPrice > 0 || grossRevenue > 0;
+                const cyoSettlement = computeCuentaYOrdenSettlement({
+                  grossCollectedARS: grossRevenue,
+                  refundsARS: p.refundsARS || 0,
+                  musicianFeeFixedARS:
+                    p.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas'
+                      ? 0
+                      : p.agreedEconomicTerms?.fixedCachetARS ?? cachetInfo.totalFixedARS,
+                  musicianSharePercent:
+                    p.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas' ||
+                    p.agreedEconomicTerms?.remunerationMode === 'mixto'
+                      ? p.agreedEconomicTerms.percentageConfig?.percentage || 0
+                      : 0,
+                  commissionPercent: p.platformFeePercent,
+                  postShowConfirmation: p.postShowConfirmation,
+                  musicianName: musicianNames,
+                  musicianPayout: musTrust
+                    ? {
+                        cbuOrAlias: musTrust.payoutCbuOrAlias,
+                        holderName: musTrust.payoutHolderName,
+                        cuil: musTrust.payoutCuil,
+                      }
+                    : undefined,
+                  barName: p.venueName,
+                  barPayout: barFiscal
+                    ? {
+                        cbuOrAlias: barFiscal.payoutCbuOrAlias,
+                        holderName: barFiscal.payoutHolderName,
+                        cuit: barFiscal.cuit,
+                      }
+                    : undefined,
+                });
+                const canLiquidateFinal =
+                  extBorderaux.canLiquidate && (!isPaidEventForCustody || cyoSettlement.canSettle);
+
                 return (
                   <div
                     key={p.id}
@@ -3009,21 +3239,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       isCancelled
                         ? 'border-rose-500/30 opacity-75'
                         : isArchived
-                        ? 'border-slate-700'
+                        ? 'border-slate-800'
                         : 'border-slate-800'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="text-base font-bold text-slate-100">{p.title}</h4>
+                          <h4 className="text-base font-bold text-white">{p.title}</h4>
                           <span className="text-[11px] font-semibold text-amber-400 tabular-nums">
                             • {formatDateBA(p.date)}
                           </span>
                           {(isArchived || isCancelled) && (
                             <span
                               className={`text-[10px] font-bold uppercase ${
-                                isCancelled ? 'text-rose-300' : 'text-slate-400'
+                                isCancelled ? 'text-rose-400' : 'text-slate-400'
                               }`}
                             >
                               • {isCancelled ? 'Cancelado' : 'Archivado'}
@@ -3037,7 +3267,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             data-testid={`borderaux-origin-${p.id}`}
                             className={
                               extBorderaux.originType === 'musico'
-                                ? 'text-cyan-300 font-semibold'
+                                ? 'text-cyan-400 font-semibold'
                                 : 'text-slate-300 font-semibold'
                             }
                           >
@@ -3066,23 +3296,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                      <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+                      <div className="p-2.5 bg-slate-950/70 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Cupo Disponible</span>
                         <strong
                           className={`font-bold tabular-nums ${
-                            p.remainingCapacity === 0 ? 'text-rose-400' : 'text-amber-300'
+                            p.remainingCapacity === 0 ? 'text-rose-400' : 'text-amber-400'
                           }`}
                         >
                           {p.remainingCapacity} / {p.totalCapacity} pers.
                         </strong>
                       </div>
-                      <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+                      <div className="p-2.5 bg-slate-950/70 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Público Confirmado</span>
-                        <strong className="text-slate-100 font-bold tabular-nums">
+                        <strong className="text-white font-bold tabular-nums">
                           {attendees} personas
                         </strong>
                       </div>
-                      <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+                      <div className="p-2.5 bg-slate-950/70 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Recaudación Bruta / Neta</span>
                         <strong className="text-emerald-400 font-bold tabular-nums">
                           {formatARS(grossRevenue)}
@@ -3093,7 +3323,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+                      <div className="p-2.5 bg-slate-950/70 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Remuneración Músico</span>
                         <strong className="text-amber-400 font-bold tabular-nums">
                           {extBorderaux.percentageRate === null && !p.agreedEconomicTerms
@@ -3112,11 +3342,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+                      <div className="p-2.5 bg-slate-950/70 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block">Margen Neto Bar</span>
                         <strong
                           className={`font-bold tabular-nums ${
-                            netMargin >= 0 ? 'text-cyan-400' : 'text-red-400'
+                            netMargin >= 0 ? 'text-cyan-400' : 'text-rose-400'
                           }`}
                         >
                           {formatARS(netMargin)}
@@ -3124,10 +3354,293 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                    {/* Bloque Cuenta y Orden + Lock +1 h Post-Show + Transferencias + Facturas del Bar */}
+                    {isPaidEventForCustody && !isCancelled && (
+                      <div
+                        data-testid={`borderaux-cuenta-orden-${p.id}`}
+                        className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-amber-400 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                            <Building2 className="w-3.5 h-3.5" />
+                            <span>Intermediación Cuenta y Orden • Custodia Mercado Pago</span>
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-semibold">
+                            Comisión DeGira: {cyoSettlement.commissionPercent}%
+                          </span>
+                        </div>
+
+                        {!cyoSettlement.canSettle ? (
+                          <div
+                            data-testid={`borderaux-postshow-lock-${p.id}`}
+                            className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="flex items-start gap-2 text-rose-300 text-[11px] leading-relaxed">
+                              <Lock className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                              <span>{cyoSettlement.lockReason}</span>
+                            </div>
+                            {onOpenPostShowConfirmation && (
+                              <button
+                                type="button"
+                                data-testid={`borderaux-open-postshow-${p.id}`}
+                                onClick={() => onOpenPostShowConfirmation(p.id)}
+                                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0"
+                              >
+                                Confirmar show (+1 h)
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div
+                            data-testid={`borderaux-settlement-unlocked-${p.id}`}
+                            className="space-y-3"
+                          >
+                            <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-[11px] text-emerald-300 space-y-1">
+                              <div className="font-bold flex items-center gap-1.5">
+                                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>
+                                  Show confirmado ({p.postShowConfirmation?.outcome === 'completed_ok' ? 'Finalizado OK' : 'Con observaciones'})
+                                </span>
+                              </div>
+                              <p className="text-slate-300">
+                                Detalle del bar: "{p.postShowConfirmation?.description}"
+                              </p>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                                <span className="text-slate-400 block">Custodia MP Neta</span>
+                                <strong className="text-white tabular-nums">
+                                  {formatARS(cyoSettlement.netCustodyARS)}
+                                </strong>
+                              </div>
+                              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                                <span className="text-slate-400 block">
+                                  Comisión DeGira ({cyoSettlement.commissionPercent}%)
+                                </span>
+                                <strong className="text-amber-400 tabular-nums">
+                                  - {formatARS(cyoSettlement.commissionARS)}
+                                </strong>
+                              </div>
+                              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                                <span className="text-slate-400 block">Neto a Transferir</span>
+                                <strong className="text-emerald-400 tabular-nums">
+                                  {formatARS(cyoSettlement.netAfterCommissionARS)}
+                                </strong>
+                              </div>
+                              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                                <span className="text-slate-400 block">Reembolsos Airbnb</span>
+                                <strong className="text-rose-400 tabular-nums">
+                                  {formatARS(cyoSettlement.refundsARS)}
+                                </strong>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-bold text-slate-300 block">
+                                Cuentas y Montos a Transferir:
+                              </span>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {cyoSettlement.transferInstructions.map((instr) => (
+                                  <div
+                                    key={`${p.id}-${instr.recipientRole}`}
+                                    data-testid={`transfer-instr-${p.id}-${instr.recipientRole}`}
+                                    className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5 text-[11px]"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-bold text-white">
+                                        {instr.recipientRole === 'musico' ? '🎸 Músico' : '🍸 Bar vendedor'}: {instr.recipientName}
+                                      </span>
+                                      <strong className="text-emerald-400 tabular-nums">
+                                        {formatARS(instr.amountARS)}
+                                      </strong>
+                                    </div>
+                                    <div className="text-slate-400 font-mono truncate">
+                                      CBU/Alias: {instr.cbuOrAlias}
+                                    </div>
+                                    <div className="text-slate-400 truncate">
+                                      Titular: {instr.holderName}
+                                      {instr.taxId ? ` · CUIT/CUIL: ${instr.taxId}` : ''}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Facturas Manuales del Bar */}
+                            <div className="pt-2 border-t border-slate-800 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                                  <FileText className="w-3.5 h-3.5 text-amber-400" />
+                                  <span>Facturas del Bar por Venta de Entradas ({p.barInvoices?.length || 0})</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  data-testid={`open-invoice-form-${p.id}`}
+                                  onClick={() => {
+                                    if (openInvoiceEventId === p.id) {
+                                      setOpenInvoiceEventId(null);
+                                    } else {
+                                      setOpenInvoiceEventId(p.id);
+                                      setInvoicePuntoVenta(barFiscal?.puntoVenta || '0001');
+                                      setInvoiceAmountText(
+                                        String(cyoSettlement.grossCollectedARS || grossRevenue || '')
+                                      );
+                                      setInvoiceFeedback(null);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-bold"
+                                >
+                                  {openInvoiceEventId === p.id ? 'Cerrar carga' : '+ Cargar Factura del Bar'}
+                                </button>
+                              </div>
+
+                              {openInvoiceEventId === p.id && (
+                                <div
+                                  data-testid={`invoice-form-${p.id}`}
+                                  className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5"
+                                >
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                    <div>
+                                      <label className="text-[10px] text-slate-400 block mb-0.5">Tipo</label>
+                                      <select
+                                        data-testid={`invoice-type-${p.id}`}
+                                        value={invoiceType}
+                                        onChange={(e) => setInvoiceType(e.target.value as BarInvoiceType)}
+                                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                                      >
+                                        <option value="A">Factura A</option>
+                                        <option value="B">Factura B</option>
+                                        <option value="C">Factura C</option>
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] text-slate-400 block mb-0.5">Punto Venta</label>
+                                      <input
+                                        type="text"
+                                        data-testid={`invoice-pv-${p.id}`}
+                                        value={invoicePuntoVenta}
+                                        onChange={(e) => setInvoicePuntoVenta(e.target.value)}
+                                        placeholder="0001"
+                                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 font-mono focus:border-amber-500 outline-none"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] text-slate-400 block mb-0.5">Número</label>
+                                      <input
+                                        type="text"
+                                        data-testid={`invoice-num-${p.id}`}
+                                        value={invoiceNumber}
+                                        onChange={(e) => setInvoiceNumber(e.target.value)}
+                                        placeholder="00000123"
+                                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 font-mono focus:border-amber-500 outline-none"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] text-slate-400 block mb-0.5">Fecha</label>
+                                      <input
+                                        type="date"
+                                        data-testid={`invoice-date-${p.id}`}
+                                        value={invoiceIssuedDate}
+                                        onChange={(e) => setInvoiceIssuedDate(e.target.value)}
+                                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] text-slate-400 block mb-0.5">Importe ($ ARS)</label>
+                                      <input
+                                        type="number"
+                                        data-testid={`invoice-amount-${p.id}`}
+                                        value={invoiceAmountText}
+                                        onChange={(e) => setInvoiceAmountText(e.target.value)}
+                                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 font-mono focus:border-amber-500 outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col sm:flex-row gap-2">
+                                    <input
+                                      type="text"
+                                      data-testid={`invoice-notes-${p.id}`}
+                                      value={invoiceNotes}
+                                      onChange={(e) => setInvoiceNotes(e.target.value)}
+                                      placeholder="Observaciones fiscales opcionales (ej: Lote de entradas MP)"
+                                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      data-testid={`submit-invoice-${p.id}`}
+                                      onClick={() => {
+                                        const res = registerBarManualInvoice(p.id, {
+                                          invoiceType,
+                                          puntoVenta: invoicePuntoVenta,
+                                          invoiceNumber,
+                                          issuedDate: invoiceIssuedDate,
+                                          amountARS: Number(invoiceAmountText),
+                                          notes: invoiceNotes,
+                                        });
+                                        if (res.ok) {
+                                          setInvoiceFeedback({
+                                            ok: true,
+                                            msg: `Factura ${res.invoice?.invoiceType} ${res.invoice?.puntoVenta}-${res.invoice?.invoiceNumber} registrada.`,
+                                          });
+                                          setInvoiceNumber('');
+                                          setInvoiceNotes('');
+                                        } else {
+                                          setInvoiceFeedback({
+                                            ok: false,
+                                            msg: res.message || 'No se pudo registrar la factura.',
+                                          });
+                                        }
+                                      }}
+                                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shrink-0"
+                                    >
+                                      Guardar Factura
+                                    </button>
+                                  </div>
+                                  {invoiceFeedback && (
+                                    <p
+                                      className={`text-[11px] font-semibold ${
+                                        invoiceFeedback.ok ? 'text-emerald-400' : 'text-rose-400'
+                                      }`}
+                                    >
+                                      {invoiceFeedback.msg}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+
+                              {p.barInvoices && p.barInvoices.length > 0 && (
+                                <div className="space-y-1">
+                                  {p.barInvoices.map((inv) => (
+                                    <div
+                                      key={inv.id}
+                                      data-testid={`bar-invoice-row-${inv.id}`}
+                                      className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                    >
+                                      <span className="font-mono text-white font-bold">
+                                        Factura {inv.invoiceType} {inv.puntoVenta}-{inv.invoiceNumber}
+                                      </span>
+                                      <span className="text-slate-400">
+                                        {formatDateBA(inv.issuedDate)}
+                                        {inv.notes ? ` · ${inv.notes}` : ''}
+                                      </span>
+                                      <strong className="text-emerald-400 tabular-nums">
+                                        {formatARS(inv.amountARS)}
+                                      </strong>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800">
                       <div className="text-xs text-slate-400">
                         {isCancelled ? (
-                          <span className="inline-flex items-center gap-1.5 text-rose-300 font-semibold">
+                          <span className="inline-flex items-center gap-1.5 text-rose-400 font-semibold">
                             <Lock className="w-4 h-4" />
                             <span>Evento cancelado — sin liquidación</span>
                           </span>
@@ -3136,15 +3649,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <CheckCircle className="w-4 h-4" />
                             <span>Cachet liquidado el {formatDateBA(p.cachetPaidAt || new Date().toISOString())}</span>
                           </span>
-                        ) : !extBorderaux.canLiquidate ? (
+                        ) : !canLiquidateFinal ? (
                           <span
                             data-testid={`borderaux-liquidation-blocked-${p.id}`}
-                            className="inline-flex items-center gap-1.5 text-rose-300 font-semibold"
+                            className="inline-flex items-center gap-1.5 text-rose-400 font-semibold"
                           >
                             <Lock className="w-4 h-4 shrink-0" />
                             <span>
-                              {extBorderaux.liquidationBlockReason ||
-                                'Liquidación bloqueada hasta confirmar reglas económicas.'}
+                              {!extBorderaux.canLiquidate
+                                ? extBorderaux.liquidationBlockReason ||
+                                  'Liquidación bloqueada hasta confirmar reglas económicas.'
+                                : cyoSettlement.lockReason}
                             </span>
                           </span>
                         ) : (
@@ -3158,13 +3673,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       {!isCancelled && !p.cachetPaid && (
                         <button
                           type="button"
-                          disabled={!extBorderaux.canLiquidate}
+                          disabled={!canLiquidateFinal}
                           data-testid={`liquidate-cachet-btn-${p.id}`}
                           onClick={() => liquidateMusicianCachet(p.id)}
                           className={`min-h-[44px] px-4 py-2 rounded-xl font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 self-start sm:self-auto ${
-                            extBorderaux.canLiquidate
-                              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                              : 'bg-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                            canLiquidateFinal
+                              ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                              : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
                           }`}
                         >
                           <DollarSign className="w-4 h-4 stroke-[3]" />
@@ -3181,12 +3696,152 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
+      {/* TAB: ANFITRIÓN AIRBNB & DATOS FISCALES (BAR) */}
+      {activeTab === 'cuenta_orden' && isVenue && !viewingTarget && currentVenue && (
+        <div className="space-y-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <AirbnbVenueOnboardingFields
+              value={venueFiscalDraft}
+              onChange={(next) => {
+                setVenueFiscalDraft(next);
+                setVenueFiscalFeedback(null);
+              }}
+              includeVenueDetails
+              testIdPrefix="profile-bar-airbnb"
+            />
+            {venueFiscalFeedback && (
+              <div
+                data-testid="profile-bar-airbnb-feedback"
+                className={`p-3 rounded-xl border text-xs font-semibold ${
+                  venueFiscalFeedback.ok
+                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+                }`}
+              >
+                {venueFiscalFeedback.msg}
+              </div>
+            )}
+            <div className="flex justify-end">
+              <button
+                type="button"
+                data-testid="profile-bar-airbnb-save"
+                onClick={() => {
+                  const validation = validateVenueAirbnbOnboarding(venueFiscalDraft, {
+                    requireVenueDetails: true,
+                  });
+                  if (!validation.ok) {
+                    setVenueFiscalFeedback({ ok: false, msg: validation.errors[0] });
+                    return;
+                  }
+                  const nowIso = new Date().toISOString();
+                  saveVenueFiscalProfile({
+                    venueId: currentVenue.id,
+                    ownerUserId: currentVenue.ownerBarId || currentVenue.id,
+                    ownerFullName: String(venueFiscalDraft.ownerFullName || '').trim(),
+                    ownerDni: String(venueFiscalDraft.ownerDni || '').trim(),
+                    ownerPhone: String(venueFiscalDraft.ownerPhone || '').trim(),
+                    cuit: String(venueFiscalDraft.cuit || '').trim(),
+                    razonSocial: String(venueFiscalDraft.razonSocial || '').trim(),
+                    ivaCondition: venueFiscalDraft.ivaCondition || 'responsable_inscripto',
+                    puntoVenta: String(venueFiscalDraft.puntoVenta || '0001').padStart(4, '0'),
+                    payoutCbuOrAlias: String(venueFiscalDraft.payoutCbuOrAlias || '').trim(),
+                    payoutHolderName: String(venueFiscalDraft.payoutHolderName || '').trim(),
+                    defaultCancellationPolicy:
+                      venueFiscalDraft.defaultCancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+                    mandateAccepted: true,
+                    mandateAcceptedAt: venueFiscalDraft.mandateAcceptedAt || nowIso,
+                    address: String(venueFiscalDraft.address || currentVenue.address).trim(),
+                    neighborhood: String(venueFiscalDraft.neighborhood || currentVenue.neighborhood).trim(),
+                    capacity: Number(venueFiscalDraft.capacity || currentVenue.capacity || 80),
+                    photoCount: Number(venueFiscalDraft.photoCount || 3),
+                    houseRules: String(venueFiscalDraft.houseRules || '').trim(),
+                    updatedAt: nowIso,
+                  });
+                  setVenueFiscalFeedback({
+                    ok: true,
+                    msg: 'Datos de anfitrión Airbnb, fiscales ARCA y mandato por Cuenta y Orden guardados.',
+                  });
+                }}
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4 stroke-[3]" />
+                <span>Guardar Alta Airbnb & Datos Fiscales</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: CONFIANZA Y CUENTA DE COBRO (MÚSICO) */}
+      {activeTab === 'datos_confianza' && !isVenue && !viewingTarget && currentMusician && (
+        <div className="space-y-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <MusicianTrustPayoutFields
+              value={musicianTrustDraft}
+              onChange={(next) => {
+                setMusicianTrustDraft(next);
+                setMusicianTrustFeedback(null);
+              }}
+              testIdPrefix="profile-musician-trust"
+            />
+            {musicianTrustFeedback && (
+              <div
+                data-testid="profile-musician-trust-feedback"
+                className={`p-3 rounded-xl border text-xs font-semibold ${
+                  musicianTrustFeedback.ok
+                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+                }`}
+              >
+                {musicianTrustFeedback.msg}
+              </div>
+            )}
+            <div className="flex justify-end">
+              <button
+                type="button"
+                data-testid="profile-musician-trust-save"
+                onClick={() => {
+                  const validation = validateMusicianTrustProfile(musicianTrustDraft);
+                  if (!validation.ok) {
+                    setMusicianTrustFeedback({ ok: false, msg: validation.errors[0] });
+                    return;
+                  }
+                  saveMusicianTrustProfile({
+                    musicianId: currentMusician.id,
+                    ownerUserId: currentMusician.id,
+                    responsibleFullName: String(musicianTrustDraft.responsibleFullName || '').trim(),
+                    dni: String(musicianTrustDraft.dni || '').trim(),
+                    phone: String(musicianTrustDraft.phone || '').trim(),
+                    streamingOrSocialUrl: String(musicianTrustDraft.streamingOrSocialUrl || '').trim(),
+                    technicalRiderSummary: String(musicianTrustDraft.technicalRiderSummary || '').trim(),
+                    payoutAccountType: musicianTrustDraft.payoutAccountType || 'mercadopago',
+                    payoutCbuOrAlias: String(musicianTrustDraft.payoutCbuOrAlias || '').trim(),
+                    payoutHolderName: String(musicianTrustDraft.payoutHolderName || '').trim(),
+                    payoutCuil: String(musicianTrustDraft.payoutCuil || '').trim(),
+                    trustAccepted: true,
+                    updatedAt: new Date().toISOString(),
+                  });
+                  setMusicianTrustFeedback({
+                    ok: true,
+                    msg: 'Datos de confianza verificada y cuenta de cobro guardados.',
+                  });
+                }}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4 stroke-[3]" />
+                <span>Guardar Confianza & Cuenta de Cobro</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 5: MIS ENLACES DE ESCUCHA RÁPIDA & INPUT LIST (MÚSICO) */}
       {activeTab === 'links_musica' && !isVenue && (
         <div className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
             <div>
-              <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Headphones className="w-5 h-5 text-amber-400" />
                 <span>Enlaces de Escucha Rápida & Rider del Músico</span>
               </h3>
@@ -3196,7 +3851,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {musicianSavedSuccess && (
-              <div className="p-3 bg-emerald-500/15 border border-emerald-500/40 rounded-xl text-emerald-400 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+              <div className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-300 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
                 <CheckCircle className="w-4 h-4 shrink-0" />
                 <span>¡Perfil musical y rider guardados exitosamente! Ya se aplicaron a tus postulaciones.</span>
               </div>
@@ -3219,12 +3874,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     value={musicianLinks.spotifyUrl || ''}
                     onChange={(e) => setMusicianLinks({ ...musicianLinks, spotifyUrl: e.target.value })}
                     placeholder="https://open.spotify.com/artist/..."
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-red-400 flex items-center gap-1.5">
+                  <label className="text-[11px] font-semibold text-rose-400 flex items-center gap-1.5">
                     <Music className="w-3.5 h-3.5" />
                     <span>Link YouTube (Video / Canal)</span>
                   </label>
@@ -3233,7 +3888,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     value={musicianLinks.youtubeUrl || ''}
                     onChange={(e) => setMusicianLinks({ ...musicianLinks, youtubeUrl: e.target.value })}
                     placeholder="https://youtube.com/watch?v=..."
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -3247,7 +3902,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     value={musicianLinks.bandcampUrl || ''}
                     onChange={(e) => setMusicianLinks({ ...musicianLinks, bandcampUrl: e.target.value })}
                     placeholder="https://tu-banda.bandcamp.com"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
@@ -3261,7 +3916,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <Sliders className="w-4 h-4 text-amber-400" />
                     <span>Input List & Canales de Escenario (Rider de Sonido)</span>
                   </h4>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-400">
                     Especificá canales para que el sonidista del bar arme la consola antes de la prueba.
                   </p>
                 </div>
@@ -3291,9 +3946,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <th className="p-2.5 w-12 text-center"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800 bg-slate-900/60">
+                  <tbody className="divide-y divide-slate-800 bg-slate-900">
                     {musicianInputList.map((ch, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900">
+                      <tr key={idx} className="hover:bg-slate-800/40">
                         <td className="p-2.5 text-center font-bold text-amber-400">
                           {ch.channel}
                         </td>
@@ -3307,7 +3962,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               setMusicianInputList(updated);
                             }}
                             placeholder="Ej: Voz Principal"
-                            className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                            className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                           />
                         </td>
                         <td className="p-2.5">
@@ -3318,7 +3973,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               updated[idx].micOrDI = e.target.value as MusicianInputChannel['micOrDI'];
                               setMusicianInputList(updated);
                             }}
-                            className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                            className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                           >
                             <option value="Micrófono">Micrófono</option>
                             <option value="Caja Directa (DI)">Caja Directa (DI)</option>
@@ -3336,7 +3991,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               setMusicianInputList(updated);
                             }}
                             placeholder="Ej: Reverb suave / Monitor piso"
-                            className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                            className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                           />
                         </td>
                         <td className="p-2.5 text-center">
@@ -3348,7 +4003,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 .map((item, i) => ({ ...item, channel: i + 1 }));
                               setMusicianInputList(updated);
                             }}
-                            className="text-slate-500 hover:text-red-400 transition-colors"
+                            className="text-slate-400 hover:text-rose-400 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -3384,11 +4039,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {onSignOut && !viewingTarget && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between gap-3 shadow-md">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
               <LogOut className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h4 className="text-xs font-bold text-slate-200 truncate">
+              <h4 className="text-xs font-bold text-white truncate">
                 Sesión iniciada como {userDisplayName}
               </h4>
               <p className="text-[11px] text-slate-400 truncate">
@@ -3398,7 +4053,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
           <button
             onClick={onSignOut}
-            className="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-400 hover:text-red-300 font-bold text-xs flex items-center gap-1.5 transition-colors shrink-0"
+            className="px-3.5 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 border border-rose-500/30 text-rose-300 hover:text-rose-200 font-bold text-xs flex items-center gap-1.5 transition-colors shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Cerrar sesión</span>

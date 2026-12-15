@@ -32,11 +32,11 @@ export const BookingsView: React.FC<{ profile: Profile; refreshKey: number; onOp
     <div className="space-y-4">
       {groups.filter(([, g]) => g.length).map(([title, g]) => (
         <section key={title} className="space-y-2" aria-label={title}>
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">{title}</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400">{title}</h3>
           {g.map((b) => (
             <Card key={b.id} className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-slate-100">{otherName(b, profile, c)}</p>
+                <p className="truncate text-sm font-bold text-white">{otherName(b, profile, c)}</p>
                 <p className="text-xs text-slate-400">{fmtDateTime(b.startsAt)} · {ars(b.cachetArs)}</p>
                 <Pill tone={tone(b.status)}>{STATUS_LABEL[b.status]}</Pill>
               </div>
@@ -101,11 +101,11 @@ export const BookingSheet: React.FC<{ bookingId: string; profile: Profile; onClo
   return (
     <Sheet title={`Reserva con ${name}`} onClose={onClose}>
       <div className="flex items-center gap-2"><Pill tone={tone(b.status)}>{STATUS_LABEL[b.status]}</Pill>{b.disputedAt && <Pill tone="red">Problema en revisión</Pill>}</div>
-      <p className="text-sm text-amber-300">{fmtDateTime(b.startsAt)}</p>
-      <p className="text-sm text-slate-300">Cachet acordado: <strong>{ars(b.cachetArs)}</strong> · Política {POLICY_LABEL[b.cancellationPolicy]}</p>
-      <p className="text-[11px] text-slate-500">{POLICY_RULES[b.cancellationPolicy]}</p>
-      {payment && <Card className="text-xs text-slate-300 space-y-0.5">
-        <p><strong>Pago:</strong> {payment.status === 'held' ? 'retenido por DeGira' : payment.status === 'released' ? 'liberado al músico' : payment.status === 'refunded' ? 'reembolsado al bar' : 'reembolsado en parte'} ({payment.provider})</p>
+      <p className="text-sm font-semibold text-amber-400">{fmtDateTime(b.startsAt)}</p>
+      <p className="text-sm text-slate-300">Cachet acordado: <strong className="text-white">{ars(b.cachetArs)}</strong> · Política {POLICY_LABEL[b.cancellationPolicy]}</p>
+      <p className="text-[11px] text-slate-400">{POLICY_RULES[b.cancellationPolicy]}</p>
+      {payment && <Card className="text-xs text-slate-300 bg-slate-950/70 space-y-0.5">
+        <p><strong className="text-white">Pago:</strong> {payment.status === 'held' ? 'retenido por DeGira' : payment.status === 'released' ? 'liberado al músico' : payment.status === 'refunded' ? 'reembolsado al bar' : 'reembolsado en parte'} ({payment.provider})</p>
         <p>{isBar ? `Total cobrado: ${ars(payment.chargedArs)}${payment.venueFeeArs ? ` (incluye comisión ${ars(payment.venueFeeArs)})` : ' (sin comisión)'}` : `Cachet a cobrar: ${ars(payment.cachetArs)}`}</p>
         {payment.status !== 'held' && <p>{isBar ? `Reembolsado: ${ars(payment.refundedArs)}` : `Te pagaron: ${ars(payment.payoutArs)}`}</p>}
       </Card>}
@@ -119,14 +119,14 @@ export const BookingSheet: React.FC<{ bookingId: string; profile: Profile; onClo
 
       <div className="space-y-2">
         {isBar && b.status === 'solicitada' && confirm !== 'reject' && <div className="flex gap-2"><Btn className="flex-1" disabled={act.busy} onClick={async () => { if (await act.run(() => api.respond(b.id, true), 'Solicitud aceptada.')) after(); }}>Aceptar solicitud</Btn><Btn kind="ghost" onClick={() => setConfirm('reject')}>Rechazar</Btn></div>}
-        {isBar && b.status === 'solicitada' && confirm === 'reject' && <Card className="space-y-2"><Field label="Motivo (opcional)"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><Btn kind="danger" disabled={act.busy} onClick={async () => { if (await act.run(() => api.respond(b.id, false, reason), 'Solicitud rechazada.')) after(); }}>Confirmar rechazo</Btn><Btn kind="ghost" onClick={() => setConfirm(null)}>Volver</Btn></div></Card>}
+        {isBar && b.status === 'solicitada' && confirm === 'reject' && <Card className="space-y-2 bg-slate-950/70"><Field label="Motivo (opcional)"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><Btn kind="danger" disabled={act.busy} onClick={async () => { if (await act.run(() => api.respond(b.id, false, reason), 'Solicitud rechazada.')) after(); }}>Confirmar rechazo</Btn><Btn kind="ghost" onClick={() => setConfirm(null)}>Volver</Btn></div></Card>}
         {isBar && b.status === 'aceptada' && fees.paymentMode === 'simulado' && <Btn className="w-full" disabled={act.busy} onClick={async () => { if (await act.run(() => api.fund(b.id), 'Pago retenido: la fecha quedó confirmada.')) after(); }}>Pagar y confirmar ({ars(price.barPays)})</Btn>}
-        {isBar && b.status === 'aceptada' && fees.paymentMode === 'mercadopago' && <div className="space-y-1"><Btn className="w-full" disabled={act.busy} onClick={payWithMp}>Pagar con Mercado Pago ({ars(price.barPays)})</Btn><p className="text-[11px] text-slate-500">Te llevamos a Mercado Pago. Al volver confirmamos tu pago automáticamente; el dinero queda retenido hasta el show.</p></div>}
+        {isBar && b.status === 'aceptada' && fees.paymentMode === 'mercadopago' && <div className="space-y-1"><Btn className="w-full" disabled={act.busy} onClick={payWithMp}>Pagar con Mercado Pago ({ars(price.barPays)})</Btn><p className="text-[11px] text-slate-400">Te llevamos a Mercado Pago. Al volver confirmamos tu pago automáticamente; el dinero queda retenido hasta el show.</p></div>}
         {['solicitada', 'aceptada', 'confirmada'].includes(b.status) && !started && confirm !== 'cancel' && <Btn kind="ghost" className="w-full" onClick={() => setConfirm('cancel')}>Cancelar reserva</Btn>}
-        {confirm === 'cancel' && <Card className="space-y-2"><p className="text-sm text-slate-200">{refundNote}</p><Field label="Motivo (opcional)"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><Btn kind="danger" disabled={act.busy} onClick={async () => { if (await act.run(() => api.cancel(b.id, reason), 'Reserva cancelada.')) after(); }}>Sí, cancelar</Btn><Btn kind="ghost" onClick={() => setConfirm(null)}>Volver</Btn></div></Card>}
+        {confirm === 'cancel' && <Card className="space-y-2 bg-slate-950/70"><p className="text-sm text-slate-200">{refundNote}</p><Field label="Motivo (opcional)"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><Btn kind="danger" disabled={act.busy} onClick={async () => { if (await act.run(() => api.cancel(b.id, reason), 'Reserva cancelada.')) after(); }}>Sí, cancelar</Btn><Btn kind="ghost" onClick={() => setConfirm(null)}>Volver</Btn></div></Card>}
         {b.status === 'confirmada' && ended && !b.disputedAt && <Btn className="w-full" disabled={act.busy} onClick={async () => { if (await act.run(() => api.complete(b.id), 'Show realizado. El pago fue liberado.')) after(); }}>Marcar show como realizado</Btn>}
         {b.status === 'confirmada' && started && !b.disputedAt && confirm !== 'report' && <Btn kind="ghost" className="w-full" onClick={() => setConfirm('report')}>Reportar un problema</Btn>}
-        {confirm === 'report' && <Card className="space-y-2"><Field label="Contanos qué pasó"><textarea className={inputCls} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><Btn kind="danger" disabled={act.busy || !reason.trim()} onClick={async () => { if (await act.run(() => api.reportProblem(b.id, reason), 'Reporte enviado: el pago queda retenido hasta que lo revisemos.')) after(); }}>Enviar reporte</Btn><Btn kind="ghost" onClick={() => setConfirm(null)}>Volver</Btn></div></Card>}
+        {confirm === 'report' && <Card className="space-y-2 bg-slate-950/70"><Field label="Contanos qué pasó"><textarea className={inputCls} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><Btn kind="danger" disabled={act.busy || !reason.trim()} onClick={async () => { if (await act.run(() => api.reportProblem(b.id, reason), 'Reporte enviado: el pago queda retenido hasta que lo revisemos.')) after(); }}>Enviar reporte</Btn><Btn kind="ghost" onClick={() => setConfirm(null)}>Volver</Btn></div></Card>}
       </div>
 
       {b.status === 'realizada' && (myReview ? <Banner kind="ok">Ya dejaste tu reseña{myReview.publishedAt ? ' (publicada).' : '. Se publica cuando la otra parte también reseñe o a los 14 días.'}</Banner>
@@ -134,13 +134,13 @@ export const BookingSheet: React.FC<{ bookingId: string; profile: Profile; onClo
       {reviews.filter((r) => r.publishedAt).map((r) => <Card key={r.id} className="text-xs text-slate-300"><Stars value={r.rating} label={`Reseña de ${r.authorRole === 'bar' ? 'el bar' : 'el músico'}`} /><p>{r.comment}</p></Card>)}
 
       <section aria-label="Historial" className="space-y-1">
-        <h3 className="text-xs font-bold uppercase text-slate-500">Historial</h3>
-        <ol className="space-y-1 text-xs text-slate-400">{events.filter((e) => EVENT_LABEL[e.event]).map((e) => <li key={e.id}>{fmtShort(e.at)} · {EVENT_LABEL[e.event]}</li>)}</ol>
+        <h3 className="text-xs font-bold uppercase text-slate-400">Historial</h3>
+        <ol className="space-y-1 text-xs text-slate-300">{events.filter((e) => EVENT_LABEL[e.event]).map((e) => <li key={e.id}>{fmtShort(e.at)} · {EVENT_LABEL[e.event]}</li>)}</ol>
       </section>
 
       {chatOpen && <section aria-label="Chat" className="space-y-2">
-        <h3 className="text-xs font-bold uppercase text-slate-500">Mensajes</h3>
-        <div className="space-y-1">{messages.length === 0 && <p className="text-xs text-slate-500">Todavía no hay mensajes.</p>}{messages.map((m) => <p key={m.id} className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs ${m.senderRole === profile.role ? 'ml-auto bg-amber-500/20 text-amber-100' : 'bg-slate-800 text-slate-200'}`}>{m.body}</p>)}</div>
+        <h3 className="text-xs font-bold uppercase text-slate-400">Mensajes</h3>
+        <div className="space-y-1">{messages.length === 0 && <p className="text-xs text-slate-400">Todavía no hay mensajes.</p>}{messages.map((m) => <p key={m.id} className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs ${m.senderRole === profile.role ? 'ml-auto bg-amber-500/15 border border-amber-500/30 text-slate-100' : 'bg-slate-950/70 border border-slate-800 text-slate-200'}`}>{m.body}</p>)}</div>
         <div className="flex gap-2"><input aria-label="Escribí un mensaje" className={inputCls} maxLength={2000} value={msg} onChange={(e) => setMsg(e.target.value)} /><Btn disabled={act.busy || !msg.trim()} onClick={send}>Enviar</Btn></div>
       </section>}
     </Sheet>
@@ -154,7 +154,7 @@ const ReviewForm: React.FC<{ role: 'bar' | 'musico'; name: string; busy: boolean
   const ready = rating > 0 && keys.every(([k]) => crit[k] > 0);
   return (
     <Card className="space-y-2">
-      <h3 className="text-sm font-bold text-slate-100">¿Cómo fue con {name}?</h3>
+      <h3 className="text-sm font-bold text-white">¿Cómo fue con {name}?</h3>
       <Field label="Calificación general"><Stars value={rating} onChange={setRating} label="Calificación general" /></Field>
       {keys.map(([k, label]) => <Field key={k} label={label}><Stars value={crit[k] ?? 0} onChange={(n) => setCrit({ ...crit, [k]: n })} label={label} /></Field>)}
       <Field label="Comentario (opcional)"><textarea className={inputCls} rows={2} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>

@@ -27,6 +27,7 @@ interface EconomicTermsEditorProps {
   allowPendingPercentageNegotiation?: boolean;
   simplified?: boolean;
   showEntryModeSection?: boolean;
+  allowedEntryModes?: PublicEntryMode[];
   testIdPrefix?: string;
 }
 
@@ -55,14 +56,17 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
   allowPendingPercentageNegotiation = true,
   simplified = false,
   showEntryModeSection,
+  allowedEntryModes = ['paga', 'gratuita', 'a_la_gorra'],
   testIdPrefix = 'econ',
 }) => {
   const mode = economicTerms.remunerationMode;
   const pct = economicTerms.percentageConfig;
-  const isTicketLocked = publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita';
+  const allowPaidEntry = allowedEntryModes.includes('paga');
+  const isTicketLocked = !allowPaidEntry || publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita';
   const renderEntrySection = showEntryModeSection ?? !simplified;
 
   const handleEntryModeChange = (nextEntry: PublicEntryMode) => {
+    if (!allowedEntryModes.includes(nextEntry)) return;
     onChangePublicEntryMode(nextEntry);
     if (nextEntry === 'a_la_gorra' || nextEntry === 'gratuita') {
       onChangeTicketPriceARS(0);
@@ -91,9 +95,14 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
   };
 
   const handleRemunerationModeChange = (nextMode: RemunerationMode) => {
+    if (!allowPaidEntry && nextMode === 'porcentaje_entradas') return;
     let nextEntry = publicEntryMode;
     if (nextMode === 'a_la_gorra') {
-      nextEntry = simplified ? 'gratuita' : 'a_la_gorra';
+      nextEntry = simplified && allowedEntryModes.includes('gratuita') && !allowedEntryModes.includes('a_la_gorra')
+        ? 'gratuita'
+        : allowedEntryModes.includes('a_la_gorra')
+        ? 'a_la_gorra'
+        : 'gratuita';
       onChangePublicEntryMode(nextEntry);
       onChangeTicketPriceARS(0);
     } else if (nextMode === 'porcentaje_entradas') {
@@ -103,18 +112,30 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
         onChangeTicketPriceARS(8000);
       }
     } else if (nextMode === 'fijo') {
-      if (publicEntryMode === 'a_la_gorra') {
-        nextEntry = 'paga';
-        onChangePublicEntryMode('paga');
-      }
-      if (renderEntrySection && nextEntry === 'paga' && ticketPriceARS <= 0) {
-        onChangeTicketPriceARS(8000);
+      if (!allowPaidEntry) {
+        nextEntry = publicEntryMode === 'a_la_gorra' ? 'a_la_gorra' : 'gratuita';
+        onChangePublicEntryMode(nextEntry);
+        onChangeTicketPriceARS(0);
+      } else {
+        if (publicEntryMode === 'a_la_gorra') {
+          nextEntry = 'paga';
+          onChangePublicEntryMode('paga');
+        }
+        if (renderEntrySection && nextEntry === 'paga' && ticketPriceARS <= 0) {
+          onChangeTicketPriceARS(8000);
+        }
       }
     } else if (publicEntryMode === 'a_la_gorra' && nextMode === 'mixto') {
-      nextEntry = 'paga';
-      onChangePublicEntryMode('paga');
-      if (ticketPriceARS <= 0) {
-        onChangeTicketPriceARS(simplified && !renderEntrySection ? 0 : 8000);
+      if (!allowPaidEntry) {
+        nextEntry = 'gratuita';
+        onChangePublicEntryMode('gratuita');
+        onChangeTicketPriceARS(0);
+      } else {
+        nextEntry = 'paga';
+        onChangePublicEntryMode('paga');
+        if (ticketPriceARS <= 0) {
+          onChangeTicketPriceARS(simplified && !renderEntrySection ? 0 : 8000);
+        }
       }
     }
 
@@ -173,7 +194,9 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
     });
   };
 
-  const availableModes: RemunerationMode[] = simplified
+  const availableModes: RemunerationMode[] = !allowPaidEntry
+    ? ['a_la_gorra', 'fijo']
+    : simplified
     ? ['fijo', 'a_la_gorra', 'porcentaje_entradas']
     : allowPendingMode
     ? ['fijo', 'porcentaje_entradas', 'mixto', 'a_la_gorra', 'a_definir']
@@ -203,19 +226,19 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
   const totalAssignedPct = primaryNum + sharesSum;
 
   return (
-    <div className="rounded-xl bg-slate-950 border border-slate-800 divide-y divide-slate-800/80 text-xs">
+    <div className="rounded-2xl bg-slate-900/80 border border-slate-800 divide-y divide-slate-800 text-xs">
       {/* Legacy Full Entry Section (only when NOT simplified) */}
       {!simplified && renderEntrySection && (
         <div className="p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-slate-200">Modalidad de entrada para el público</span>
+            <span className="font-semibold text-white">Modalidad de entrada para el público</span>
             <span className="text-[11px] text-slate-400">
               {PUBLIC_ENTRY_MODE_LABELS[publicEntryMode]}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {(['paga', 'gratuita', 'a_la_gorra'] as PublicEntryMode[]).map((entryOption) => {
+          <div className={`grid grid-cols-1 ${allowedEntryModes.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2`}>
+            {allowedEntryModes.map((entryOption) => {
               const disabled = mode === 'a_la_gorra' && entryOption === 'paga';
               const active = publicEntryMode === entryOption;
               return (
@@ -225,12 +248,12 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                   disabled={disabled}
                   data-testid={`${testIdPrefix}-entry-${entryOption}`}
                   onClick={() => handleEntryModeChange(entryOption)}
-                  className={`min-h-[44px] py-2 px-3 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
                     disabled
-                      ? 'bg-slate-900/40 border-slate-800 text-slate-600 cursor-not-allowed'
+                      ? 'bg-slate-900 border-slate-800 text-slate-500 opacity-60 cursor-not-allowed'
                       : active
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
-                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
+                      ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                      : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                   }`}
                 >
                   {PUBLIC_ENTRY_MODE_LABELS[entryOption]}
@@ -238,12 +261,20 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
               );
             })}
           </div>
+          {!allowPaidEntry && (
+            <p
+              data-testid={`${testIdPrefix}-musician-free-only-notice`}
+              className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-xl px-2.5 py-2"
+            >
+              Solo los bares pueden crear y publicar eventos con entrada paga. Los músicos solo pueden publicar eventos a la gorra o con entrada gratuita ($ 0).
+            </p>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
               <label
                 htmlFor={`${testIdPrefix}-ticket-price`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[11px] text-slate-300 font-medium mb-1"
               >
                 Precio de entrada ({economicTerms.currency || 'ARS'})
               </label>
@@ -261,10 +292,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                   const clean = sanitizeNumericInput(e.target.value);
                   onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
                 }}
-                className={`w-full min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold tabular-nums outline-none ${
+                className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold tabular-nums outline-none ${
                   isTicketLocked
-                    ? 'bg-slate-900/60 border-slate-800 text-slate-400 cursor-not-allowed'
-                    : 'bg-slate-900 border-slate-700 text-emerald-400 focus:border-amber-500'
+                    ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
+                    : 'bg-slate-950 border-slate-700 text-emerald-400 focus:border-amber-500'
                 }`}
                 placeholder="Ej: 8000"
               />
@@ -272,7 +303,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
             <div className="text-[11px] text-slate-400 pb-2">
               {isTicketLocked ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
+                <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {publicEntryMode === 'a_la_gorra'
@@ -291,8 +322,8 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
       {/* Remuneration Mode Selector */}
       <div className="p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-slate-200">Modalidad de pago</span>
-          <span className="text-[11px] text-amber-300 font-medium">
+          <span className="font-semibold text-white">Modalidad de pago</span>
+          <span className="text-[11px] text-amber-400 font-semibold">
             {REMUNERATION_MODE_LABELS[mode]}
           </span>
         </div>
@@ -306,10 +337,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                 type="button"
                 data-testid={`${testIdPrefix}-mode-${m}`}
                 onClick={() => handleRemunerationModeChange(m)}
-                className={`min-h-[44px] py-2 px-3 rounded-lg border text-xs font-semibold transition-colors text-center ${
+                className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold transition-colors text-center ${
                   active
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-sm'
+                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                 }`}
               >
                 {REMUNERATION_MODE_LABELS[m]}
@@ -322,18 +353,18 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
         {simplified && mode === 'a_la_gorra' && (
           <div
             data-testid={`${testIdPrefix}-gorra-only-free`}
-            className="p-3 rounded-lg bg-emerald-950/25 border border-emerald-500/35 text-xs text-emerald-200 flex items-center gap-2"
+            className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-200 flex items-center gap-2"
           >
             <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span>
-              Entrada gratis ($ 0) como única opción para modalidad <strong>A la gorra</strong>.
+              Entrada gratis ($ 0) como única opción para modalidad <strong className="text-white">A la gorra</strong>.
             </span>
           </div>
         )}
 
         {/* Mixto components selector (non-simplified only) */}
         {!simplified && mode === 'mixto' && (
-          <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
             <span className="text-[11px] font-semibold text-slate-300 block">
               Componentes combinados (elegí al menos 2):
             </span>
@@ -342,10 +373,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                 type="button"
                 data-testid={`${testIdPrefix}-mix-fixed`}
                 onClick={() => toggleMixComponent('fixed')}
-                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                   mixHasFixed
-                    ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                    : 'bg-slate-950 border-slate-700 text-slate-400'
+                    ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-300'
                 }`}
               >
                 {mixHasFixed ? '✓ Caché fijo' : '+ Caché fijo'}
@@ -354,10 +385,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                 type="button"
                 data-testid={`${testIdPrefix}-mix-pct`}
                 onClick={() => toggleMixComponent('pct')}
-                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                   mixHasPct
-                    ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                    : 'bg-slate-950 border-slate-700 text-slate-400'
+                    ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-300'
                 }`}
               >
                 {mixHasPct ? '✓ % de entradas' : '+ % de entradas'}
@@ -366,10 +397,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                 type="button"
                 data-testid={`${testIdPrefix}-mix-hat`}
                 onClick={() => toggleMixComponent('hat')}
-                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                   mixHasHat
-                    ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
-                    : 'bg-slate-950 border-slate-700 text-slate-400'
+                    ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-300'
                 }`}
               >
                 {mixHasHat ? '✓ A la gorra' : '+ A la gorra'}
@@ -385,7 +416,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
               <div>
                 <label
                   htmlFor={`${testIdPrefix}-fixed-cachet`}
-                  className="block text-[11px] text-slate-400 mb-1"
+                  className="block text-[11px] text-slate-300 font-medium mb-1"
                 >
                   Monto fijo ({economicTerms.currency || 'ARS'})
                 </label>
@@ -404,7 +435,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     });
                   }}
                   placeholder="Ej: 80000"
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 tabular-nums outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -412,7 +443,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                 <div>
                   <label
                     htmlFor={`${testIdPrefix}-currency`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-slate-300 font-medium mb-1"
                   >
                     Moneda
                   </label>
@@ -425,7 +456,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         currency: e.target.value === 'USD' ? 'USD' : 'ARS',
                       })
                     }
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                   >
                     <option value="ARS">ARS (Pesos Argentinos)</option>
                     <option value="USD">USD (Dólares)</option>
@@ -435,12 +466,15 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
             </div>
 
             {simplified && renderEntrySection && (
-              <div className="pt-2 border-t border-slate-800/70 space-y-2.5">
-                <span className="block text-[11px] font-semibold text-slate-300">
+              <div className="pt-2 border-t border-slate-800 space-y-2.5">
+                <span className="block text-[11px] font-semibold text-white">
                   Entrada para el público
                 </span>
                 <div className="grid grid-cols-2 gap-2">
-                  {(['paga', 'gratuita'] as PublicEntryMode[]).map((entryOpt) => {
+                  {(allowPaidEntry
+                    ? (['paga', 'gratuita'] as PublicEntryMode[])
+                    : (allowedEntryModes.filter((e) => e !== 'paga') as PublicEntryMode[])
+                  ).map((entryOpt) => {
                     const active = publicEntryMode === entryOpt;
                     return (
                       <button
@@ -448,10 +482,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         type="button"
                         data-testid={`${testIdPrefix}-entry-${entryOpt}`}
                         onClick={() => handleEntryModeChange(entryOpt)}
-                        className={`min-h-[40px] py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                        className={`min-h-[40px] py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
                           active
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
-                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-600'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                         }`}
                       >
                         {PUBLIC_ENTRY_MODE_LABELS[entryOpt]}
@@ -459,11 +493,19 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     );
                   })}
                 </div>
-                {publicEntryMode === 'paga' && (
+                {!allowPaidEntry && (
+                  <p
+                    data-testid={`${testIdPrefix}-musician-free-only-notice`}
+                    className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-xl px-2.5 py-2"
+                  >
+                    Entrada bloqueada en $ 0 (Gratuita o A la gorra). Solo los bares pueden cobrar entradas online.
+                  </p>
+                )}
+                {allowPaidEntry && publicEntryMode === 'paga' && (
                   <div>
                     <label
                       htmlFor={`${testIdPrefix}-ticket-price`}
-                      className="block text-[11px] text-slate-400 mb-1"
+                      className="block text-[11px] text-slate-300 font-medium mb-1"
                     >
                       Precio de entrada ({economicTerms.currency || 'ARS'})
                     </label>
@@ -478,7 +520,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         const clean = sanitizeNumericInput(e.target.value);
                         onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
                       }}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
                       placeholder="Ej: 8000"
                     />
                   </div>
@@ -490,7 +532,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
         {/* Percentage Config */}
         {(mode === 'porcentaje_entradas' || (!simplified && mode === 'mixto' && mixHasPct)) && pct && (
-          <div className="pt-2 space-y-3 border-t border-slate-800/70">
+          <div className="pt-2 space-y-3 border-t border-slate-800">
             {allowPendingPercentageNegotiation && (
               <label className="flex items-center gap-2.5 min-h-[40px] cursor-pointer text-xs text-slate-200">
                 <input
@@ -505,7 +547,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       calculationBase: pct.calculationBase || 'ingresos_brutos',
                     });
                   }}
-                  className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500"
+                  className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 accent-amber-500"
                 />
                 <span>Porcentaje a negociar entre músico y bar</span>
               </label>
@@ -522,7 +564,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
               return (
                 <>
                   <div className="space-y-1.5">
-                    <span className="block text-[11px] font-semibold text-slate-300">
+                    <span className="block text-[11px] font-semibold text-white">
                       ¿A quién corresponde este porcentaje de las entradas?
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -530,10 +572,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         type="button"
                         data-testid={`${testIdPrefix}-pct-beneficiary-musico`}
                         onClick={() => updatePct({ beneficiaryParty: 'musico' })}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                        className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                           !isBarBeneficiary
                             ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                         }`}
                       >
                         Para el Músico
@@ -542,10 +584,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         type="button"
                         data-testid={`${testIdPrefix}-pct-beneficiary-bar`}
                         onClick={() => updatePct({ beneficiaryParty: 'bar' })}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                        className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                           isBarBeneficiary
-                            ? 'bg-cyan-500 text-slate-950 border-cyan-500 font-bold'
-                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                         }`}
                       >
                         Para el Bar / Anfitrión
@@ -559,7 +601,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         <div>
                           <label
                             htmlFor={`${testIdPrefix}-pct-value`}
-                            className="block text-[11px] text-slate-300 font-semibold mb-1"
+                            className="block text-[11px] text-white font-semibold mb-1"
                           >
                             {isBarBeneficiary
                               ? 'Porcentaje de entradas para el Bar / Anfitrión (0% a 100%)'
@@ -578,7 +620,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               updatePct({ percentage: raw === '' ? null : Number(raw) });
                             }}
                             placeholder={isBarBeneficiary ? 'Ej: 30' : 'Ej: 70'}
-                            className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-400 tabular-nums outline-none focus:border-amber-500"
+                            className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-amber-300 tabular-nums outline-none focus:border-amber-500"
                           />
                         </div>
 
@@ -586,7 +628,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                           <div>
                             <label
                               htmlFor={`${testIdPrefix}-pct-base`}
-                              className="block text-[11px] text-slate-400 mb-1"
+                              className="block text-[11px] text-slate-300 font-medium mb-1"
                             >
                               Base de cálculo del porcentaje
                             </label>
@@ -601,7 +643,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                                     | undefined,
                                 })
                               }
-                              className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                             >
                               <option value="">Seleccionar base de cálculo...</option>
                               {(Object.keys(CALCULATION_BASE_LABELS) as PercentageCalculationBase[]).map(
@@ -621,7 +663,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                   {pct.isPendingNegotiation && (
                     <div
                       data-testid={`${testIdPrefix}-pct-split-summary`}
-                      className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300"
+                      className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300"
                     >
                       El porcentaje de reparto ({isBarBeneficiary ? 'base para el Bar' : 'base para el Músico'}) se definirá entre músico y bar al negociar.
                     </div>
@@ -638,7 +680,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       <div>
                         <label
                           htmlFor={`${testIdPrefix}-pct-custom-base`}
-                          className="block text-[11px] text-slate-400 mb-1"
+                          className="block text-[11px] text-slate-300 mb-1"
                         >
                           Detalle de la base acordada
                         </label>
@@ -648,14 +690,14 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                           value={pct.customCalculationBaseNote || ''}
                           onChange={(e) => updatePct({ customCalculationBaseNote: e.target.value })}
                           placeholder="Ej: 70% después de cubrir gasto mínimo de sonido"
-                          className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                          className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                         />
                       </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-300 mb-1">
                           Cortesías / promos
                         </label>
                         <select
@@ -665,7 +707,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               promoTicketsPolicy: e.target.value as TicketPercentageConfig['promoTicketsPolicy'],
                             })
                           }
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
                         >
                           <option value="excluidas">Excluidas del cálculo</option>
                           <option value="incluidas">Incluidas a valor nominal</option>
@@ -674,7 +716,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-300 mb-1">
                           Devoluciones
                         </label>
                         <select
@@ -684,7 +726,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               refundsPolicy: e.target.value as TicketPercentageConfig['refundsPolicy'],
                             })
                           }
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
                         >
                           <option value="descontar_devoluciones">Descontar de base</option>
                           <option value="no_descontar">No descontar</option>
@@ -692,7 +734,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-300 mb-1">
                           Momento de liquidación
                         </label>
                         <select
@@ -702,7 +744,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               settlementTiming: e.target.value as TicketPercentageConfig['settlementTiming'],
                             })
                           }
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
                         >
                           <option value="en_puerta">Cierre en puerta</option>
                           <option value="post_evento_24h">Post-evento (24 hs)</option>
@@ -714,7 +756,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-300 mb-1">
                           Mínimo garantizado opcional ({pct.currency || 'ARS'})
                         </label>
                         <input
@@ -729,11 +771,11 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                             });
                           }}
                           placeholder="Opcional (ej: 45000)"
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 tabular-nums outline-none"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums outline-none focus:border-amber-500"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-300 mb-1">
                           Tope máximo opcional ({pct.currency || 'ARS'})
                         </label>
                         <input
@@ -748,7 +790,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                             });
                           }}
                           placeholder="Sin tope"
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 tabular-nums outline-none"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums outline-none focus:border-amber-500"
                         />
                       </div>
                     </div>
@@ -758,15 +800,15 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         type="checkbox"
                         checked={Boolean(pct.includeServiceFees)}
                         onChange={(e) => updatePct({ includeServiceFees: e.target.checked })}
-                        className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500"
+                        className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 accent-amber-500"
                       />
                       <span>Incluir cargos de servicio en la base de cálculo</span>
                     </label>
 
                     {/* Multi-beneficiary distribution */}
-                    <div className="pt-2 border-t border-slate-800/70 space-y-2">
+                    <div className="pt-2 border-t border-slate-800 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-[11px] text-slate-300">
                           Distribución de porcentajes (Total asignado:{' '}
                           <strong className={`tabular-nums ${totalAssignedPct > 100 ? 'text-rose-400' : 'text-emerald-400'}`}>
                             {totalAssignedPct}%
@@ -806,7 +848,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               updatePct({ additionalShares: updated });
                             }}
                             placeholder="Ej: bar / produccion"
-                            className="col-span-6 min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none"
+                            className="col-span-6 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
                           />
                           <input
                             type="number"
@@ -820,7 +862,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               );
                               updatePct({ additionalShares: updated });
                             }}
-                            className="col-span-4 min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-amber-300 tabular-nums outline-none"
+                            className="col-span-4 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 font-semibold tabular-nums outline-none"
                           />
                           <button
                             type="button"
@@ -829,7 +871,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               const updated = shares.filter((_, i) => i !== idx);
                               updatePct({ additionalShares: updated.length > 0 ? updated : undefined });
                             }}
-                            className="col-span-2 min-h-[38px] flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400"
+                            className="col-span-2 min-h-[38px] flex items-center justify-center rounded-xl bg-slate-950 border border-slate-700 text-slate-400 hover:text-rose-400"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -842,11 +884,11 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
             )}
 
             {simplified && mode === 'porcentaje_entradas' && (
-              <div className="space-y-2 pt-2 border-t border-slate-800/60">
+              <div className="space-y-2 pt-2 border-t border-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor={`${testIdPrefix}-ticket-price`}
-                    className="block text-[11px] font-semibold text-slate-300"
+                    className="block text-[11px] font-semibold text-white"
                   >
                     Valor de la entrada ({economicTerms.currency || 'ARS'})
                   </label>
@@ -863,10 +905,10 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                         type="button"
                         data-testid={`${testIdPrefix}-ticket-preset-${preset}`}
                         onClick={() => onChangeTicketPriceARS(preset)}
-                        className={`min-h-[38px] px-2 py-1.5 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
+                        className={`min-h-[38px] px-2 py-1.5 rounded-xl border text-xs font-bold tabular-nums transition-colors ${
                           selected
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-500'
-                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                         }`}
                       >
                         $ {preset.toLocaleString('es-AR')}
@@ -885,7 +927,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     const clean = sanitizeNumericInput(e.target.value);
                     onChangeTicketPriceARS(clean === '' ? 0 : Number(clean));
                   }}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-emerald-400 tabular-nums outline-none focus:border-amber-500"
                   placeholder="Otro valor (ej: 8000)"
                 />
               </div>

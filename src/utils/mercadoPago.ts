@@ -270,3 +270,47 @@ export function loadMercadoPagoSdkScript(): Promise<any> {
 
   return mpSdkLoaderPromise;
 }
+
+export interface MercadoPagoRefundResponse {
+  ok: boolean;
+  refundId?: string;
+  paymentId?: string;
+  amountARS?: number;
+  status?: string;
+  message?: string;
+  error?: string;
+}
+
+export async function requestMercadoPagoRefund(params: {
+  paymentId: string;
+  reservationId: string;
+  amountARS: number;
+  reason?: string;
+}): Promise<MercadoPagoRefundResponse> {
+  try {
+    const res = await fetch('/api/mercadopago/refund', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paymentId: params.paymentId,
+        reservationId: params.reservationId,
+        amountARS: params.amountARS,
+        reason: params.reason,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as MercadoPagoRefundResponse;
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error || 'No se pudo procesar el reembolso online en Mercado Pago.',
+      };
+    }
+    return data;
+  } catch {
+    return {
+      ok: false,
+      error: 'Error de red al solicitar reembolso en Mercado Pago.',
+    };
+  }
+}
+

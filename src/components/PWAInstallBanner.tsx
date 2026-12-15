@@ -18,16 +18,16 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
   const iosSection = (
     <div
       key="ios"
-      className={`bg-slate-950/80 border rounded-2xl p-4 space-y-2.5 text-xs text-slate-200 ${
-        isIOS ? 'border-amber-500/50 ring-1 ring-amber-500/20' : 'border-slate-800'
+      className={`bg-slate-950 border rounded-2xl p-4 space-y-2.5 text-xs text-slate-200 ${
+        isIOS ? 'border-amber-500/60 ring-1 ring-amber-500/20' : 'border-slate-800'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-amber-400 font-bold text-sm">
+        <span className="text-white font-bold text-sm">
           En iPhone (Safari):
         </span>
         {isIOS && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
             Tu dispositivo
           </span>
         )}
@@ -36,8 +36,8 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
         <li className="flex items-start space-x-2">
           <span className="font-bold text-amber-400">1.</span>
           <span>
-            Abrí esta página en <strong>Safari</strong> y tocá el botón{' '}
-            <strong>Compartir</strong> (cuadrado con flecha hacia arriba{' '}
+            Abrí esta página en <strong className="text-white">Safari</strong> y tocá el botón{' '}
+            <strong className="text-white">Compartir</strong> (cuadrado con flecha hacia arriba{' '}
             <Share className="inline w-3.5 h-3.5 text-amber-400 mx-0.5" /> en la barra inferior).
           </span>
         </li>
@@ -45,14 +45,14 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
           <span className="font-bold text-amber-400">2.</span>
           <span>
             Deslizá hacia abajo y seleccioná{' '}
-            <strong>&quot;Agregar a pantalla de inicio&quot;</strong> (
+            <strong className="text-white">&quot;Agregar a pantalla de inicio&quot;</strong> (
             <PlusSquare className="inline w-3.5 h-3.5 text-amber-400 mx-0.5" />).
           </span>
         </li>
         <li className="flex items-start space-x-2">
           <span className="font-bold text-amber-400">3.</span>
           <span>
-            Tocá <strong>&quot;Agregar&quot;</strong> arriba a la derecha. ¡Listo! Ya tenés el ícono de DeGira en tu pantalla de inicio.
+            Tocá <strong className="text-white">&quot;Agregar&quot;</strong> arriba a la derecha. ¡Listo! Ya tenés el ícono de DeGira en tu pantalla de inicio.
           </span>
         </li>
       </ol>
@@ -62,18 +62,18 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
   const androidSection = (
     <div
       key="android"
-      className={`bg-slate-950/80 border rounded-2xl p-4 space-y-2.5 text-xs text-slate-200 ${
+      className={`bg-slate-950 border rounded-2xl p-4 space-y-2.5 text-xs text-slate-200 ${
         isAndroid || !isIOS
-          ? 'border-emerald-500/40 ring-1 ring-emerald-500/15'
+          ? 'border-emerald-500/50 ring-1 ring-emerald-500/20'
           : 'border-slate-800'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-emerald-400 font-bold text-sm">
+        <span className="text-emerald-300 font-bold text-sm">
           En Android (Chrome / Edge / Brave):
         </span>
         {isAndroid && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             Tu dispositivo
           </span>
         )}
@@ -85,7 +85,7 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
             await install();
             onClose();
           }}
-          className="w-full py-2.5 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5 shadow-md transition-colors"
+          className="w-full min-h-[44px] py-2.5 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5 shadow-sm transition-colors"
         >
           <Download className="w-4 h-4" />
           <span>Instalar ahora con 1 clic</span>
@@ -95,14 +95,14 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
           <li className="flex items-start space-x-2">
             <span className="font-bold text-emerald-400">1.</span>
             <span>
-              En Chrome, tocá el menú de los <strong>tres puntos verticales (⋮)</strong> arriba a la derecha.
+              En Chrome, tocá el menú de los <strong className="text-white">tres puntos verticales (⋮)</strong> arriba a la derecha.
             </span>
           </li>
           <li className="flex items-start space-x-2">
             <span className="font-bold text-emerald-400">2.</span>
             <span>
-              Seleccioná <strong>&quot;Instalar aplicación&quot;</strong> o{' '}
-              <strong>&quot;Agregar a la pantalla principal&quot;</strong>.
+              Seleccioná <strong className="text-white">&quot;Instalar aplicación&quot;</strong> o{' '}
+              <strong className="text-white">&quot;Agregar a la pantalla principal&quot;</strong>.
             </span>
           </li>
           <li className="flex items-start space-x-2">
@@ -118,12 +118,12 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pwa-install-modal-title"
     >
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center space-x-2.5">
@@ -137,7 +137,7 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
             <div>
               <h3
                 id="pwa-install-modal-title"
-                className="font-bold text-slate-100 font-display text-base"
+                className="font-bold text-white font-display text-base"
               >
                 Instalar DeGira en tu Celular
               </h3>
@@ -150,9 +150,9 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar guía de instalación"
-            className="p-1.5 text-slate-400 hover:text-slate-200 rounded-full"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -162,7 +162,7 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs transition-colors"
+          className="w-full min-h-[44px] py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors"
         >
           Entendido
         </button>
@@ -198,13 +198,13 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
   return (
     <>
       {/* Top Banner / In-app Install notification */}
-      <div className="bg-gradient-to-r from-amber-500/15 via-slate-900 to-amber-500/10 border-b border-amber-500/30 px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center space-x-2 truncate">
-          <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-            <Smartphone className="w-3.5 h-3.5" />
+      <div className="bg-slate-900/90 border-b border-slate-800 px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center space-x-2 min-w-0 truncate">
+          <div className="w-5 h-5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+            <Smartphone className="w-3 h-3" />
           </div>
-          <span className="text-slate-200 truncate">
-            <strong>Instalá DeGira en tu celular</strong> (Android o iPhone)
+          <span className="text-slate-200 truncate text-[11px] sm:text-xs">
+            <strong className="text-white">Instalá DeGira</strong> <span className="text-slate-400">(Android o iPhone)</span>
           </span>
         </div>
 
@@ -213,7 +213,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
             <button
               type="button"
               onClick={install}
-              className="py-1 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center space-x-1 shadow-sm transition-all"
+              className="py-1 px-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] flex items-center space-x-1 shadow-sm transition-all"
             >
               <Download className="w-3 h-3" />
               <span>Instalar</span>
@@ -222,7 +222,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
             <button
               type="button"
               onClick={handleOpenGuide}
-              className="py-1 px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-[11px] flex items-center space-x-1 transition-all"
+              className="py-1 px-3 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-[11px] flex items-center space-x-1 transition-all"
             >
               <Download className="w-3 h-3" />
               <span>Instalar App</span>
@@ -233,7 +233,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
             type="button"
             onClick={() => setDismissed(true)}
             aria-label="Cerrar banner de instalación"
-            className="p-1 text-slate-400 hover:text-slate-200"
+            className="p-1.5 text-slate-400 hover:text-white rounded-full hover:bg-slate-800 transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>

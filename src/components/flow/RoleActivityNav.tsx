@@ -152,18 +152,17 @@ export const ActivityToolbar: React.FC<RoleActivityNavProps> = ({
   };
 
   return (
-    <div className="bg-slate-900/90 border-b border-slate-800/80 px-3 py-2 text-xs select-none">
+    <div className="bg-slate-900/95 border-b border-slate-800 px-3 py-2 text-xs select-none">
       <div className="flex items-center justify-between gap-1.5">
-        {/* Back / Previous Activity Button */}
         <button
           type="button"
           onClick={handleGoPrev}
           disabled={!hasPrev}
           title={prevActivity ? `Ir a: ${prevActivity.title}` : 'No hay actividad anterior'}
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold transition-all ${
+          className={`flex items-center gap-1 px-3 py-1.5 rounded-full font-semibold transition-all ${
             hasPrev
-              ? 'bg-slate-800 text-slate-200 hover:bg-slate-700 active:scale-95 border border-slate-700'
-              : 'opacity-30 cursor-not-allowed text-slate-500'
+              ? 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700'
+              : 'opacity-35 cursor-not-allowed text-slate-600'
           }`}
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -175,19 +174,18 @@ export const ActivityToolbar: React.FC<RoleActivityNavProps> = ({
           )}
         </button>
 
-        {/* Center: Current Activity Indicator & Open Menu Trigger */}
         <button
           type="button"
           onClick={onOpenIconMenu}
-          className="flex-1 max-w-[240px] flex items-center justify-center gap-1.5 px-2 py-1 rounded-xl bg-slate-950/80 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-500/40 text-slate-200 transition-all group"
+          className="flex-1 max-w-[240px] flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition-all group"
         >
           <span className="text-sm shrink-0">{currentActivity.emoji}</span>
           <div className="min-w-0 text-left">
             <div className="flex items-center gap-1">
-              <span className="font-extrabold text-[11px] text-amber-400 truncate group-hover:text-amber-300">
+              <span className="font-bold text-[11px] text-amber-400 truncate">
                 {currentActivity.shortLabel}
               </span>
-              <span className="text-[10px] text-slate-500 font-mono">
+              <span className="text-[10px] text-slate-400 font-mono">
                 ({currentIndex + 1}/{activities.length})
               </span>
             </div>
@@ -195,20 +193,19 @@ export const ActivityToolbar: React.FC<RoleActivityNavProps> = ({
           <LayoutGrid className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-400 shrink-0 ml-auto" />
         </button>
 
-        {/* Next / Forward Activity Button */}
         <button
           type="button"
           onClick={handleGoNext}
           disabled={!hasNext}
           title={nextActivity ? `Ir a: ${nextActivity.title}` : 'No hay más actividades'}
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold transition-all ${
+          className={`flex items-center gap-1 px-3 py-1.5 rounded-full font-semibold transition-all ${
             hasNext
-              ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 active:scale-95 border border-amber-500/40'
-              : 'opacity-30 cursor-not-allowed text-slate-500'
+              ? 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30'
+              : 'opacity-35 cursor-not-allowed text-slate-600'
           }`}
         >
           {nextActivity && (
-            <span className="hidden md:inline font-normal text-slate-400 max-w-[90px] truncate">
+            <span className="hidden md:inline font-normal text-amber-300/70 max-w-[90px] truncate">
               ({nextActivity.shortLabel})
             </span>
           )}
@@ -217,7 +214,6 @@ export const ActivityToolbar: React.FC<RoleActivityNavProps> = ({
         </button>
       </div>
 
-      {/* Progress dots indicating sequential location */}
       <div className="flex items-center justify-center gap-1 pt-1.5">
         {activities.map((act, idx) => (
           <button
@@ -226,8 +222,8 @@ export const ActivityToolbar: React.FC<RoleActivityNavProps> = ({
             title={`Ir a ${act.title}`}
             className={`h-1 rounded-full transition-all duration-200 ${
               idx === currentIndex
-                ? 'w-6 bg-amber-400'
-                : 'w-2 bg-slate-800 hover:bg-slate-700'
+                ? 'w-6 bg-amber-500'
+                : 'w-2 bg-slate-700 hover:bg-slate-600'
             }`}
           />
         ))}
@@ -248,11 +244,6 @@ interface RoleIconMenuModalProps {
   onSignOut?: () => void;
 }
 
-/**
- * Dedicated Icon Menu (Dashboard View) for the active role.
- * Displays large icon cards with clear descriptions and status badges,
- * allowing instant jump and showing the full breadth of the role's activities.
- */
 export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
   isOpen,
   onClose,
@@ -274,26 +265,24 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-        
-        {/* Header */}
-        <div className="p-5 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto">
+        <div className="p-5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-xl shadow-inner">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-xl">
               {role === 'bar' ? '🍸' : role === 'musico' ? '🎸' : '🎟️'}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-black text-slate-100">
-                  Menú de Actividades
+                <h2 className="text-base font-extrabold text-white">
+                  ¿Qué querés hacer hoy?
                 </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">
                   {role === 'bar' ? 'Modo Bar' : role === 'musico' ? 'Modo Músico' : 'Público'}
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Opciones disponibles para tu rol en DeGira
+                Elegí una sección para ir directo
               </p>
             </div>
           </div>
@@ -301,19 +290,14 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Cerrar menú"
-            className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-slate-100 flex items-center justify-center text-lg font-bold transition-colors"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center text-lg font-bold transition-colors"
           >
             ×
           </button>
         </div>
 
-        {/* Activity Cards Grid */}
         <div className="p-4 sm:p-5 space-y-2.5 max-h-[60vh] overflow-y-auto">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
-            Navegá hacia adelante o atrás en tus actividades:
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {activities.map((activity, idx) => {
               const IconComp = activity.icon;
               const isCurrent = activity.id === activeTab;
@@ -322,51 +306,44 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                 <button
                   key={activity.id}
                   onClick={() => handleSelectActivity(activity.id)}
-                  className={`text-left p-3.5 rounded-2xl border transition-all duration-200 flex flex-col justify-between group ${
+                  className={`text-left p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between group ${
                     isCurrent
-                      ? 'bg-amber-500/10 border-amber-500/60 shadow-lg shadow-amber-500/10'
-                      : 'bg-slate-950/60 border-slate-800/80 hover:bg-slate-800/60 hover:border-slate-700'
+                      ? 'bg-amber-500/15 border-amber-500/50 shadow-sm'
+                      : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-800/70'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex items-start justify-between gap-2 mb-2.5">
                     <div
-                      className={`w-10 h-10 rounded-xl bg-gradient-to-br ${activity.gradient} flex items-center justify-center text-slate-950 font-bold shadow-md shrink-0 group-hover:scale-105 transition-transform`}
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        isCurrent ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'
+                      }`}
                     >
-                      <IconComp className="w-5 h-5 text-slate-950 stroke-[2.5]" />
+                      <IconComp className="w-5 h-5 stroke-[2]" />
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono text-slate-500">
-                        0{idx + 1}
-                      </span>
-                      {activity.badge && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                          {activity.badge}
-                        </span>
-                      )}
-                    </div>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      0{idx + 1}
+                    </span>
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between">
-                      <h3
-                        className={`text-xs font-black tracking-tight ${
-                          isCurrent ? 'text-amber-400' : 'text-slate-200 group-hover:text-amber-300'
-                        }`}
-                      >
-                        {activity.title}
-                      </h3>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                    <h3
+                      className={`text-sm font-bold tracking-tight ${
+                        isCurrent ? 'text-amber-300' : 'text-white'
+                      }`}
+                    >
+                      {activity.title}
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
                       {activity.description}
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[11px] font-bold">
-                    <span className={isCurrent ? 'text-amber-400' : 'text-slate-400 group-hover:text-slate-200'}>
-                      {isCurrent ? '● Activa ahora' : 'Abrir actividad'}
+                  <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs font-semibold">
+                    <span className={isCurrent ? 'text-amber-400' : 'text-slate-300'}>
+                      {isCurrent ? 'Activa ahora' : 'Abrir'}
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:translate-x-1 group-hover:text-amber-400 transition-all" />
+                    <ChevronRight className="w-4 h-4 text-slate-500 group-hover:translate-x-0.5 transition-all" />
                   </div>
                 </button>
               );
@@ -374,20 +351,17 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
           </div>
         </div>
 
-        {/* Footer actions: Repetir tour, Compartir, Feedback, Cerrar sesión */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                onClose();
-                onRestartTour();
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-              <span>Tour</span>
-            </button>
-          </div>
+          <button
+            onClick={() => {
+              onClose();
+              onRestartTour();
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+            <span>Tour</span>
+          </button>
 
           <div className="flex items-center gap-2">
             {onOpenShare && (
@@ -396,10 +370,10 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                   onClose();
                   onOpenShare();
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-semibold transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
                 title="Compartir DeGira"
               >
-                <Share2 className="w-3.5 h-3.5" />
+                <Share2 className="w-3.5 h-3.5 text-amber-400" />
                 <span>Compartir</span>
               </button>
             )}
@@ -410,10 +384,10 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                   onClose();
                   onOpenFeedback();
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
                 title="Reportar bug o sugerir mejoras"
               >
-                <Wrench className="w-3.5 h-3.5 text-amber-400" />
+                <Wrench className="w-3.5 h-3.5 text-slate-300" />
                 <span>Feedback</span>
               </button>
             )}
@@ -424,7 +398,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                   onClose();
                   onSignOut();
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 hover:text-red-300 font-semibold transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 font-semibold transition-colors"
                 title="Cerrar sesión e ir a selección de cuenta"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -433,7 +407,6 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
             )}
           </div>
         </div>
-
       </div>
     </div>
   );

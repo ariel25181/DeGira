@@ -42,8 +42,33 @@ import {
   EconomicTerms,
   PublicEntryMode,
   OpportunityVisibility,
+  VenueFiscalProfile,
+  MusicianTrustProfile,
+  PostShowConfirmation,
+  BarManualInvoice,
+  PostShowOutcome,
+  AirbnbCancellationTier,
 } from '../types/index.ts';
-import { calculateNewRating, calculateNewBreakdown, formatARS, offsetIsoDate } from '../utils/bookingLogic.ts';
+import {
+  DEFAULT_CANCELLATION_POLICY,
+  PLATFORM_COMMISSION_PERCENT,
+} from '../config/platformConfig.ts';
+import {
+  calculateAirbnbTicketRefund,
+  canBarPublishEventToCartelera,
+  canMusicianUseEntryMode,
+  computeCuentaYOrdenSettlement,
+  getEventStartDateTimeMs,
+  validateBarManualInvoice,
+} from '../domain/cuentaYOrdenRules.ts';
+import { requestMercadoPagoRefund } from '../utils/mercadoPago.ts';
+import {
+  calculateNewRating,
+  calculateNewBreakdown,
+  formatARS,
+  offsetIsoDate,
+} from '../utils/bookingLogic.ts';
+import { getEventAgreedCachetTotal } from '../utils/eventHierarchy.ts';
 import { formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts';
 import {
   applyPaymentConfirmationToEvent,
@@ -125,6 +150,8 @@ import {
   syncMusicianOpportunityUpdate,
   syncBarOpportunityProposalCreate,
   syncBarOpportunityProposalUpdate,
+  syncVenueFiscalProfile,
+  syncMusicianTrustProfile,
 } from '../services/firestoreSync.ts';
 import {
   sendQrTicketEmail,
@@ -139,6 +166,7 @@ import {
   sendAdminUrgencyEmail,
   sendNegotiationAnnulledOnPublishToMusician,
   sendNegotiationAnnulledOnPublishToBar,
+  sendPostShowConfirmationEmails,
 } from '../lib/emailService.ts';
 import { sendPushNotification } from '../lib/push.ts';
 import { clearActiveSession, saveActiveSession } from '../lib/degiraSession.ts';
@@ -217,6 +245,8 @@ interface AppContextType {
   reviews360: EventReview360[];
   musicianOpportunities: MusicianOpportunity[];
   barOpportunityProposals: BarOpportunityProposal[];
+  venueFiscalProfiles: Record<string, VenueFiscalProfile>;
+  musicianTrustProfiles: Record<string, MusicianTrustProfile>;
 
   currentMusician: MusicianProfile | undefined;
   currentVenue: VenueProfile | undefined;
@@ -257,6 +287,16 @@ interface AppContextType {
   sendAdminUrgency: (params: { eventId: string; bidId?: string; reason: string }) => { ok: boolean; message: string };
   addNewVenue: (venueData: Omit<VenueProfile, 'id' | 'rating' | 'reviewCount' | 'reviews' | 'ratingBreakdown'>) => VenueProfile;
   saveVenueRiderTemplate: (venueId: string, template: EventRider) => void;
+  saveVenueFiscalProfile: (profile: VenueFiscalProfile) => void;
+  saveMusicianTrustProfile: (profile: MusicianTrustProfile) => void;
+  submitPostShowConfirmation: (
+    eventId: string,
+    params: { outcome: PostShowOutcome; description: string }
+  ) => { ok: boolean; message?: string };
+  registerBarManualInvoice: (
+    eventId: string,
+    invoice: Omit<BarManualInvoice, 'id' | 'createdAt' | 'createdByUserId'>
+  ) => { ok: boolean; message?: string; invoice?: BarManualInvoice };
   liquidateMusicianCachet: (proposalId: string) => void;
   submitSlotBid: (data: {
     eventId: string;
@@ -357,6 +397,8 @@ interface AppContextType {
     email: string;
     displayName: string;
     remember24h?: boolean;
+    venueFiscalProfile?: Partial<VenueFiscalProfile>;
+    musicianTrustProfile?: Partial<MusicianTrustProfile>;
   }) => void;
   logout: () => void;
   firebaseUser: User | null;
@@ -421,6 +463,86 @@ try {
 } catch {
   // ignore
 }
+
+const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
+  'venue-1': {
+    venueId: 'venue-1',
+    ownerUserId: 'venue-1',
+    ownerFullName: 'Responsable Bar Test 1',
+    ownerDni: '30111222',
+    ownerPhone: '+54 9 11 4000-1111',
+    cuit: '30711111118',
+    razonSocial: 'Bar Test 1 SRL',
+    ivaCondition: 'responsable_inscripto',
+    puntoVenta: '0001',
+    payoutCbuOrAlias: 'bar.test1.mp',
+    payoutHolderName: 'Bar Test 1 SRL',
+    defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
+    mandateAccepted: true,
+    mandateAcceptedAt: '2026-01-01T12:00:00.000Z',
+    address: 'Gorriti 4500',
+    neighborhood: 'Palermo Soho',
+    capacity: 110,
+    photoCount: 3,
+    houseRules: 'Prueba de sonido 19:00 hs, apertura de puertas 20:30 hs.',
+    updatedAt: '2026-01-01T12:00:00.000Z',
+  },
+  'venue-2': {
+    venueId: 'venue-2',
+    ownerUserId: 'venue-2',
+    ownerFullName: 'Responsable Bar Test 2',
+    ownerDni: '31222333',
+    ownerPhone: '+54 9 11 4000-2222',
+    cuit: '30722222229',
+    razonSocial: 'Bar Test 2 SAS',
+    ivaCondition: 'responsable_inscripto',
+    puntoVenta: '0002',
+    payoutCbuOrAlias: 'bar.test2.mp',
+    payoutHolderName: 'Bar Test 2 SAS',
+    defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
+    mandateAccepted: true,
+    mandateAcceptedAt: '2026-01-01T12:00:00.000Z',
+    address: 'Defensa 850',
+    neighborhood: 'San Telmo',
+    capacity: 85,
+    photoCount: 3,
+    houseRules: 'Carga por ingreso principal, backline básico incluido.',
+    updatedAt: '2026-01-01T12:00:00.000Z',
+  },
+};
+
+const DEFAULT_SEED_MUSICIAN_TRUST_PROFILES: Record<string, MusicianTrustProfile> = {
+  'mus-1': {
+    musicianId: 'mus-1',
+    ownerUserId: 'mus-1',
+    responsibleFullName: 'Músico Test 1',
+    dni: '33444555',
+    phone: '+54 9 11 5000-1111',
+    streamingOrSocialUrl: 'https://open.spotify.com/artist/musicotest1',
+    technicalRiderSummary: 'Trío acústico/eléctrico con 3 voces y 2 líneas DI.',
+    payoutAccountType: 'mercadopago',
+    payoutCbuOrAlias: 'musico1.mp',
+    payoutHolderName: 'Músico Test 1',
+    payoutCuil: '20334445553',
+    trustAccepted: true,
+    updatedAt: '2026-01-01T12:00:00.000Z',
+  },
+  'mus-2': {
+    musicianId: 'mus-2',
+    ownerUserId: 'mus-2',
+    responsibleFullName: 'Músico Test 2',
+    dni: '34555666',
+    phone: '+54 9 11 5000-2222',
+    streamingOrSocialUrl: 'https://open.spotify.com/artist/musicotest2',
+    technicalRiderSummary: 'Cuarteto eléctrico, batería completa + 2 guitarras + bajo.',
+    payoutAccountType: 'banco',
+    payoutCbuOrAlias: 'musico2.banco',
+    payoutHolderName: 'Músico Test 2',
+    payoutCuil: '20345556664',
+    trustAccepted: true,
+    updatedAt: '2026-01-01T12:00:00.000Z',
+  },
+};
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [role, setRole] = useState<UserRole>(() => {
@@ -634,6 +756,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [];
   });
 
+  const [venueFiscalProfiles, setVenueFiscalProfiles] = useState<Record<string, VenueFiscalProfile>>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}venueFiscalProfiles`);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_SEED_VENUE_FISCAL_PROFILES, ...parsed };
+        }
+      } catch {}
+    }
+    return DEFAULT_SEED_VENUE_FISCAL_PROFILES;
+  });
+
+  const [musicianTrustProfiles, setMusicianTrustProfiles] = useState<Record<string, MusicianTrustProfile>>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}musicianTrustProfiles`);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_SEED_MUSICIAN_TRUST_PROFILES, ...parsed };
+        }
+      } catch {}
+    }
+    return DEFAULT_SEED_MUSICIAN_TRUST_PROFILES;
+  });
+
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'local_only' | 'syncing' | 'connected' | 'error'>('local_only');
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
@@ -751,6 +899,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     localStorage.setItem(`${STORAGE_KEY_PREFIX}spectatorBenefits`, JSON.stringify(spectatorBenefits));
   }, [spectatorBenefits]);
+
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY_PREFIX}venueFiscalProfiles`, JSON.stringify(venueFiscalProfiles));
+  }, [venueFiscalProfiles]);
+
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY_PREFIX}musicianTrustProfiles`, JSON.stringify(musicianTrustProfiles));
+  }, [musicianTrustProfiles]);
 
   // Firestore startup connectivity check & Auth subscription
   useEffect(() => {
@@ -914,6 +1070,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 musicianOpportunitiesRef.current = expired.opportunities;
                 setMusicianOpportunities(expired.opportunities);
               }
+            },
+            onVenueFiscalProfiles: (cloudProfiles) => {
+              if (cloudProfiles.length === 0) return;
+              setVenueFiscalProfiles((prev) => {
+                const next = { ...prev };
+                cloudProfiles.forEach((p) => {
+                  if (p?.venueId) next[p.venueId] = p;
+                });
+                return next;
+              });
+            },
+            onMusicianTrustProfiles: (cloudProfiles) => {
+              if (cloudProfiles.length === 0) return;
+              setMusicianTrustProfiles((prev) => {
+                const next = { ...prev };
+                cloudProfiles.forEach((p) => {
+                  if (p?.musicianId) next[p.musicianId] = p;
+                });
+                return next;
+              });
             },
           });
           setCloudSyncStatus('connected');
@@ -1636,9 +1812,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const codeNumber = Math.floor(1000 + Math.random() * 9000);
     const barTag = data.venueId === 'venue-2' ? 'BAR2' : data.venueId === 'venue-1' ? 'BAR1' : 'BAR';
     const nowIso = new Date().toISOString();
-    const publicEntryMode: PublicEntryMode =
+    const isDirect = Boolean(data.isDirectEvent);
+    const directCreatorRole =
+      data.directCreatorRole || (isDirect ? (data.originType === 'musico' ? 'musico' : 'bar') : undefined);
+    const isMusicianCreator =
+      directCreatorRole === 'musico' || (role === 'musico' && data.originType === 'musico');
+
+    let publicEntryMode: PublicEntryMode =
       data.publicEntryMode ||
       (data.cachetType === 'a_la_gorra' ? 'a_la_gorra' : data.ticketPriceARS === 0 ? 'gratuita' : 'paga');
+    if (isMusicianCreator && publicEntryMode === 'paga') {
+      publicEntryMode = 'a_la_gorra';
+    }
+
     const sanitizedEconomicTerms = data.agreedEconomicTerms
       ? sanitizeEconomicTermsForMode(data.agreedEconomicTerms, publicEntryMode)
       : undefined;
@@ -1651,7 +1837,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? 0
         : Math.max(0, Number(sanitizedEconomicTerms?.fixedCachetARS ?? data.baseCachetARS) || 0);
     const normalizedTicketPrice =
-      publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita'
+      isMusicianCreator || publicEntryMode === 'a_la_gorra' || publicEntryMode === 'gratuita'
         ? 0
         : data.ticketPriceARS !== undefined && Number.isFinite(Number(data.ticketPriceARS))
         ? Math.max(0, Number(data.ticketPriceARS))
@@ -1663,14 +1849,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? Math.min(365, Math.floor(data.cancelDaysBefore))
         : undefined;
     const { cancelDaysBefore: _ignoredCancelDays, ...restProposalData } = data;
-    const isDirect = Boolean(data.isDirectEvent);
-    const directCreatorRole = data.directCreatorRole || (isDirect ? (data.originType === 'musico' ? 'musico' : 'bar') : undefined);
     const directCreatorId =
       data.directCreatorId ||
       (isDirect ? (directCreatorRole === 'musico' ? currentMusician?.id : data.venueId) : undefined);
 
     const normalizedDemoLinks =
       data.demoLinks !== undefined ? sanitizeEventDemoLinks(data.demoLinks) : undefined;
+
+    const fiscalForVenue = venueFiscalProfiles[data.venueId];
+    const resolvedCancellationPolicy: AirbnbCancellationTier =
+      data.cancellationPolicy ||
+      fiscalForVenue?.defaultCancellationPolicy ||
+      venuesRef.current.find((v) => v.id === data.venueId)?.cancellationPolicy ||
+      DEFAULT_CANCELLATION_POLICY;
+
+    let resolvedStatus = data.status || (isDirect ? 'publicada' : 'propuesta');
+    let gateBlockMessage: string | undefined;
+    if (resolvedStatus === 'publicada' && !isMusicianCreator) {
+      const barGate = canBarPublishEventToCartelera({
+        creatorRole: 'bar',
+        publicEntryMode,
+        ticketPriceARS: normalizedTicketPrice,
+        onlinePaymentEnabled: true,
+        venueFiscalProfile: fiscalForVenue,
+        requireVenueDetails: false,
+      });
+      if (!barGate.ok) {
+        resolvedStatus = 'para_publicar';
+        gateBlockMessage = barGate.errors[0];
+      }
+    }
 
     const newProposal: EventProposal = {
       ...restProposalData,
@@ -1682,20 +1890,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(isDirect ? { isDirectEvent: true, directCreatorRole, directCreatorId } : {}),
       ...(normalizedDemoLinks !== undefined ? { demoLinks: normalizedDemoLinks } : {}),
       ticketPriceARS: normalizedTicketPrice,
+      platformFeePercent: data.platformFeePercent ?? PLATFORM_COMMISSION_PERCENT,
+      cancellationPolicy: resolvedCancellationPolicy,
+      mpEscrowCustody: publicEntryMode === 'paga' && normalizedTicketPrice > 0,
       ...(normalizedCancelDays !== undefined ? { cancelDaysBefore: normalizedCancelDays } : {}),
       id: makeUniqueId('ev'),
       eventCode: `DG-${barTag}-${codeNumber}`,
       remainingCapacity: data.totalCapacity,
-      status: data.status || (isDirect ? 'publicada' : 'propuesta'),
+      status: resolvedStatus,
       createdAt: nowIso,
       lastActionAt: nowIso,
       lastActionActor:
         directCreatorRole === 'musico' && currentMusician
           ? currentMusician.stageName
           : data.venueName,
-      lastActionSummary: isDirect
-        ? 'Publicado directo en Cartelera (sin convocatoria)'
-        : 'Convocatoria abierta para músicos',
+      lastActionSummary:
+        resolvedStatus === 'publicada'
+          ? 'Publicado directo en Cartelera (sin convocatoria)'
+          : gateBlockMessage
+          ? 'Guardado como borrador pendiente de requisitos Cuenta y Orden'
+          : 'Convocatoria abierta para músicos',
     };
     const nextEvents = [newProposal, ...eventProposalsRef.current];
     eventProposalsRef.current = nextEvents;
@@ -1708,10 +1922,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif'),
-        title: isDirect
+        title: gateBlockMessage
+          ? '⚠️ Guardado sin publicar en Cartelera'
+          : resolvedStatus === 'publicada' && isDirect
           ? '🎟️ Evento publicado directo en Cartelera'
           : '📋 Propuesta de Evento creada',
-        message: isDirect
+        message: gateBlockMessage
+          ? gateBlockMessage
+          : isDirect
           ? `Publicaste "${newProposal.title}" en Cartelera y Ticketera (${newProposal.eventCode}) sin convocatoria abierta.`
           : `Has creado la propuesta "${newProposal.title}" con código ${newProposal.eventCode}.`,
         timestamp: 'Recién',
@@ -1730,6 +1948,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (role === 'bar') {
       if (target.isDirectEvent && target.directCreatorRole === 'musico') {
         return false;
+      }
+      if (ownedVenues.length > 0) {
+        return ownedVenues.some((v) => v.id === target.venueId);
       }
       return !currentVenue || target.venueId === currentVenue.id;
     }
@@ -1757,6 +1978,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = eventProposalsRef.current.find((ev) => ev.id === id);
     if (!target) return;
     if (!canManageMusicianOriginEvent(target)) return;
+
+    const resolvedEntryMode =
+      target.publicEntryMode ||
+      (target.cachetType === 'a_la_gorra'
+        ? 'a_la_gorra'
+        : Number(target.ticketPriceARS || 0) === 0
+        ? 'gratuita'
+        : 'paga');
+    const resolvedPrice = Number(target.ticketPriceARS ?? 0);
+
+    if (role === 'musico') {
+      const musCheck = canMusicianUseEntryMode(resolvedEntryMode, resolvedPrice);
+      if (!musCheck.ok) {
+        setNotifications((prev) => [
+          {
+            id: makeUniqueId('notif-pub-blocked-mus'),
+            title: '⚠️ Publicación en Cartelera bloqueada',
+            message: musCheck.reason || 'Los músicos solo pueden publicar fechas gratuitas o a la gorra ($ 0).',
+            timestamp: 'Recién',
+            read: false,
+            type: 'system',
+            targetRole: 'musico',
+            targetEntityId: currentMusician?.id,
+          },
+          ...prev,
+        ]);
+        return;
+      }
+    } else if (role === 'bar') {
+      const barCheck = canBarPublishEventToCartelera({
+        creatorRole: 'bar',
+        publicEntryMode: resolvedEntryMode,
+        ticketPriceARS: resolvedPrice,
+        onlinePaymentEnabled: true,
+        venueFiscalProfile: venueFiscalProfiles[target.venueId],
+        requireVenueDetails: false,
+      });
+      if (!barCheck.ok) {
+        setNotifications((prev) => [
+          {
+            id: makeUniqueId('notif-pub-blocked-bar'),
+            title: '⚠️ No se puede publicar en Cartelera',
+            message: barCheck.errors[0],
+            timestamp: 'Recién',
+            read: false,
+            type: 'system',
+            targetRole: 'bar',
+            targetEntityId: target.venueId,
+          },
+          ...prev,
+        ]);
+        return;
+      }
+    }
 
     const actorLabel =
       role === 'musico' && currentMusician
@@ -2159,9 +2434,298 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ]);
   };
 
+  const saveVenueFiscalProfile = (profile: VenueFiscalProfile) => {
+    const normalized: VenueFiscalProfile = {
+      ...profile,
+      updatedAt: new Date().toISOString(),
+    };
+    setVenueFiscalProfiles((prev) => ({
+      ...prev,
+      [normalized.venueId]: normalized,
+    }));
+    setVenues((prev) =>
+      prev.map((v) =>
+        v.id === normalized.venueId
+          ? {
+              ...v,
+              cancellationPolicy: normalized.defaultCancellationPolicy,
+              cuentaYOrdenEnabled: normalized.mandateAccepted,
+              venueCbuAlias: normalized.payoutCbuOrAlias,
+            }
+          : v
+      )
+    );
+    if (firebaseUser) {
+      syncVenueFiscalProfile(normalized, firebaseUser.uid).catch(() =>
+        setCloudSyncStatus('error')
+      );
+    }
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-fiscal'),
+        title: '✅ Datos Fiscales y Mandato Guardados',
+        message: 'Se actualizó tu alta de anfitrión estilo Airbnb y configuración por cuenta y orden.',
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'bar',
+        targetEntityId: normalized.venueId,
+      },
+      ...prev,
+    ]);
+  };
+
+  const saveMusicianTrustProfile = (profile: MusicianTrustProfile) => {
+    const normalized: MusicianTrustProfile = {
+      ...profile,
+      updatedAt: new Date().toISOString(),
+    };
+    setMusicianTrustProfiles((prev) => ({
+      ...prev,
+      [normalized.musicianId]: normalized,
+    }));
+    if (firebaseUser) {
+      syncMusicianTrustProfile(normalized, firebaseUser.uid).catch(() =>
+        setCloudSyncStatus('error')
+      );
+    }
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-trust'),
+        title: '✅ Datos de Confianza y Cobro Guardados',
+        message: 'Se actualizó tu información verificada y cuenta de cobro para liquidaciones.',
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'musico',
+        targetEntityId: normalized.musicianId,
+      },
+      ...prev,
+    ]);
+  };
+
+  const submitPostShowConfirmation = (
+    eventId: string,
+    params: { outcome: PostShowOutcome; description: string }
+  ): { ok: boolean; message?: string } => {
+    if (role !== 'bar') {
+      return { ok: false, message: 'Solo el bar anfitrión puede confirmar la realización del show.' };
+    }
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'No se encontró el evento.' };
+    }
+    if (currentVenue && target.venueId !== currentVenue.id) {
+      return { ok: false, message: 'Este show pertenece a otro local.' };
+    }
+    const cleanDescription = params.description.trim();
+    if (cleanDescription.length < 5) {
+      return {
+        ok: false,
+        message: 'Ingresá una descripción obligatoria (mín. 5 caracteres) sobre cómo finalizó el show.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const confirmation: PostShowConfirmation = {
+      confirmed: true,
+      outcome: params.outcome,
+      description: cleanDescription,
+      confirmedAt: nowIso,
+      confirmedByUserId: currentVenue?.ownerBarId || activeBarAccountId || target.venueId,
+      notifiedMusiciansAt: nowIso,
+      notifiedAdminsAt: nowIso,
+    };
+
+    const lastActionActor = currentVenue?.name || target.venueName;
+    const lastActionSummary =
+      params.outcome === 'completed_ok'
+        ? 'Show confirmado como finalizado OK (+1 h)'
+        : 'Show confirmado con observaciones (+1 h)';
+
+    const nextEvents = eventProposalsRef.current.map((ev) =>
+      ev.id === eventId
+        ? {
+            ...ev,
+            postShowConfirmation: confirmation,
+            lastActionAt: nowIso,
+            lastActionActor,
+            lastActionSummary,
+          }
+        : ev
+    );
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        {
+          postShowConfirmation: confirmation,
+          lastActionAt: nowIso,
+          lastActionActor,
+          lastActionSummary,
+        },
+        target,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    const participantSlots = target.slots.filter((s) => Boolean(s.assignedMusicianId));
+    const musicianRecipients = Array.from(
+      new Map(
+        participantSlots.map((s) => [
+          s.assignedMusicianId!,
+          {
+            musicianId: s.assignedMusicianId!,
+            email: resolveMusicianEmail(s.assignedMusicianId!),
+            name: s.assignedMusicianName || 'Músico participante',
+          },
+        ])
+      ).values()
+    );
+
+    const musicianNotifs: NotificationItem[] = musicianRecipients.map((m) => ({
+      id: makeUniqueId('notif-postshow-mus'),
+      title:
+        params.outcome === 'completed_ok'
+          ? '✅ El bar confirmó la realización del show'
+          : '⚠️ El bar registró observaciones post-show',
+      message: `${target.venueName} confirmó "${target.title}": "${cleanDescription}". Se habilitó el cálculo de liquidación.`,
+      timestamp: 'Recién',
+      read: false,
+      type: 'confirmed',
+      targetRole: 'musico',
+      targetEntityId: m.musicianId,
+      targetEmail: m.email,
+    }));
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-postshow-bar'),
+        title: '✅ Confirmación Post-Show Registrada',
+        message: `Confirmaste "${target.title}". Se desbloqueó el Borderaux y se notificó a músicos, Ariel y Matías.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'confirmed',
+        targetRole: 'bar',
+        targetEntityId: target.venueId,
+      },
+      ...musicianNotifs,
+      ...prev,
+    ]);
+
+    const extBorderaux = computeExtendedBorderaux(target, publicEventReservationsRef.current);
+    const cachetInfo = getEventAgreedCachetTotal(target);
+    const cyoSettlement = computeCuentaYOrdenSettlement({
+      grossCollectedARS: extBorderaux.grossRevenueARS,
+      refundsARS: target.refundsARS || 0,
+      musicianFeeFixedARS:
+        target.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas'
+          ? 0
+          : target.agreedEconomicTerms?.fixedCachetARS ?? cachetInfo.totalFixedARS,
+      musicianSharePercent:
+        target.agreedEconomicTerms?.remunerationMode === 'porcentaje_entradas' ||
+        target.agreedEconomicTerms?.remunerationMode === 'mixto'
+          ? target.agreedEconomicTerms.percentageConfig?.percentage || 0
+          : 0,
+      commissionPercent: target.platformFeePercent,
+      postShowConfirmation: confirmation,
+    });
+
+    sendPostShowConfirmationEmails({
+      venueId: target.venueId,
+      venueName: target.venueName,
+      barCuit: venueFiscalProfiles[target.venueId]?.cuit,
+      eventTitle: target.title,
+      eventDate: target.date,
+      outcome: params.outcome,
+      description: cleanDescription,
+      grossCollectedARS: cyoSettlement.grossCollectedARS,
+      refundsARS: cyoSettlement.refundsARS,
+      commissionARS: cyoSettlement.commissionARS,
+      musicianPayoutARS: cyoSettlement.musicianPayoutARS,
+      barPayoutARS: cyoSettlement.barPayoutARS,
+      musicians: musicianRecipients.map((m) => ({
+        id: m.musicianId,
+        name: m.name,
+        email: m.email,
+      })),
+    });
+
+    return { ok: true };
+  };
+
+  const registerBarManualInvoice = (
+    eventId: string,
+    invoiceInput: Omit<BarManualInvoice, 'id' | 'createdAt' | 'createdByUserId'>
+  ): { ok: boolean; message?: string; invoice?: BarManualInvoice } => {
+    if (role !== 'bar') {
+      return { ok: false, message: 'Solo el bar vendedor puede registrar su factura.' };
+    }
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'Evento no encontrado.' };
+    }
+    const check = validateBarManualInvoice(invoiceInput);
+    if (!check.ok) {
+      return { ok: false, message: check.errors[0] };
+    }
+    const nowIso = new Date().toISOString();
+    const createdInvoice: BarManualInvoice = {
+      id: makeUniqueId('inv'),
+      invoiceType: invoiceInput.invoiceType,
+      puntoVenta: String(invoiceInput.puntoVenta).padStart(4, '0'),
+      invoiceNumber: String(invoiceInput.invoiceNumber).padStart(8, '0'),
+      issuedDate: invoiceInput.issuedDate,
+      amountARS: Math.round(Number(invoiceInput.amountARS)),
+      ...(invoiceInput.notes?.trim() ? { notes: invoiceInput.notes.trim() } : {}),
+      createdAt: nowIso,
+      createdByUserId: currentVenue?.id || target.venueId,
+    };
+    const nextInvoices = [createdInvoice, ...(target.barInvoices || [])];
+    const nextEvents = eventProposalsRef.current.map((ev) =>
+      ev.id === eventId ? { ...ev, barInvoices: nextInvoices } : ev
+    );
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        { barInvoices: nextInvoices },
+        target,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    return { ok: true, invoice: createdInvoice };
+  };
+
   const liquidateMusicianCachet = (proposalId: string) => {
     const target = eventProposalsRef.current.find((ev) => ev.id === proposalId);
     if (target) {
+      const hasPostShowConf =
+        target.postShowConfirmation?.confirmed === true &&
+        String(target.postShowConfirmation.description || '').trim().length > 0;
+      if (!hasPostShowConf) {
+        setNotifications((prev) => [
+          {
+            id: makeUniqueId('notif-liq-postshow-lock'),
+            title: '🔒 Liquidación bloqueada (+1 h post-show)',
+            message:
+              'Confirmá primero en el popup post-show si el evento finalizó correctamente y agregá una descripción obligatoria.',
+            timestamp: 'Recién',
+            read: false,
+            type: 'system',
+            targetRole: 'bar',
+            targetEntityId: target.venueId || currentVenue?.id,
+          },
+          ...prev,
+        ]);
+        return;
+      }
+
       const borderaux = computeExtendedBorderaux(target, publicEventReservationsRef.current);
       if (!borderaux.canLiquidate) {
         setNotifications((prev) => [
@@ -2717,6 +3281,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     eventProposalsRef.current = transition.eventProposals;
     setEventProposals(transition.eventProposals);
 
+    const nowIso = new Date().toISOString();
     const cancelActorLabel = isMusicianDirect ? 'la banda/músico' : 'el bar';
     const cancellationReason = reason?.trim()
       ? `Evento cancelado por ${cancelActorLabel}: ${reason.trim()}`
@@ -2724,15 +3289,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const affectedReservations = publicEventReservationsRef.current.filter(
       (r) => r.eventId === eventId && r.status !== 'cancelada' && r.status !== 'expirada'
     );
+    let totalBarRefundsAddedARS = 0;
+    const refundedReservationsMap = new Map<string, PublicEventReservation>();
+    affectedReservations.forEach((r) => {
+      const isPaidMp = r.status === 'confirmada' && r.paymentMethod === 'mercadopago' && r.totalARS > 0;
+      const refundCalc = isPaidMp
+        ? calculateAirbnbTicketRefund({
+            policy: target.cancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+            ticketTotalARS: r.totalARS,
+            eventStartIso: nowIso,
+            cancelledAtIso: nowIso,
+            cancelledBy: 'bar',
+          })
+        : null;
+      const refundAmount = refundCalc ? refundCalc.refundAmountARS : 0;
+      if (refundAmount > 0) {
+        totalBarRefundsAddedARS += refundAmount;
+        if (r.mpPaymentId) {
+          requestMercadoPagoRefund({
+            paymentId: r.mpPaymentId,
+            reservationId: r.id,
+            amountARS: refundAmount,
+            reason: `Cancelación del evento por el bar: ${cancellationReason}`,
+          }).catch(() => {});
+        }
+      }
+      refundedReservationsMap.set(r.id, {
+        ...r,
+        status: 'cancelada' as const,
+        rejectionReason: cancellationReason,
+        cancelledAt: nowIso,
+        cancelledBy: 'bar',
+        ...(refundAmount > 0 ? { refundStatus: 'full' as const, refundAmountARS: refundAmount } : {}),
+      });
+    });
+
     if (affectedReservations.length > 0) {
-      const affectedIds = new Set(affectedReservations.map((r) => r.id));
-      const nextReservations = publicEventReservationsRef.current.map((r) =>
-        affectedIds.has(r.id)
-          ? { ...r, status: 'cancelada' as const, rejectionReason: cancellationReason }
-          : r
+      const nextReservations = publicEventReservationsRef.current.map(
+        (r) => refundedReservationsMap.get(r.id) || r
       );
       publicEventReservationsRef.current = nextReservations;
       setPublicEventReservations(nextReservations);
+    }
+
+    if (totalBarRefundsAddedARS > 0) {
+      const nextRefundTotal = (target.refundsARS || 0) + totalBarRefundsAddedARS;
+      const nextWithRefunds = eventProposalsRef.current.map((ev) =>
+        ev.id === eventId ? { ...ev, refundsARS: nextRefundTotal } : ev
+      );
+      eventProposalsRef.current = nextWithRefunds;
+      setEventProposals(nextWithRefunds);
     }
 
     if (firebaseUser) {
@@ -2740,16 +3346,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...transition.closedBids.map((closedBid) =>
           syncSlotBidBarResponse(closedBid, target, firebaseUser.uid)
         ),
-        ...affectedReservations.map((res) =>
-          syncReservationBarUpdate(
-            {
-              ...res,
-              status: 'cancelada',
-              rejectionReason: cancellationReason,
-            },
-            target,
-            firebaseUser.uid
-          )
+        ...Array.from(refundedReservationsMap.values()).map((res) =>
+          syncReservationBarUpdate(res, target, firebaseUser.uid)
         ),
       ])
         .then(() =>
@@ -2758,6 +3356,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             {
               status: 'cancelada',
               cancelledAt: transition.updatedEvent.cancelledAt,
+              ...(totalBarRefundsAddedARS > 0
+                ? { refundsARS: (target.refundsARS || 0) + totalBarRefundsAddedARS }
+                : {}),
               lastActionAt: transition.updatedEvent.lastActionAt,
               lastActionActor: transition.updatedEvent.lastActionActor,
               lastActionSummary: transition.updatedEvent.lastActionSummary,
@@ -3051,6 +3652,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setVenues((prev) => [...prev, newVenue]);
     setActiveVenueId(newVenue.id);
+
+    const ownerFiscalTemplate =
+      (resolvedBarOwnerId === 'venue-1' || resolvedBarOwnerId === 'venue-2')
+        ? venueFiscalProfiles[resolvedBarOwnerId]
+        : undefined;
+    if (ownerFiscalTemplate) {
+      setVenueFiscalProfiles((prev) => {
+        if (prev[newVenue.id]) return prev;
+        return {
+          ...prev,
+          [newVenue.id]: {
+            ...ownerFiscalTemplate,
+            venueId: newVenue.id,
+            address: newVenue.address,
+            neighborhood: newVenue.neighborhood,
+            capacity: newVenue.capacity,
+            payoutCbuOrAlias: newVenue.venueCbuAlias || ownerFiscalTemplate.payoutCbuOrAlias,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+      });
+    }
 
     if (firebaseUser) {
       syncVenueCreate(newVenue, firebaseUser.uid).catch(() => setCloudSyncStatus('error'));
@@ -4645,6 +5268,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (exists) return prev;
         return [...prev, buildFallbackVenueProfile(account.entityId, account.entityId, account.displayName)];
       });
+      setVenueFiscalProfiles((prev) => {
+        if (prev[account.entityId]) return prev;
+        const baseSeed = DEFAULT_SEED_VENUE_FISCAL_PROFILES['venue-1'];
+        return {
+          ...prev,
+          [account.entityId]: {
+            ...baseSeed,
+            venueId: account.entityId,
+            ownerUserId: account.entityId,
+            razonSocial: `${account.displayName} SRL`,
+            payoutHolderName: account.displayName,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+      });
       setActiveBarAccountId(account.entityId);
       setActiveVenueId(account.entityId);
     } else if (account.role === 'musico') {
@@ -4652,6 +5290,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const exists = prev.some((m) => m.id === account.entityId);
         if (exists) return prev;
         return [...prev, buildFallbackMusicianProfile(account.entityId, account.displayName)];
+      });
+      setMusicianTrustProfiles((prev) => {
+        if (prev[account.entityId]) return prev;
+        const baseSeed = DEFAULT_SEED_MUSICIAN_TRUST_PROFILES['mus-1'];
+        return {
+          ...prev,
+          [account.entityId]: {
+            ...baseSeed,
+            musicianId: account.entityId,
+            ownerUserId: account.entityId,
+            responsibleFullName: account.displayName,
+            payoutHolderName: account.displayName,
+            updatedAt: new Date().toISOString(),
+          },
+        };
       });
       setActiveMusicianId(account.entityId);
     } else {
@@ -4690,6 +5343,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     email: string;
     displayName: string;
     remember24h?: boolean;
+    venueFiscalProfile?: Partial<VenueFiscalProfile>;
+    musicianTrustProfile?: Partial<MusicianTrustProfile>;
   }) => {
     const cleanEmail = params.email.trim();
     const explicitName = params.displayName.trim();
@@ -4714,6 +5369,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return [...prev, buildFallbackMusicianProfile(entityId, resolvedDisplayName)];
       });
+      if (params.musicianTrustProfile) {
+        const trustProfile: MusicianTrustProfile = {
+          musicianId: entityId,
+          ownerUserId: entityId,
+          responsibleFullName: params.musicianTrustProfile.responsibleFullName || resolvedDisplayName,
+          dni: params.musicianTrustProfile.dni || '',
+          phone: params.musicianTrustProfile.phone || '',
+          streamingOrSocialUrl: params.musicianTrustProfile.streamingOrSocialUrl || '',
+          technicalRiderSummary: params.musicianTrustProfile.technicalRiderSummary || '',
+          payoutAccountType: params.musicianTrustProfile.payoutAccountType || 'mercadopago',
+          payoutCbuOrAlias: params.musicianTrustProfile.payoutCbuOrAlias || '',
+          payoutHolderName: params.musicianTrustProfile.payoutHolderName || resolvedDisplayName,
+          payoutCuil: params.musicianTrustProfile.payoutCuil || '',
+          trustAccepted: Boolean(params.musicianTrustProfile.trustAccepted),
+          updatedAt: new Date().toISOString(),
+        };
+        setMusicianTrustProfiles((prev) => ({ ...prev, [entityId]: trustProfile }));
+      }
       setActiveMusicianId(entityId);
     } else if (params.role === 'bar') {
       const existing = venues.find((v) => v.id === entityId);
@@ -4724,6 +5397,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       } else if (explicitName) {
         setVenues((prev) => [...prev, buildFallbackVenueProfile(entityId, entityId, resolvedDisplayName)]);
+      }
+      if (params.venueFiscalProfile) {
+        const fiscalProfile: VenueFiscalProfile = {
+          venueId: entityId,
+          ownerUserId: entityId,
+          ownerFullName: params.venueFiscalProfile.ownerFullName || resolvedDisplayName,
+          ownerDni: params.venueFiscalProfile.ownerDni || '',
+          ownerPhone: params.venueFiscalProfile.ownerPhone || '',
+          cuit: params.venueFiscalProfile.cuit || '',
+          razonSocial: params.venueFiscalProfile.razonSocial || resolvedDisplayName,
+          ivaCondition: params.venueFiscalProfile.ivaCondition || 'responsable_inscripto',
+          puntoVenta: params.venueFiscalProfile.puntoVenta || '0001',
+          payoutCbuOrAlias: params.venueFiscalProfile.payoutCbuOrAlias || '',
+          payoutHolderName: params.venueFiscalProfile.payoutHolderName || resolvedDisplayName,
+          defaultCancellationPolicy:
+            params.venueFiscalProfile.defaultCancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+          mandateAccepted: Boolean(params.venueFiscalProfile.mandateAccepted),
+          mandateAcceptedAt: params.venueFiscalProfile.mandateAcceptedAt,
+          houseRules: params.venueFiscalProfile.houseRules,
+          updatedAt: new Date().toISOString(),
+        };
+        setVenueFiscalProfiles((prev) => ({ ...prev, [entityId]: fiscalProfile }));
+        setVenues((prev) =>
+          prev.map((v) =>
+            v.id === entityId
+              ? {
+                  ...v,
+                  cancellationPolicy: fiscalProfile.defaultCancellationPolicy,
+                  cuentaYOrdenEnabled: fiscalProfile.mandateAccepted,
+                  venueCbuAlias: fiscalProfile.payoutCbuOrAlias,
+                }
+              : v
+          )
+        );
       }
       setActiveBarAccountId(entityId);
       setActiveVenueId(entityId);
@@ -4760,8 +5467,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = publicEventReservationsRef.current.find((r) => r.id === reservationId);
     if (!target) return;
 
+    const nowIso = new Date().toISOString();
     const previousStatus = target.status;
-    const updatedRes: PublicEventReservation = { ...target, status: 'cancelada' as const };
+    const parentEvent = eventProposalsRef.current.find((e) => e.id === target.eventId);
+    const eventStartMs = getEventStartDateTimeMs(target.eventDate, target.eventStartTime);
+    const eventStartIso = Number.isFinite(eventStartMs)
+      ? new Date(eventStartMs).toISOString()
+      : nowIso;
+    const appliedPolicy =
+      parentEvent?.cancellationPolicy ||
+      venueFiscalProfiles[target.venueId]?.defaultCancellationPolicy ||
+      DEFAULT_CANCELLATION_POLICY;
+
+    const isConfirmedPaid = previousStatus === 'confirmada' && target.totalARS > 0;
+    const refundCalc = isConfirmedPaid
+      ? calculateAirbnbTicketRefund({
+          policy: appliedPolicy,
+          ticketTotalARS: target.totalARS,
+          eventStartIso,
+          cancelledAtIso: nowIso,
+          purchasedAtIso: target.mpPaidAt || target.createdAt,
+          cancelledBy: 'buyer',
+        })
+      : null;
+
+    const refundAmountARS = refundCalc?.refundAmountARS || 0;
+    const refundStatus: PublicEventReservation['refundStatus'] =
+      refundAmountARS <= 0
+        ? 'none'
+        : refundAmountARS >= target.totalARS
+        ? 'full'
+        : 'partial';
+
+    const updatedRes: PublicEventReservation = {
+      ...target,
+      status: 'cancelada' as const,
+      cancelledAt: nowIso,
+      cancelledBy: 'buyer',
+      ...(isConfirmedPaid ? { refundStatus, refundAmountARS } : {}),
+    };
 
     const nextReservations = publicEventReservationsRef.current.map((res) =>
       res.id === reservationId ? updatedRes : res
@@ -4769,12 +5513,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     publicEventReservationsRef.current = nextReservations;
     setPublicEventReservations(nextReservations);
 
+    if (isConfirmedPaid && target.paymentMethod === 'mercadopago' && target.mpPaymentId && refundAmountARS > 0) {
+      requestMercadoPagoRefund({
+        paymentId: target.mpPaymentId,
+        reservationId: target.id,
+        amountARS: refundAmountARS,
+        reason: refundCalc?.ruleApplied || 'Cancelación por el espectador',
+      })
+        .then((refundRes) => {
+          if (refundRes.ok && refundRes.refundId) {
+            const withRefundId = publicEventReservationsRef.current.map((r) =>
+              r.id === reservationId ? { ...r, refundId: refundRes.refundId } : r
+            );
+            publicEventReservationsRef.current = withRefundId;
+            setPublicEventReservations(withRefundId);
+          }
+        })
+        .catch(() => {});
+    }
+
     let updatedEventForCloud: EventProposal | undefined;
-    const parentEvent = eventProposalsRef.current.find((e) => e.id === target.eventId);
     if (previousStatus === 'confirmada') {
       const nextEvents = eventProposalsRef.current.map((ev) => {
         if (ev.id === target.eventId) {
-          const updatedEv = restoreCapacityOnReservationRelease(ev, target.partySize, previousStatus);
+          const restored = restoreCapacityOnReservationRelease(ev, target.partySize, previousStatus);
+          const updatedEv =
+            refundAmountARS > 0
+              ? { ...restored, refundsARS: (restored.refundsARS || 0) + refundAmountARS }
+              : restored;
           updatedEventForCloud = updatedEv;
           return updatedEv;
         }
@@ -4802,8 +5568,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: `notif-${Date.now()}`,
-        title: '❌ Reserva Cancelada',
-        message: 'Has cancelado tu reserva de mesa.',
+        title:
+          refundAmountARS > 0
+            ? `❌ Reserva Cancelada · Reembolso ${formatARS(refundAmountARS)}`
+            : '❌ Reserva Cancelada',
+        message: refundCalc
+          ? `${refundCalc.ruleApplied}. Reembolso estimado a tu medio de pago: ${formatARS(refundAmountARS)}.`
+          : 'Has cancelado tu reserva de mesa.',
         timestamp: 'Recién',
         read: false,
         type: 'system',
@@ -5163,6 +5934,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reviews360,
         musicianOpportunities,
         barOpportunityProposals,
+        venueFiscalProfiles,
+        musicianTrustProfiles,
         spectatorBenefits,
         addSpectatorBenefit,
         currentMusician,
@@ -5196,6 +5969,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sendAdminUrgency,
         addNewVenue,
         saveVenueRiderTemplate,
+        saveVenueFiscalProfile,
+        saveMusicianTrustProfile,
+        submitPostShowConfirmation,
+        registerBarManualInvoice,
         liquidateMusicianCachet,
         submitSlotBid,
         updateMusicianMusicLinks,

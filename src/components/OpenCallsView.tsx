@@ -87,6 +87,10 @@ import {
   resolveEventPhotoUrl,
 } from '../utils/eventPhoto.ts';
 import { EventPhotoEditor } from './common/EventPhotoEditor.tsx';
+import {
+  canBarPublishEventToCartelera,
+  canMusicianUseEntryMode,
+} from '../domain/cuentaYOrdenRules.ts';
 
 interface OpenCallsViewProps {
   onOpenPublishModal?: () => void;
@@ -126,6 +130,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     respondToSlotBid,
     musicianOpportunities,
     barOpportunityProposals,
+    venueFiscalProfiles,
   } = useApp();
 
   const [viewMode, setViewMode] = useState<'bar_calls' | 'musician_opps'>('bar_calls');
@@ -329,6 +334,42 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   };
 
   const handleBarPublish = (eventId: string) => {
+    const target = eventProposals.find((ev) => ev.id === eventId);
+    if (target) {
+      const resolvedEntryMode =
+        target.publicEntryMode ||
+        (target.cachetType === 'a_la_gorra'
+          ? 'a_la_gorra'
+          : Number(target.ticketPriceARS || 0) === 0
+          ? 'gratuita'
+          : 'paga');
+      const resolvedPrice = Number(target.ticketPriceARS ?? 0);
+
+      if (role === 'musico') {
+        const musCheck = canMusicianUseEntryMode(resolvedEntryMode, resolvedPrice);
+        if (!musCheck.ok) {
+          setCancelFeedback(
+            musCheck.reason ||
+              'Los músicos solo pueden publicar eventos gratuitos o a la gorra ($ 0).'
+          );
+          return;
+        }
+      } else if (role === 'bar') {
+        const barCheck = canBarPublishEventToCartelera({
+          creatorRole: 'bar',
+          publicEntryMode: resolvedEntryMode,
+          ticketPriceARS: resolvedPrice,
+          onlinePaymentEnabled: true,
+          venueFiscalProfile: venueFiscalProfiles[target.venueId],
+          requireVenueDetails: false,
+        });
+        if (!barCheck.ok) {
+          setCancelFeedback(barCheck.errors[0]);
+          publishEventProposal(eventId);
+          return;
+        }
+      }
+    }
     publishEventProposal(eventId);
   };
 
@@ -370,133 +411,141 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
       : [];
 
   return (
-    <div className="space-y-5 pb-24">
-      {/* Banner */}
-      <div className="bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-            <Radio className="w-3.5 h-3.5 mr-1 animate-pulse" />
-            Convocatorias & Acuerdos • DeGira
+    <div className="space-y-5 pb-20">
+      {/* Section Header */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
+              <Radio className="w-3.5 h-3.5" />
+              <span>Convocatorias & Acuerdos</span>
+            </span>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display">
+              {role === 'bar'
+                ? 'Fechas y Convocatorias del Bar'
+                : role === 'musico'
+                ? 'Propuestas y Fechas para Tocar'
+                : 'Cartelera de Fechas'}
+            </h1>
+            <p className="text-xs text-slate-400 max-w-xl leading-relaxed">
+              {role === 'bar'
+                ? 'Creá fechas con horarios y caché, revisá postulaciones de músicos y publicá cuando esté confirmado.'
+                : role === 'musico'
+                ? 'Postulate a fechas de bares, creá oportunidades para que te inviten o publicá un evento gratuito.'
+                : 'Los recitales confirmados están publicados en la Cartelera general.'}
+            </p>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-100 font-display">
-            {role === 'bar'
-              ? 'Gestión de Fechas y Convocatorias del Bar'
-              : role === 'musico'
-              ? 'Propuestas de Bares Disponibles para Tocar'
-              : 'Cartelera de Fechas'}
-          </h1>
-          <p className="text-xs text-slate-400 max-w-md leading-relaxed">
-            {role === 'bar'
-              ? 'Proponé fechas con caché, slots de horarios, capacidad y rider técnico. Negociá con músicos y publicá cuando esté acordado.'
-              : role === 'musico'
-              ? 'Explorá propuestas en negociación abiertas por bares. Postulá a un horario, aceptá el caché o envía tu contraoferta con equipamiento.'
-              : 'Los recitales confirmados están publicados en la Cartelera general.'}
-          </p>
 
-          {/* Action button & Venue Switcher for Bar */}
-          <div className="pt-2 space-y-2.5">
-            {role === 'bar' ? (
-              <>
-                {barLocalVenues.length > 1 && (
-                  <div className="space-y-1">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-                      <label
-                        htmlFor="bar-venue-switcher"
-                        className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0"
-                      >
-                        Local / Sala activa:
-                      </label>
-                      <select
-                        id="bar-venue-switcher"
-                        data-testid="bar-venue-switcher"
-                        value={currentVenue?.id || ''}
-                        onChange={(e) => {
-                          setActiveVenueId(e.target.value);
-                          setBarStatusFilter('todos');
-                          setBarEventFilter('todos');
-                        }}
-                        className="w-full sm:w-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-bold text-slate-100 focus:border-amber-500 outline-none"
-                      >
-                        {barLocalVenues.map((v) => {
-                          const count = venueEventCounts.get(v.id) || 0;
-                          return (
-                            <option key={v.id} value={v.id}>
-                              {v.name} • {v.neighborhood} ({count} {count === 1 ? 'evento' : 'eventos'})
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-                    {otherVenuesEventsCount > 0 && (
-                      <p
-                        data-testid="other-venues-events-hint"
-                        className="text-[11px] text-amber-300/90"
-                      >
-                        También hay {otherVenuesEventsCount}{' '}
-                        {otherVenuesEventsCount === 1 ? 'evento' : 'eventos'} en{' '}
-                        {otherVenuesWithEvents.length === 1
-                          ? 'otro local sincronizado'
-                          : 'otros locales sincronizados'}
-                        . Elegí el local arriba para verlo.
-                      </p>
-                    )}
-                  </div>
-                )}
-                <button
-                  onClick={() => setIsCreateModalOpen(true)}
-                  className="py-2.5 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center space-x-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>
-                    {barLocalVenues.length === 0
-                      ? 'Crear Local y Proponer Fecha'
-                      : `Proponer Nueva Fecha (${currentVenue?.name || barLocalVenues[0].name})`}
-                  </span>
-                </button>
-              </>
-            ) : role === 'musico' ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
-                  <Music className="w-4 h-4" />
-                  <span>Mostrando convocatorias abiertas para {currentMusician?.stageName || userDisplayName || 'Músico'}</span>
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="open-create-direct-musician-event-btn"
-                    onClick={() => setIsCreateDirectMusicianModalOpen(true)}
-                    className="min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
-                  >
-                    <Ticket className="w-4 h-4" />
-                    <span>Publicar Evento Directo (Ticketera)</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="open-create-opportunity-btn"
-                    onClick={() => {
-                      setPrefillOpportunityDraft(null);
-                      setIsCreateOpportunityModalOpen(true);
-                    }}
-                    className="min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Crear oportunidad para bares</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400">
-                Para postularte a convocatorias o publicar fechas debés ingresar con una cuenta de Músico o Bar.
+          {role === 'bar' && (
+            <button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="min-h-[44px] py-2.5 px-5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-md transition-colors flex items-center justify-center gap-2 shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>
+                {barLocalVenues.length === 0
+                  ? 'Crear Local y Proponer Fecha'
+                  : `Proponer Nueva Fecha (${currentVenue?.name || barLocalVenues[0].name})`}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {/* Venue Switcher for Multi-Venue Bar OR Musician Quick CTAs */}
+        {role === 'bar' && barLocalVenues.length > 1 && (
+          <div className="pt-2 border-t border-slate-800 space-y-1">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label
+                htmlFor="bar-venue-switcher"
+                className="text-xs font-semibold text-slate-400 shrink-0"
+              >
+                Local / Sala activa:
+              </label>
+              <select
+                id="bar-venue-switcher"
+                data-testid="bar-venue-switcher"
+                value={currentVenue?.id || ''}
+                onChange={(e) => {
+                  setActiveVenueId(e.target.value);
+                  setBarStatusFilter('todos');
+                  setBarEventFilter('todos');
+                }}
+                className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 focus:border-amber-500 outline-none"
+              >
+                {barLocalVenues.map((v) => {
+                  const count = venueEventCounts.get(v.id) || 0;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {v.name} · {v.neighborhood} ({count} {count === 1 ? 'evento' : 'eventos'})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            {otherVenuesEventsCount > 0 && (
+              <p
+                data-testid="other-venues-events-hint"
+                className="text-[11px] text-slate-400"
+              >
+                También hay {otherVenuesEventsCount}{' '}
+                {otherVenuesEventsCount === 1 ? 'evento' : 'eventos'} en{' '}
+                {otherVenuesWithEvents.length === 1
+                  ? 'otro local sincronizado'
+                  : 'otros locales sincronizados'}
+                . Elegí el local arriba para verlo.
               </p>
             )}
           </div>
-        </div>
+        )}
+
+        {role === 'musico' && (
+          <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-400 font-medium flex items-center gap-1.5">
+              <Music className="w-4 h-4 text-amber-400" />
+              <span>
+                Viendo oportunidades para{' '}
+                <strong className="text-white">
+                  {currentMusician?.stageName || userDisplayName || 'Músico'}
+                </strong>
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="open-create-direct-musician-event-btn"
+                onClick={() => setIsCreateDirectMusicianModalOpen(true)}
+                className="min-h-[44px] py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs transition-colors flex items-center gap-2 whitespace-nowrap"
+              >
+                <Ticket className="w-4 h-4 text-emerald-400" />
+                <span>Publicar Evento Directo (Ticketera)</span>
+              </button>
+              <button
+                type="button"
+                data-testid="open-create-opportunity-btn"
+                onClick={() => {
+                  setPrefillOpportunityDraft(null);
+                  setIsCreateOpportunityModalOpen(true);
+                }}
+                className="min-h-[44px] py-2 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-2 whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Crear oportunidad para bares</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {role !== 'bar' && role !== 'musico' && (
+          <p className="text-xs text-slate-400">
+            Para postularte a convocatorias o publicar fechas debés ingresar con una cuenta de Músico o Bar.
+          </p>
+        )}
       </div>
 
       {/* Bidirectional Flow Switcher (Bar → Músicos vs Músico → Bares) */}
       {(role === 'bar' || role === 'musico') && (
         <div
-          className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800"
           role="tablist"
           aria-label="Flujos de convocatoria"
         >
@@ -506,14 +555,20 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             aria-selected={viewMode === 'bar_calls'}
             data-testid="convocatorias-mode-bar-calls"
             onClick={() => setViewMode('bar_calls')}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-between gap-2 ${
               viewMode === 'bar_calls'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-300 hover:bg-slate-800/70'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <span>{role === 'bar' ? 'Mis Eventos (Bar → Músicos)' : 'Convocatorias de Bares'}</span>
-            <span className="tabular-nums text-[11px] font-mono opacity-80">
+            <span
+              className={`tabular-nums text-[11px] font-mono px-2 py-0.5 rounded-full ${
+                viewMode === 'bar_calls'
+                  ? 'bg-slate-950/20 text-slate-950'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
               {role === 'bar' ? barScopedEvents.length : eventProposals.length}
             </span>
           </button>
@@ -523,14 +578,22 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             aria-selected={viewMode === 'musician_opps'}
             data-testid="convocatorias-mode-musician-opps"
             onClick={() => setViewMode('musician_opps')}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-between gap-2 ${
               viewMode === 'musician_opps'
-                ? 'bg-amber-500 text-slate-950 font-black'
-                : 'text-slate-300 hover:bg-slate-800/70'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <span className="truncate">{role === 'musico' ? 'Mis Oportunidades (Músico)' : 'Oportunidades de Músicos'}</span>
-            <span className="tabular-nums text-[11px] font-mono opacity-80 shrink-0">
+            <span className="truncate">
+              {role === 'musico' ? 'Mis Oportunidades (Músico)' : 'Oportunidades de Músicos'}
+            </span>
+            <span
+              className={`tabular-nums text-[11px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                viewMode === 'musician_opps'
+                  ? 'bg-slate-950/20 text-slate-950'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
               {musicianOpportunitiesCount}
             </span>
           </button>
@@ -638,12 +701,12 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
       )}
 
       {cancelFeedback && (
-        <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between">
+        <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-300 flex items-center justify-between">
           <span>{cancelFeedback}</span>
           <button
             type="button"
             onClick={() => setCancelFeedback(null)}
-            className="text-[10px] uppercase font-bold underline ml-2"
+            className="text-[10px] uppercase font-bold underline ml-2 text-amber-200 hover:text-white"
           >
             Cerrar
           </button>
@@ -685,10 +748,10 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               <div
                 key={proposal.id}
                 data-testid={`event-card-${proposal.id}`}
-                className={`border rounded-2xl overflow-hidden shadow-md transition-all space-y-0 ${
+                className={`border rounded-2xl overflow-hidden shadow-lg transition-all space-y-0 ${
                   isReadOnly
-                    ? 'bg-slate-900/60 border-slate-800/90 opacity-90'
-                    : 'bg-slate-900/90 border-slate-800 hover:border-amber-500/40'
+                    ? 'bg-slate-900 border-slate-800 opacity-85'
+                    : 'bg-slate-900 border-slate-800 hover:border-amber-500/40'
                 }`}
               >
                 {/* Header */}
@@ -700,13 +763,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         alt={proposal.venueName}
                         data-testid={`event-card-photo-${proposal.id}`}
                         onClick={() => onViewVenue(proposal.venueId)}
-                        className="w-12 h-12 rounded-xl object-cover border border-slate-700 cursor-pointer hover:border-amber-500 shrink-0"
+                        className="w-12 h-12 rounded-xl object-cover border border-slate-700 cursor-pointer hover:border-amber-500/50 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <h3
                             onClick={() => onViewVenue(proposal.venueId)}
-                            className="font-bold text-slate-100 text-base font-display hover:text-amber-400 cursor-pointer break-words leading-snug"
+                            className="font-bold text-white text-base font-display hover:text-amber-400 cursor-pointer break-words leading-snug"
                           >
                             {proposal.title}
                           </h3>
@@ -728,7 +791,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   );
                                   setEditingPhotoError(null);
                                 }}
-                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
+                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
                               >
                                 <Camera className="w-3 h-3 shrink-0" />
                                 <span>Cambiar foto</span>
@@ -750,7 +813,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-amber-300 text-[10px] font-semibold transition-colors shrink-0"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-[10px] font-semibold transition-colors shrink-0"
                             >
                               <ExternalLink className="w-2.5 h-2.5" />
                               <span>Ver en Google Maps</span>
@@ -765,7 +828,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       {proposal.isDirectEvent && (
                         <span
                           data-testid={`direct-event-badge-${proposal.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                         >
                           <Ticket className="w-3 h-3" />
                           <span>Sin convocatoria • Cartelera & Ticketera</span>
@@ -775,9 +838,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         <>
                           <span
                             data-testid={`event-pending-review-badge-${proposal.id}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-amber-500/20 text-amber-300 border-amber-500/50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black uppercase border bg-amber-500/15 text-amber-300 border-amber-500/30"
                           >
-                            <Star className="w-3 h-3 fill-amber-400" />
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                             <span>A calificar</span>
                           </span>
                           {pendingReviewItem.availability.isAvailable && onOpenReview360 && (
@@ -796,16 +859,16 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       <span
                         className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-black uppercase border ${
                           effectiveStatus === 'publicada'
-                            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                             : effectiveStatus === 'para_publicar'
-                            ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40'
+                            ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                             : effectiveStatus === 'agotada'
-                            ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                             : effectiveStatus === 'cancelada'
-                            ? 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                             : effectiveStatus === 'archivado'
-                            ? 'bg-slate-800 text-slate-300 border-slate-600'
-                            : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                            ? 'bg-slate-800 text-slate-300 border-slate-700'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                         }`}
                       >
                         {effectiveStatus === 'propuesta'
@@ -854,7 +917,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             setEditingPhotoEventId(null);
                             setEditingPhotoError(null);
                           }}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-colors"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-colors"
                         >
                           Guardar foto
                         </button>
@@ -877,7 +940,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   {proposal.isDirectEvent && (
                     <div
                       data-testid={`direct-event-summary-${proposal.id}`}
-                      className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-xs space-y-1"
+                      className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-xs space-y-1"
                     >
                       <div className="flex flex-wrap items-center gap-2 text-emerald-300 font-bold">
                         <span>{proposal.directEventType || 'Fecha en vivo'}</span>
@@ -889,7 +952,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         </p>
                       )}
                       {proposal.directPaymentSummary && (
-                        <p className="text-[11px] text-emerald-200/90">
+                        <p className="text-[11px] text-emerald-300">
                           <strong className="text-slate-300">Modalidad de pago y entrada:</strong> {proposal.directPaymentSummary}
                         </p>
                       )}
@@ -912,17 +975,17 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   )}
 
                   {/* Date, Capacity & Global Cachet */}
-                  <div className="grid grid-cols-3 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800/80 text-xs">
+                  <div className="grid grid-cols-3 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
                     <div>
                       <span className="text-slate-400 text-[10px] uppercase font-semibold block">Fecha</span>
-                      <strong className="text-slate-200">{formatDateBA(proposal.date)}</strong>
+                      <strong className="text-white">{formatDateBA(proposal.date)}</strong>
                     </div>
                     <div>
                       <span className="text-slate-400 text-[10px] uppercase font-semibold block">Cupo Disponible</span>
                       {proposal.remainingCapacity <= 0 ? (
                         <strong className="text-rose-400 font-black">0 / {proposal.totalCapacity} pers. (Agotada)</strong>
                       ) : (
-                        <strong className="text-slate-200">
+                        <strong className="text-white">
                           <span className={proposal.remainingCapacity < proposal.totalCapacity ? 'text-amber-400 font-black' : ''}>
                             {proposal.remainingCapacity}
                           </span>
@@ -947,12 +1010,12 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   {/* Last Action Audit Strip */}
                   <div
                     data-testid={`event-last-action-${proposal.id}`}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800/90 text-[11px]"
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px]"
                   >
                     <span className="text-slate-300 flex items-center gap-1.5 min-w-0">
                       <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span className="break-words">
-                        <strong className="text-slate-200">Última actualización:</strong>{' '}
+                        <strong className="text-white">Última actualización:</strong>{' '}
                         <span className="text-amber-300 font-semibold">{eventLastAction.actorLabel}</span> —{' '}
                         {eventLastAction.summary}
                       </span>
@@ -966,7 +1029,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   {isReadOnly && (
                     <div
                       data-testid={`event-readonly-banner-${proposal.id}`}
-                      className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-[11px] text-slate-300 flex items-center gap-2"
+                      className="px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-2"
                     >
                       <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span>
@@ -979,7 +1042,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
                   {/* Rider Summary (hidden for musician-created direct events) */}
                   {!(proposal.isDirectEvent && proposal.directCreatorRole === 'musico') && (
-                    <div className="p-3 bg-slate-950/50 rounded-xl border border-slate-800 text-xs space-y-1">
+                    <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs space-y-1">
                       <div className="flex items-center gap-1.5 text-slate-300 font-bold">
                         <Speaker className="w-3.5 h-3.5 text-amber-400" />
                         <span>Equipamiento provisto por el Bar:</span>
@@ -1014,7 +1077,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-2 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-white">
                             <Link2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                             <span>Demos musicales (Spotify / YouTube)</span>
                           </span>
@@ -1029,7 +1092,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 );
                                 setEditingDemoError(null);
                               }}
-                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                             >
                               <Pencil className="w-3 h-3" />
                               <span>
@@ -1069,7 +1132,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   setEditingDemoEventId(null);
                                   setEditingDemoError(null);
                                 }}
-                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-colors"
+                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-colors"
                               >
                                 Guardar links
                               </button>
@@ -1092,12 +1155,12 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               const { platform, label } = classifyDemoLinkPlatform(url);
                               const chipClass =
                                 platform === 'spotify'
-                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
+                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-300'
                                   : platform === 'youtube'
-                                  ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-300'
+                                  ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/30 text-rose-300'
                                   : platform === 'bandcamp'
-                                  ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 text-cyan-300'
-                                  : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-300';
+                                  ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/30 text-cyan-300'
+                                  : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300';
                               return (
                                 <a
                                   key={`${url}-${idx}`}
@@ -1136,7 +1199,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
                           Convocatorias, negociaciones y propuestas
                         </span>
-                        <span className="text-slate-200 font-semibold">
+                        <span className="text-white font-semibold">
                           No aplica — evento publicado directamente para cartelera y venta de entradas.
                         </span>
                       </div>
@@ -1163,7 +1226,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         return (
                           <div
                             key={slot.id}
-                            className={`p-3 rounded-xl bg-slate-950 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                            className={`p-3 rounded-xl bg-slate-950/70 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
                               slotState.availability === 'confirmado'
                                 ? 'border-emerald-500/30'
                                 : slotState.availability === 'bloqueado'
@@ -1238,13 +1301,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             {slotState.canBid && !isReadOnly ? (
                               <button
                                 onClick={() => handleOpenBidding(proposal, slot)}
-                                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 shadow-md shrink-0"
+                                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 shadow-md shrink-0"
                               >
                                 <Music className="w-3 h-3" />
                                 <span>Cubrir este Horario</span>
                               </button>
                             ) : role === 'musico' && slotState.availability === 'bloqueado' && !isReadOnly ? (
-                              <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-bold text-[11px] inline-flex items-center gap-1 shrink-0">
+                              <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[11px] inline-flex items-center gap-1 shrink-0">
                                 <Lock className="w-3 h-3" />
                                 <span>{slotState.isLockedByViewer ? 'Ya te postulaste' : 'Bloqueado'}</span>
                               </span>
@@ -1271,8 +1334,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           data-testid={`bar-cancel-policy-${proposal.id}`}
                           className={`px-3 py-2 rounded-xl border text-[11px] flex items-start gap-2 ${
                             barCancelPolicy.canCancel
-                              ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
-                              : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
+                              ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                              : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
                           }`}
                         >
                           <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -1291,7 +1354,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleMoveToParaPublicar(proposal.id)}
-                                className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition-colors shadow-sm"
+                                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors shadow-sm"
                               >
                                 Pasar a Lista para Publicar
                               </button>
@@ -1302,7 +1365,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleBarPublish(proposal.id)}
-                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
                               >
                                 <Send className="w-3.5 h-3.5" />
                                 <span>Publicar en Cartelera (Manual)</span>
@@ -1313,7 +1376,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
-                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 text-xs font-semibold transition-colors"
+                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
                               >
                                 Pausar / Volver a Propuesta
                               </button>
@@ -1347,7 +1410,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   setUrgencyReason('');
                                   setUrgencyError(null);
                                 }}
-                                className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold transition-colors flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors flex items-center gap-1"
                               >
                                 <AlertTriangle className="w-3.5 h-3.5" />
                                 <span>Enviar urgencia al administrador</span>
@@ -1360,9 +1423,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       {!isReadOnly && barCancelPolicy.canCancel && confirmCancelEventId === proposal.id && (
                         <div
                           data-testid={`bar-cancel-confirm-panel-${proposal.id}`}
-                          className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 space-y-2"
+                          className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 space-y-2"
                         >
-                          <p className="text-xs font-bold text-rose-200">
+                          <p className="text-xs font-bold text-rose-300">
                             ¿Confirmás cancelar "{proposal.title}"? Pasará a modo lectura, liberará horarios y avisará a músicos y público con reserva.
                           </p>
                           <input
@@ -1370,7 +1433,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             placeholder="Motivo opcional para músicos y público (ej: cambio de programación)..."
                             value={cancelReason}
                             onChange={(e) => setCancelReason(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
                           />
                           <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -1386,7 +1449,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   setCancelFeedback(res.message || 'No se pudo cancelar el evento.');
                                 }
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-xs"
+                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-xs"
                             >
                               Confirmar Cancelación
                             </button>
@@ -1407,9 +1470,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       {!isReadOnly && barCancelPolicy.urgentOnly && urgencyEventId === proposal.id && (
                         <div
                           data-testid={`bar-urgency-panel-${proposal.id}`}
-                          className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2"
+                          className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/30 space-y-2"
                         >
-                          <p className="text-xs font-bold text-amber-200">
+                          <p className="text-xs font-bold text-amber-300">
                             Enviar solicitud urgente al administrador ({ADMIN_URGENCY_EMAIL}) para "{proposal.title}":
                           </p>
                           <input
@@ -1418,7 +1481,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             placeholder="Describí el motivo de fuerza mayor o urgencia..."
                             value={urgencyReason}
                             onChange={(e) => setUrgencyReason(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
                           />
                           {urgencyError && (
                             <p className="text-[11px] text-rose-400 font-semibold">{urgencyError}</p>
@@ -1488,7 +1551,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       return (
                         <div
                           data-testid={`direct-event-convert-panel-${proposal.id}`}
-                          className="p-3 rounded-xl bg-slate-950/90 border border-amber-500/30 space-y-2"
+                          className="p-3 rounded-xl bg-slate-950/70 border border-amber-500/30 space-y-2"
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <div className="space-y-0.5 text-xs">
@@ -1573,23 +1636,31 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             </div>
                             {!isReadOnly && (
                               <div className="flex flex-wrap items-center gap-2">
-                                {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') && (
-                                  <button
-                                    type="button"
-                                    data-testid={`musician-publish-direct-${proposal.id}`}
-                                    onClick={() => handleBarPublish(proposal.id)}
-                                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
-                                  >
-                                    <Send className="w-3.5 h-3.5" />
-                                    <span>Publicar en Cartelera</span>
-                                  </button>
-                                )}
+                                {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') &&
+                                  (proposal.publicEntryMode === 'paga' || Number(proposal.ticketPriceARS || 0) > 0 ? (
+                                    <span
+                                      data-testid={`musician-paid-blocked-${proposal.id}`}
+                                      className="px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] font-semibold text-cyan-300"
+                                    >
+                                      Solo el bar puede publicar eventos pagos en Cartelera ($ &gt; 0)
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      data-testid={`musician-publish-direct-${proposal.id}`}
+                                      onClick={() => handleBarPublish(proposal.id)}
+                                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                                    >
+                                      <Send className="w-3.5 h-3.5" />
+                                      <span>Publicar en Cartelera</span>
+                                    </button>
+                                  ))}
                                 {effectiveStatus === 'publicada' && (
                                   <button
                                     type="button"
                                     data-testid={`musician-pause-direct-${proposal.id}`}
                                     onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
-                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 text-xs font-semibold transition-colors"
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
                                   >
                                     Pausar en Cartelera
                                   </button>
@@ -1617,9 +1688,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           {!isReadOnly && musCancelPolicy.canCancel && confirmCancelEventId === proposal.id && (
                             <div
                               data-testid={`musician-cancel-confirm-panel-${proposal.id}`}
-                              className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 space-y-2"
+                              className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 space-y-2"
                             >
-                              <p className="text-xs font-bold text-rose-200">
+                              <p className="text-xs font-bold text-rose-300">
                                 ¿Confirmás cancelar "{proposal.title}"? Pasará a modo lectura y avisará al público con reserva.
                               </p>
                               <input
@@ -1627,7 +1698,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 placeholder="Motivo opcional para el público..."
                                 value={cancelReason}
                                 onChange={(e) => setCancelReason(e.target.value)}
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
                               />
                               <div className="flex flex-wrap items-center gap-2">
                                 <button
@@ -1643,7 +1714,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       setCancelFeedback(res.message || 'No se pudo cancelar el evento.');
                                     }
                                   }}
-                                  className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-xs"
+                                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-xs"
                                 >
                                   Confirmar Cancelación
                                 </button>
@@ -1675,23 +1746,31 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           Código: <span className="font-mono text-amber-400 font-bold">{proposal.eventCode}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') && (
-                            <button
-                              type="button"
-                              data-testid={`musician-publish-event-${proposal.id}`}
-                              onClick={() => handleBarPublish(proposal.id)}
-                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                              <span>Publicar en Cartelera</span>
-                            </button>
-                          )}
+                          {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') &&
+                            (proposal.publicEntryMode === 'paga' || Number(proposal.ticketPriceARS || 0) > 0 ? (
+                              <span
+                                data-testid={`musician-paid-blocked-${proposal.id}`}
+                                className="px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] font-semibold text-cyan-300"
+                              >
+                                Solo el bar puede publicar eventos pagos en Cartelera ($ &gt; 0)
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`musician-publish-event-${proposal.id}`}
+                                onClick={() => handleBarPublish(proposal.id)}
+                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>Publicar en Cartelera</span>
+                              </button>
+                            ))}
                           {effectiveStatus === 'publicada' && (
                             <button
                               type="button"
                               data-testid={`musician-pause-event-${proposal.id}`}
                               onClick={() => updateEventProposal(proposal.id, { status: 'para_publicar' })}
-                              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 text-xs font-semibold transition-colors"
+                              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
                             >
                               Pausar / Volver a Lista para Publicar
                             </button>
@@ -1749,16 +1828,16 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     .filter((g) => g.bids.length > 0);
 
                   return (
-                  <div className="p-4 sm:p-5 bg-slate-950 border-t border-slate-800 space-y-4">
+                  <div className="p-4 sm:p-5 bg-slate-950/70 border-t border-slate-800 space-y-4">
                     <h4 className="text-xs font-bold uppercase text-slate-300">
                       Interacciones con Músicos agrupadas por estado:
                     </h4>
 
                     {nonEmptyBidGroups.map((group) => (
                       <div key={group.bucket} className="space-y-2.5">
-                        <div className="flex items-center justify-between text-[11px] font-bold text-amber-300/90 border-b border-slate-800/80 pb-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-amber-400 border-b border-slate-800 pb-1">
                           <span>{group.label}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-[10px]">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 text-[10px]">
                             {group.bids.length}
                           </span>
                         </div>
@@ -1784,7 +1863,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             key={bid.id}
                             className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
                               bid.status === 'aceptada' && !bid.retracted
-                                ? 'bg-emerald-950/20 border-emerald-500/40'
+                                ? 'bg-emerald-950/30 border-emerald-500/30'
                                 : bid.status === 'rechazada' || bid.retracted || isReadOnly
                                 ? 'bg-slate-900 border-slate-800 opacity-70'
                                 : 'bg-slate-900 border-slate-800'
@@ -1793,7 +1872,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             {/* Top Header: Musician + Slot + Count left, Cachet + Status Badge right (zero overflow on 390px) */}
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1 space-y-1">
-                                <div className="font-extrabold text-sm text-slate-100 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                <div className="font-extrabold text-sm text-white flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                                   <span className="break-words">{bid.musicianName}</span>
                                   <span className="text-[11px] text-slate-400 font-normal whitespace-nowrap">
                                     ({bid.musiciansCount} {bid.musiciansCount === 1 ? 'músico' : 'músicos'} en escenario)
@@ -1801,7 +1880,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {bidSlot && (
-                                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+                                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">
                                       <Clock className="w-3 h-3 shrink-0" />
                                       <span>Horario {bidSlot.startTime} a {bidSlot.endTime} hs</span>
                                     </div>
@@ -1853,9 +1932,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[10px] text-slate-400">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-[10px] text-slate-400">
                               <span className="break-words">
-                                <strong className="text-slate-300">Último cambio:</strong> {bidLastAction.actorLabel} — {bidLastAction.summary}
+                                <strong className="text-slate-200">Último cambio:</strong> {bidLastAction.actorLabel} — {bidLastAction.summary}
                               </span>
                               <span className="font-mono shrink-0">{bidLastAction.formattedTime}</span>
                             </div>
@@ -1863,10 +1942,10 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             {/* Equipment & Audio Links & Input List: Full Width below header */}
                             <div className="space-y-1">
                               <div className="text-[11px] text-slate-400 break-words">
-                                Lleva: <strong className="text-slate-300">{bid.equipmentProvided}</strong>
+                                Lleva: <strong className="text-slate-200">{bid.equipmentProvided}</strong>
                               </div>
                               <div className="text-[11px] text-slate-400 break-words">
-                                Pide al bar: <strong className="text-slate-300">{bid.equipmentNeeded}</strong>
+                                Pide al bar: <strong className="text-slate-200">{bid.equipmentNeeded}</strong>
                               </div>
 
                               {/* Music Streaming Links (Listen in 1 click) */}
@@ -1881,7 +1960,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       href={bid.musicLinks.spotifyUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2 py-0.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
+                                      className="px-2 py-0.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
                                     >
                                       <span>Spotify</span>
                                       <ExternalLink className="w-2.5 h-2.5" />
@@ -1892,7 +1971,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       href={bid.musicLinks.youtubeUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2 py-0.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
+                                      className="px-2 py-0.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
                                     >
                                       <span>YouTube</span>
                                       <ExternalLink className="w-2.5 h-2.5" />
@@ -1903,7 +1982,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       href={bid.musicLinks.bandcampUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2 py-0.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
+                                      className="px-2 py-0.5 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 rounded text-[10px] font-bold flex items-center gap-0.5"
                                     >
                                       <span>Bandcamp</span>
                                       <ExternalLink className="w-2.5 h-2.5" />
@@ -1923,7 +2002,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                     {bid.inputList.map((ch, idx) => (
                                       <span
                                         key={idx}
-                                        className="px-1.5 py-0.5 bg-slate-950 border border-slate-800 text-[9px] text-slate-300 rounded font-mono break-words"
+                                        className="px-1.5 py-0.5 bg-slate-950 border border-slate-700 text-[9px] text-slate-300 rounded font-mono break-words"
                                       >
                                         Ch{ch.channel}: {ch.instrument} ({ch.micOrDI})
                                       </span>
@@ -1935,7 +2014,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
                             {/* Bid history */}
                             {Array.isArray(bid.history) && bid.history.length > 0 && (
-                              <div className="space-y-1 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-[11px]">
+                              <div className="space-y-1 bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 text-[11px]">
                                 {bid.history.map((h) => (
                                   <div key={h.id} className="text-slate-300 break-words">
                                     <strong className="text-amber-400">{h.actorName}:</strong> {h.note} ({formatEventOrBidRemuneration({
@@ -1990,13 +2069,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                             setCounterInputId(null);
                                           }
                                         }}
-                                        className="flex-1 py-1.5 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1"
+                                        className="flex-1 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1"
                                       >
                                         <Check className="w-3.5 h-3.5 stroke-[3]" />
                                         <span>Aceptar Propuesta</span>
                                       </button>
                                     ) : (
-                                      <span className="flex-1 py-1.5 px-3 bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold rounded-lg text-[11px] flex items-center justify-center gap-1">
+                                      <span className="flex-1 py-1.5 px-3 bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 font-semibold rounded-lg text-[11px] flex items-center justify-center gap-1">
                                         <Clock className="w-3.5 h-3.5" />
                                         <span>Esperando respuesta del músico</span>
                                       </span>
@@ -2015,7 +2094,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                           setNegError(null);
                                           setCounterInputId(isCounteringThis ? null : bid.id);
                                         }}
-                                        className="py-1.5 px-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
+                                        className="py-1.5 px-3 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
                                       >
                                         Contraproponer
                                       </button>
@@ -2036,7 +2115,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                           setCounterInputId(null);
                                         }
                                       }}
-                                      className="py-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 text-rose-400 rounded-lg text-xs"
+                                      className="py-1.5 px-2.5 bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 rounded-lg text-xs"
                                     >
                                       Rechazar
                                     </button>
@@ -2047,7 +2126,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   )}
 
                                   {isCounteringThis && (
-                                    <div className="p-3 bg-slate-950 rounded-xl border border-amber-500/40 space-y-2 animate-in fade-in">
+                                    <div className="p-3 bg-slate-950/70 rounded-xl border border-amber-500/30 space-y-2 animate-in fade-in">
                                       <div className="flex items-center gap-1.5">
                                         <button
                                           type="button"
@@ -2065,7 +2144,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                           onClick={() => setCounterCachetType('a_la_gorra')}
                                           className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                                             counterCachetType === 'a_la_gorra'
-                                              ? 'bg-cyan-500 text-slate-950 border-cyan-500'
+                                              ? 'bg-amber-500 text-slate-950 border-amber-500'
                                               : 'bg-slate-900 text-slate-300 border-slate-700'
                                           }`}
                                         >
@@ -2083,7 +2162,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                             placeholder="Ej: 75000"
                                             value={counterAmountText}
                                             onChange={(e) => setCounterAmountText(sanitizeNumericInput(e.target.value))}
-                                            className="px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-amber-400 font-bold w-32"
+                                            className="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs text-amber-300 font-bold w-32"
                                           />
                                         </div>
                                       )}
@@ -2093,7 +2172,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         placeholder="Nota de contrapropuesta..."
                                         value={counterNote}
                                         onChange={(e) => setCounterNote(e.target.value)}
-                                        className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100"
+                                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder-slate-500"
                                       />
                                       <button
                                         onClick={() => {
@@ -2117,7 +2196,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                           setNegError(null);
                                           setCounterInputId(null);
                                         }}
-                                        className="px-3 py-1 bg-amber-500 text-slate-950 font-bold rounded-lg text-xs"
+                                        className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs"
                                       >
                                         Enviar Contraoferta al Músico
                                       </button>
@@ -2136,7 +2215,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               !bid.retracted &&
                               !isEventClosedForNeg && (
                                 <div className="pt-1 border-t border-slate-800">
-                                  <span className="w-full py-1.5 px-3 bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-[11px] flex items-center gap-1.5">
+                                  <span className="w-full py-1.5 px-3 bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-[11px] flex items-center gap-1.5">
                                     <Clock className="w-3.5 h-3.5 shrink-0" />
                                     <span>
                                       Esperando respuesta del bar • Podés enviar recordatorio o retractarte en Mis Postulaciones
@@ -2168,7 +2247,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         setCounterInputId(null);
                                       }
                                     }}
-                                    className="flex-1 py-1.5 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1"
+                                    className="flex-1 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1"
                                   >
                                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                                     <span>Aceptar Contraoferta del Bar ({formatEventOrBidRemuneration({
@@ -2190,7 +2269,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       setNegError(null);
                                       setCounterInputId(isCounteringThis ? null : bid.id);
                                     }}
-                                    className="py-1.5 px-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
+                                    className="py-1.5 px-3 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-xs"
                                   >
                                     Contraproponer
                                   </button>
@@ -2209,7 +2288,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         setCounterInputId(null);
                                       }
                                     }}
-                                    className="py-1.5 px-2.5 bg-slate-800 text-rose-400 rounded-lg text-xs"
+                                    className="py-1.5 px-2.5 bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 rounded-lg text-xs"
                                   >
                                     Rechazar
                                   </button>
@@ -2220,7 +2299,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 )}
 
                                 {isCounteringThis && (
-                                  <div className="p-3 bg-slate-950 rounded-xl border border-amber-500/40 space-y-2.5 animate-in fade-in">
+                                  <div className="p-3 bg-slate-950/70 rounded-xl border border-amber-500/30 space-y-2.5 animate-in fade-in">
                                     <div className="space-y-1">
                                       <span className="text-[11px] text-slate-400 block">Cantidad de músicos en escenario:</span>
                                       <div className="grid grid-cols-4 gap-1.5">
@@ -2258,7 +2337,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         onClick={() => setCounterCachetType('a_la_gorra')}
                                         className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                                           counterCachetType === 'a_la_gorra'
-                                            ? 'bg-cyan-500 text-slate-950 border-cyan-500'
+                                            ? 'bg-amber-500 text-slate-950 border-amber-500'
                                             : 'bg-slate-900 text-slate-300 border-slate-700'
                                         }`}
                                       >
@@ -2276,7 +2355,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                           placeholder="Ej: 80000"
                                           value={counterAmountText}
                                           onChange={(e) => setCounterAmountText(sanitizeNumericInput(e.target.value))}
-                                          className="px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-amber-400 font-bold w-32"
+                                          className="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs text-amber-300 font-bold w-32"
                                         />
                                       </div>
                                     )}
@@ -2286,7 +2365,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       placeholder="Nota de contrapropuesta para el bar..."
                                       value={counterNote}
                                       onChange={(e) => setCounterNote(e.target.value)}
-                                      className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100"
+                                      className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder-slate-500"
                                     />
                                     <button
                                       onClick={() => {
@@ -2310,7 +2389,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         setNegError(null);
                                         setCounterInputId(null);
                                       }}
-                                      className="px-3 py-1 bg-amber-500 text-slate-950 font-bold rounded-lg text-xs"
+                                      className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs"
                                     >
                                       Enviar Contraoferta al Bar
                                     </button>
@@ -2337,13 +2416,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           const renderProposalsContent = () => {
             if (visibleProposals.length === 0) {
               return (
-                <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-3">
-                  <p className="text-slate-300 font-medium">
+                <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-3">
+                  <p className="text-slate-200 font-medium">
                     {role === 'bar' && barLocalVenues.length === 0 && barScopedEvents.length === 0
                       ? 'Todavía no tenés locales ni fechas creadas.'
                       : 'No hay propuestas en este estado.'}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-400">
                     {role === 'musico'
                       ? musicianCascade?.effectiveStatus === 'abiertas'
                         ? 'No hay convocatorias abiertas en este filtro. Las fechas publicadas donde acordaste pasan a "Publicadas / Completas".'
@@ -2363,7 +2442,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         setBarStatusFilter('todos');
                         setBarEventFilter('todos');
                       }}
-                      className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
+                      className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-colors"
                     >
                       Ver Todas ({barScopedEvents.length})
                     </button>
@@ -2393,11 +2472,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   data-testid={`bar-events-group-${sec.state}`}
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
+                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-slate-800">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400">
                       Estado: {sec.label}
                     </span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-slate-200">
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-200">
                       {sec.events.length} {sec.events.length === 1 ? 'evento' : 'eventos'}
                     </span>
                   </div>
@@ -2449,24 +2528,24 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     data-testid={`musician-calls-venue-group-${vSec.venueId}`}
                     className="space-y-3"
                   >
-                    <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
+                    <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800">
                       <div className="flex items-center gap-2 min-w-0">
                         <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span className="text-xs font-black text-slate-100 truncate">
+                        <span className="text-xs font-black text-white truncate">
                           {vSec.venueName}
                         </span>
                         <span className="text-[11px] text-slate-400 hidden sm:inline">
                           • {vSec.venueNeighborhood}
                         </span>
                       </div>
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-amber-300 shrink-0">
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-amber-400 shrink-0">
                         {vSec.events.length} {vSec.events.length === 1 ? 'evento' : 'eventos'}
                       </span>
                     </div>
                     <div className="space-y-3 pl-0 sm:pl-2">
                       {stateSections.map((stSec) => (
                         <div key={stSec.state} className="space-y-2.5">
-                          <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80">
+                          <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-950/70 border border-slate-800">
                             <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
                               {stSec.label}
                             </span>

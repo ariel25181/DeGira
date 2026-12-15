@@ -240,7 +240,7 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
   return (
     <div className="space-y-3">
       {/* 16:9 Screen-by-Screen Walkthrough Video (unobstructed screen view) */}
-      <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+      <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 shadow-lg">
         <div
           className="relative w-full aspect-video cursor-pointer group"
           onClick={handleTogglePlay}
@@ -293,8 +293,8 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
             }}
           />
           {!isPlaying && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/20 group-hover:bg-slate-950/10 transition-colors">
-              <div className="w-12 h-12 rounded-full bg-amber-500/95 text-slate-950 flex items-center justify-center shadow-lg">
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/15 transition-colors">
+              <div className="w-12 h-12 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg">
                 <Play className="w-5 h-5 stroke-[2.5] ml-0.5" />
               </div>
             </div>
@@ -302,7 +302,7 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
         </div>
 
         {/* Unobstructed timeline scrubber below the video frame */}
-        <div className="px-3 py-2 bg-slate-900/90 border-t border-slate-800 flex items-center gap-2.5">
+        <div className="px-3 py-2 bg-slate-900 border-t border-slate-800 flex items-center gap-2.5">
           <input
             type="range"
             min={0}
@@ -311,7 +311,7 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
             value={Math.min(currentTime, duration || TOUR_TOTAL_DURATION_SEC)}
             onChange={handleSeekBar}
             aria-label="Posición del video explicativo"
-            className="flex-1 h-1.5 accent-amber-400 cursor-pointer"
+            className="flex-1 h-1.5 accent-amber-500 cursor-pointer"
           />
           <span className="text-[11px] font-semibold text-slate-300 tabular-nums shrink-0">
             {formatSecondsMMSS(currentTime)} / {formatSecondsMMSS(duration)}
@@ -325,7 +325,7 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
           type="button"
           data-testid="tour-play-toggle"
           onClick={handleTogglePlay}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-colors"
+          className="min-h-[44px] px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
         >
           {isPlaying ? <Pause className="w-4 h-4 stroke-[2.5]" /> : <Play className="w-4 h-4 stroke-[2.5]" />}
           <span>{isPlaying ? 'Pausar video' : 'Reproducir con voz'}</span>
@@ -336,10 +336,10 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
           data-testid="tour-voice-toggle"
           onClick={handleToggleVoice}
           aria-pressed={voiceEnabled}
-          className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+          className={`min-h-[44px] px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-colors ${
             voiceEnabled
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
-              : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'
+              ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/50'
+              : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
           }`}
         >
           {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -350,7 +350,7 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
           type="button"
           data-testid="tour-replay-voice"
           onClick={handleReplayStepVoice}
-          className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-600 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+          className="min-h-[44px] px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
           title="Volver a escuchar la explicación de esta pantalla"
         >
           <RotateCcw className="w-3.5 h-3.5" />
@@ -372,8 +372,8 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
               onClick={() => handleSelectChapter(idx)}
               className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors ${
                 active
-                  ? 'bg-amber-500/15 border-amber-500 text-amber-300'
-                  : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                  ? 'bg-amber-500 border-amber-400 text-slate-950'
+                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
               }`}
             >
               <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider opacity-80">
@@ -392,14 +392,14 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
       {currentStep && (
         <div
           data-testid="tour-step-explainer"
-          className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 sm:p-4 space-y-2.5"
+          className="rounded-2xl border border-slate-800 bg-slate-900/90 p-3.5 sm:p-4 space-y-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
                 {currentStep.screenLabel}
               </p>
-              <h3 className="text-sm sm:text-base font-black text-slate-100 mt-0.5">
+              <h3 className="text-sm sm:text-base font-bold text-white mt-0.5">
                 {currentStep.emoji} {currentStep.title}
               </h3>
             </div>
@@ -409,8 +409,8 @@ export const TourVideoPlayer: React.FC<TourVideoPlayerProps> = ({
             {currentStep.body}
           </p>
 
-          <p className="text-xs text-emerald-300/95 leading-relaxed pt-1 border-t border-slate-800/80">
-            <span className="font-bold text-emerald-300">Voz en castellano: </span>
+          <p className="text-xs text-emerald-300 leading-relaxed pt-1.5 border-t border-slate-800">
+            <span className="font-bold text-emerald-400">Voz en castellano: </span>
             “{currentStep.narration}”
           </p>
 

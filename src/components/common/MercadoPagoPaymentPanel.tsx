@@ -1,24 +1,18 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Check,
   CheckCircle,
-  Copy,
   CreditCard,
-  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldCheck,
   Upload,
-  Wallet,
 } from 'lucide-react';
 import type { PublicEventReservation } from '../../types/index.ts';
 import { formatARS } from '../../utils/bookingLogic.ts';
 import {
-  isWalletPaymentSubmission,
   loadMercadoPagoSdkScript,
   mapMercadoPagoStatusToSpanish,
-  selectMercadoPagoWalletUrl,
   type MercadoPagoBrickSubmission,
   type MercadoPagoConfigResponse,
   type MercadoPagoPreferenceResult,
@@ -50,9 +44,6 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
   const [loadingConfig, setLoadingConfig] = useState<boolean>(true);
   const [brickReady, setBrickReady] = useState<boolean>(false);
   const [preferenceId, setPreferenceId] = useState<string | null>(null);
-  const [walletUrl, setWalletUrl] = useState<string | null>(null);
-  const [walletAttempted, setWalletAttempted] = useState<boolean>(false);
-  const [walletLinkCopied, setWalletLinkCopied] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [checkingStatus, setCheckingStatus] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -124,7 +115,6 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
     let cancelled = false;
     setBrickReady(false);
     setPreferenceId(null);
-    setWalletUrl(null);
     setErrorMsg(null);
 
     const mountBrick = async () => {
@@ -134,7 +124,6 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
           : null;
 
         let resolvedPrefId: string | null = null;
-        let resolvedWalletUrl: string | null = null;
 
         try {
           const prefResp = await fetch('/api/mercadopago/create-preference', {
@@ -157,22 +146,15 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
           };
           if (prefResp.ok && prefData?.preferenceId) {
             resolvedPrefId = prefData.preferenceId;
-            resolvedWalletUrl = selectMercadoPagoWalletUrl({
-              initPoint: prefData.initPoint,
-              sandboxInitPoint: prefData.sandboxInitPoint,
-              publicKey: config.publicKey,
-              isSandbox: config.isSandbox ?? prefData.isSandbox,
-            });
           } else if (prefData?.error && (prefResp.status === 400 || prefResp.status === 409)) {
             if (!cancelled) setErrorMsg(prefData.error);
           }
         } catch {
-          // If preference creation fails transiently, fallback to card-only initialization
+          // Fallback to card-only initialization without preferenceId
         }
 
         if (cancelled) return;
         setPreferenceId(resolvedPrefId);
-        setWalletUrl(resolvedWalletUrl);
 
         const MercadoPagoCtor = await loadMercadoPagoSdkScript();
         if (cancelled) return;
@@ -188,6 +170,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
           amount: reservation.totalARS,
           payer: {
             email: reservation.userEmail || 'espectador@degira.com.ar',
+            entityType: 'individual',
           },
         };
         if (resolvedPrefId) {
@@ -199,13 +182,12 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
           customization: {
             visual: {
               style: {
-                theme: 'dark',
+                theme: 'default',
               },
             },
             paymentMethods: {
               creditCard: 'all',
               debitCard: 'all',
-              mercadoPago: 'all',
               maxInstallments: 6,
             },
           },
@@ -219,22 +201,6 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
               setInfoMsg(null);
 
               try {
-                if (isWalletPaymentSubmission(submission) && !submission?.formData?.token) {
-                  setWalletAttempted(true);
-                  if (resolvedWalletUrl) {
-                    const isTopWindow =
-                      typeof window !== 'undefined' && window.self === window.top;
-                    if (isTopWindow) {
-                      window.location.assign(resolvedWalletUrl);
-                      return;
-                    }
-                    setInfoMsg(
-                      'Usá el botón "Abrir Billetera / Dinero en cuenta en Mercado Pago" debajo para completar el pago con tu cuenta.'
-                    );
-                    return;
-                  }
-                }
-
                 const authToken = getAuthIdTokenRef.current
                   ? await getAuthIdTokenRef.current().catch(() => null)
                   : null;
@@ -391,29 +357,15 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
     }
   }, [reservation.id, reservation.totalARS]);
 
-  useEffect(() => {
-    if (!walletAttempted || typeof window === 'undefined') return;
-    const onFocusOrVisible = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void handleCheckRemoteStatus({ silent: true });
-    };
-    window.addEventListener('focus', onFocusOrVisible);
-    document.addEventListener('visibilitychange', onFocusOrVisible);
-    return () => {
-      window.removeEventListener('focus', onFocusOrVisible);
-      document.removeEventListener('visibilitychange', onFocusOrVisible);
-    };
-  }, [walletAttempted, handleCheckRemoteStatus]);
-
   return (
     <div data-testid="mp-payment-panel" className="space-y-3">
-      <div className="p-3 bg-slate-950 rounded-xl border border-cyan-500/30 flex items-center justify-between gap-2">
+      <div className="p-3 bg-slate-950 rounded-xl border border-[#009EE3]/40 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#009EE3]/15 border border-[#009EE3]/40 flex items-center justify-center text-[#009EE3] shrink-0">
             <CreditCard className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] font-bold text-slate-200 block leading-tight">
+            <span className="text-[11px] font-bold text-white block leading-tight">
               Mercado Pago • Acreditación inmediata
             </span>
             <span className="text-[10px] text-slate-400 block leading-tight mt-0.5">
@@ -424,7 +376,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
         </div>
         <div className="text-right shrink-0">
           <span className="text-[10px] text-slate-400 block">Total</span>
-          <strong className="text-sm font-black text-[#009EE3]">
+          <strong className="text-sm font-black text-[#009EE3] tabular-nums">
             {formatARS(reservation.totalARS)}
           </strong>
         </div>
@@ -451,72 +403,11 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
             id={brickContainerId}
             data-testid="mp-payment-brick-container"
             data-preference-id={preferenceId || ''}
-            className={`rounded-2xl overflow-hidden ${submitting ? 'opacity-70 pointer-events-none' : ''}`}
+            className={`rounded-2xl overflow-hidden bg-white border border-slate-700 ${submitting ? 'opacity-70 pointer-events-none' : ''}`}
           />
 
-          {walletUrl && (
-            <div className="space-y-1.5">
-              <a
-                href={walletUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="mp-wallet-direct-link"
-                onClick={() => {
-                  setWalletAttempted(true);
-                  setInfoMsg(
-                    'Se abrió Mercado Pago para pagar con Dinero en cuenta / Billetera. Al volver, verificamos el pago automáticamente.'
-                  );
-                }}
-                className="w-full p-2.5 rounded-xl bg-[#009EE3]/15 hover:bg-[#009EE3]/25 border border-[#009EE3]/45 text-slate-100 flex items-center justify-between gap-2 transition-colors"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <Wallet className="w-4 h-4 text-[#009EE3] shrink-0" />
-                  <span className="text-left min-w-0">
-                    <strong className="block text-[11px] font-bold text-[#38BDF8] leading-tight">
-                      Abrir Billetera / Dinero en cuenta en Mercado Pago
-                    </strong>
-                    <span className="block text-[10px] text-slate-300 leading-tight mt-0.5">
-                      Pagá con saldo en cuenta o cuotas de tu cuenta Mercado Pago
-                    </span>
-                  </span>
-                </span>
-                <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-              </a>
-              <button
-                type="button"
-                data-testid="mp-copy-wallet-link-btn"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard?.writeText(walletUrl);
-                    setWalletAttempted(true);
-                    setWalletLinkCopied(true);
-                    setInfoMsg(
-                      'Link copiado. Pegalo en una pestaña incógnito para pagar con tu cuenta Comprador y luego tocá "Verificar estado".'
-                    );
-                    setTimeout(() => setWalletLinkCopied(false), 3000);
-                  } catch {
-                    setErrorMsg('No se pudo copiar automáticamente el enlace.');
-                  }
-                }}
-                className="w-full py-2 px-3 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                {walletLinkCopied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="text-emerald-300">Link copiado (pegar en incógnito)</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>Copiar link de pago (para abrir en incógnito)</span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-            <span className="inline-flex items-center gap-1 text-emerald-300/90">
+            <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>QR emitido al instante al aprobarse el pago</span>
             </span>
@@ -525,7 +416,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
               data-testid="mp-check-status-btn"
               onClick={() => void handleCheckRemoteStatus()}
               disabled={checkingStatus}
-              className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-semibold"
+              className="inline-flex items-center gap-1 text-[#009EE3] hover:text-sky-300 font-semibold"
             >
               <RefreshCw className={`w-3 h-3 ${checkingStatus ? 'animate-spin' : ''}`} />
               <span>Verificar estado</span>
@@ -535,46 +426,46 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
       ) : (
         <div
           data-testid="mp-config-pending-banner"
-          className="p-4 bg-slate-950 border border-amber-500/40 rounded-2xl space-y-2.5 text-xs"
+          className="p-4 bg-amber-950/35 border border-amber-500/30 rounded-2xl space-y-2.5 text-xs"
         >
           <div className="flex items-start gap-2">
             <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h4 className="font-bold text-slate-100">
+              <h4 className="font-bold text-white">
                 {!apiReachable
                   ? 'El servidor de pagos no está disponible en esta URL estática'
                   : 'Faltan credenciales de Mercado Pago para habilitar el cobro online'}
               </h4>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-slate-300 leading-relaxed">
                 {!apiReachable ? (
                   <>
-                    Esta versión no tiene activo el backend <code className="text-amber-300">/api</code>{' '}
+                    Esta versión no tiene activo el backend <code className="text-amber-300 font-semibold">/api</code>{' '}
                     (por ejemplo, en un sitio estático sin servidor). Usá la app con servidor activo o aboná por transferencia.
                   </>
                 ) : (
                   <>
                     Para cobrar con Payment Brick desde acá (incluyendo la app compartida), cargá en{' '}
-                    <strong className="text-slate-200">Settings → Secrets</strong>:
+                    <strong className="text-white">Settings → Secrets</strong>:
                   </>
                 )}
               </p>
               <ul className="text-[11px] space-y-0.5 text-slate-300">
                 <li>
-                  • <code className="text-amber-300">MP_ACCESS_TOKEN</code>:{' '}
+                  • <code className="text-amber-300 font-semibold">MP_ACCESS_TOKEN</code>:{' '}
                   {config?.hasAccessToken ? (
                     <span className="text-emerald-400 font-bold">Configurado</span>
                   ) : (
-                    <span className="text-amber-300">
+                    <span className="text-amber-300 font-semibold">
                       {!apiReachable ? 'Sin conexión al servidor' : 'Pendiente'}
                     </span>
                   )}
                 </li>
                 <li>
-                  • <code className="text-amber-300">VITE_MP_PUBLIC_KEY</code>:{' '}
+                  • <code className="text-amber-300 font-semibold">VITE_MP_PUBLIC_KEY</code>:{' '}
                   {config?.publicKey ? (
                     <span className="text-emerald-400 font-bold">Configurado</span>
                   ) : (
-                    <span className="text-amber-300">Pendiente</span>
+                    <span className="text-amber-300 font-semibold">Pendiente</span>
                   )}
                 </li>
               </ul>
@@ -586,7 +477,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
               type="button"
               data-testid="mp-fallback-transfer-btn"
               onClick={onSwitchToTransfer}
-              className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
               <span className="inline-flex flex-wrap items-center justify-center gap-x-1">
@@ -602,7 +493,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
         <div
           role="alert"
           data-testid="mp-payment-error"
-          className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2"
+          className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2"
         >
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
@@ -612,7 +503,7 @@ export const MercadoPagoPaymentPanel: React.FC<MercadoPagoPaymentPanelProps> = (
       {infoMsg && (
         <div
           data-testid="mp-payment-info"
-          className="p-3 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-xs text-cyan-200 flex items-start gap-2"
+          className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-xs text-cyan-200 flex items-start gap-2"
         >
           <CheckCircle className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
           <span>{infoMsg}</span>

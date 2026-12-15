@@ -132,7 +132,7 @@ describe('Mercado Pago Dinero en cuenta / Billetera flow', () => {
     window.history.replaceState({}, document.title, '/');
   });
 
-  it('initializes Payment Brick with preferenceId + mercadoPago:"all", shows wallet link, and confirms wallet payment via status check', async () => {
+  it('initializes card-only Payment Brick (creditCard/debitCard) without wallet/incognito link and confirms payment via status check', async () => {
     let capturedBrickOptions: any = null;
     let statusApproved = false;
 
@@ -157,8 +157,8 @@ describe('Mercado Pago Dinero en cuenta / Billetera flow', () => {
             enabled: true,
             hasAccessToken: true,
             hasWebhookSecret: true,
-            publicKey: 'TEST-WALLET-PK',
-            isSandbox: true,
+            publicKey: 'APP_USR-WALLET-PK',
+            isSandbox: false,
           }),
           { status: 200 }
         );
@@ -167,12 +167,12 @@ describe('Mercado Pago Dinero en cuenta / Billetera flow', () => {
         return new Response(
           JSON.stringify({
             ok: true,
-            preferenceId: 'PREF-WALLET-999',
-            initPoint: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-WALLET-999',
-            sandboxInitPoint: 'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-WALLET-999',
+            preferenceId: 'PREF-PROD-999',
+            initPoint: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-PROD-999',
+            sandboxInitPoint: 'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-PROD-999',
             transactionAmount: 15000,
             reservationId: 'res-wallet-ui',
-            isSandbox: true,
+            isSandbox: false,
           }),
           { status: 200 }
         );
@@ -230,41 +230,21 @@ describe('Mercado Pago Dinero en cuenta / Billetera flow', () => {
       await new Promise((r) => setTimeout(r, 30));
     });
 
-    assert.equal(capturedBrickOptions?.initialization?.preferenceId, 'PREF-WALLET-999');
-    assert.equal(capturedBrickOptions?.customization?.paymentMethods?.mercadoPago, 'all');
+    assert.equal(capturedBrickOptions?.initialization?.preferenceId, 'PREF-PROD-999');
+    assert.equal(capturedBrickOptions?.customization?.paymentMethods?.creditCard, 'all');
+    assert.equal(capturedBrickOptions?.customization?.paymentMethods?.debitCard, 'all');
+    assert.equal(capturedBrickOptions?.customization?.paymentMethods?.mercadoPago, undefined);
 
     const brickContainer = screen.getByTestId('mp-payment-brick-container');
-    assert.equal(brickContainer.getAttribute('data-preference-id'), 'PREF-WALLET-999');
+    assert.equal(brickContainer.getAttribute('data-preference-id'), 'PREF-PROD-999');
 
-    const walletLink = screen.getByTestId('mp-wallet-direct-link') as HTMLAnchorElement;
-    assert.equal(
-      walletLink.getAttribute('href'),
-      'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-WALLET-999'
-    );
-    assert.equal(walletLink.getAttribute('target'), '_blank');
+    // Wallet direct link and incognito copy button were intentionally removed
+    assert.equal(screen.queryByTestId('mp-wallet-direct-link'), null);
+    assert.equal(screen.queryByTestId('mp-copy-wallet-link-btn'), null);
 
-    // User can copy the exact Checkout Pro link to open it in an incognito window
-    let copiedUrl = '';
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: {
-        writeText: async (txt: string) => {
-          copiedUrl = txt;
-        },
-      },
-    });
+    // Clicking Verificar estado reports not yet paid, then approves once server returns approved
     await act(async () => {
-      fireEvent.click(screen.getByTestId('mp-copy-wallet-link-btn'));
-    });
-    assert.equal(
-      copiedUrl,
-      'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=PREF-WALLET-999'
-    );
-    screen.getByText(/Link copiado \(pegar en incógnito\)/i);
-
-    // User clicks direct wallet link, completes payment in MP, and clicks Verificar estado
-    await act(async () => {
-      fireEvent.click(walletLink);
+      fireEvent.click(screen.getByTestId('mp-check-status-btn'));
     });
     screen.getByTestId('mp-payment-info');
 

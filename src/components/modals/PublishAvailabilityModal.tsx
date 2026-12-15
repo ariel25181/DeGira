@@ -73,15 +73,15 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-gradient-to-r from-cyan-950/40 via-slate-900 to-slate-900">
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center font-bold">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-100 font-display">
+              <h3 className="text-lg font-bold text-white font-display">
                 Publicar Fecha Disponible
               </h3>
               <p className="text-xs text-slate-400">
@@ -92,36 +92,36 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
           <button
             onClick={onClose}
             aria-label="Cerrar modal de fecha disponible"
-            className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-full transition-colors"
+            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-5 flex-1 text-slate-200">
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-5 flex-1 text-slate-300 bg-slate-900">
           {/* Date & Time Slot */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+              <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
                 Día que tenés libre
               </label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-cyan-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
                 required
               />
             </div>
             <div>
-              <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+              <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
                 Franja horaria preferida
               </label>
               <select
                 value={timeSlot}
                 onChange={(e) => setTimeSlot(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-cyan-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               >
                 <option value="tarde">Tarde / Atardecer (17:00 a 20:30)</option>
                 <option value="noche">Noche (21:00 a 00:00)</option>
@@ -133,7 +133,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
 
           {/* Expected Cachet */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Caché estimado que pretendés (ARS)
             </label>
             <div className="relative">
@@ -144,7 +144,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
                 min={1}
                 value={expectedCachetText}
                 onChange={(e) => setExpectedCachetText(sanitizeNumericInput(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-4 text-sm text-emerald-400 font-bold focus:outline-none focus:border-cyan-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-emerald-400 font-bold focus:outline-none focus:border-amber-500"
                 required
               />
             </div>
@@ -152,7 +152,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
 
           {/* Preferred Neighborhoods */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Barrios de Buenos Aires donde podés tocar
             </label>
             <div className="flex flex-wrap gap-2">
@@ -163,13 +163,13 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
                     type="button"
                     key={hood}
                     onClick={() => toggleHood(hood)}
-                    className={`text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center space-x-1 ${
+                    className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors flex items-center space-x-1 ${
                       isSelected
-                        ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
-                        : 'bg-slate-800/60 text-slate-400 border-slate-700/60 hover:text-slate-300'
+                        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
                     }`}
                   >
-                    {isSelected && <Check className="w-3 h-3 text-cyan-400" />}
+                    {isSelected && <Check className="w-3 h-3 text-slate-950" />}
                     <span>{hood}</span>
                   </button>
                 );
@@ -179,7 +179,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
 
           {/* Pitch Message */}
           <div>
-            <label className="block text-xs uppercase font-semibold tracking-wider text-slate-400 mb-2">
+            <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
               Mensaje o propuesta para los bares
             </label>
             <textarea
@@ -187,7 +187,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Ej: 'Tenemos libre este viernes. Llevamos show de jazz vocal íntimo ideal para cenas o vermut...'"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
 
@@ -195,7 +195,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-400 hover:to-cyan-500 text-slate-950 font-bold rounded-xl shadow-lg shadow-cyan-500/20 transition-all flex items-center justify-center space-x-2"
+              className="w-full py-3.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl shadow-sm transition-all flex items-center justify-center space-x-2"
             >
               <Plus className="w-4 h-4" />
               <span>Publicar Fecha Libre en el Tablón</span>

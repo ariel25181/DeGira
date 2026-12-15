@@ -211,15 +211,15 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
       aria-modal="true"
       aria-labelledby="feedback-title"
     >
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800/80 bg-slate-950/70 flex items-center justify-between shrink-0">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Wrench className="w-5 h-5" />
             </div>
             <div>
-              <h2 id="feedback-title" className="text-base font-black text-slate-100 flex items-center gap-1.5">
+              <h2 id="feedback-title" className="text-base font-extrabold text-white flex items-center gap-1.5">
                 Bugs, Mejoras & Feedback
               </h2>
               <p className="text-xs text-slate-400">
@@ -229,7 +229,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
           </div>
           <button
             onClick={handleResetAndClose}
-            className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
             aria-label="Cerrar modal"
           >
             <X className="w-4 h-4" />
@@ -237,14 +237,14 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
         </div>
 
         {/* Content body */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-5 overflow-y-auto space-y-4 bg-slate-900">
           {submitted ? (
             <div className="py-6 text-center space-y-4 animate-in zoom-in-95 duration-200">
-              <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-500/10">
+              <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-sm">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-lg font-black text-slate-100">
+                <h3 className="text-lg font-extrabold text-white">
                   ¡Gracias por tu aporte!
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-300 max-w-sm mx-auto leading-relaxed">
@@ -257,7 +257,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   href={githubIssueUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md transition-colors flex items-center justify-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Crear Issue en GitHub</span>
@@ -265,7 +265,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                 <button
                   type="button"
                   onClick={handleCopyMarkdown}
-                  className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-bold text-xs transition-colors flex items-center justify-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition-colors flex items-center justify-center gap-1.5"
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                   <span>{copied ? '¡Copiado en Markdown!' : 'Copiar Reporte'}</span>
@@ -295,8 +295,8 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                     onClick={() => setType('bug')}
                     className={`p-3 rounded-2xl border text-left transition-all ${
                       type === 'bug'
-                        ? 'bg-rose-500/15 border-rose-500/60 text-rose-300 shadow-md shadow-rose-500/10'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                        ? 'bg-rose-950/40 border-rose-500/40 text-rose-300 shadow-sm'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
                     }`}
                   >
                     <Bug className="w-4 h-4 mb-1" />
@@ -309,8 +309,8 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                     onClick={() => setType('feature')}
                     className={`p-3 rounded-2xl border text-left transition-all ${
                       type === 'feature'
-                        ? 'bg-amber-500/15 border-amber-500/60 text-amber-300 shadow-md shadow-amber-500/10'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 shadow-sm'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
                     }`}
                   >
                     <Lightbulb className="w-4 h-4 mb-1" />
@@ -323,8 +323,8 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                     onClick={() => setType('general')}
                     className={`p-3 rounded-2xl border text-left transition-all ${
                       type === 'general'
-                        ? 'bg-cyan-500/15 border-cyan-500/60 text-cyan-300 shadow-md shadow-cyan-500/10'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                        ? 'bg-cyan-950/40 border-cyan-500/40 text-cyan-300 shadow-sm'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
                     }`}
                   >
                     <MessageSquare className="w-4 h-4 mb-1" />
@@ -351,7 +351,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   }
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-600 focus:border-amber-500 outline-none transition-colors"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none transition-colors"
                 />
               </div>
 
@@ -372,12 +372,12 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   }
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-600 focus:border-amber-500 outline-none transition-colors resize-none"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none transition-colors resize-none"
                 />
               </div>
 
               {/* Auto-Screenshot & Photo Attachments */}
-              <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
                     <Camera className="w-4 h-4 text-amber-400" />
@@ -387,7 +387,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                     <button
                       type="button"
                       onClick={handleRetakeScreenshot}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1 transition-colors"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{screenshot ? 'Recapturar' : 'Tomar captura'}</span>
@@ -398,7 +398,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                 {screenshot && (
                   <div className="space-y-1.5" data-testid="feedback-screenshot-preview">
                     <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span className="text-emerald-300 font-semibold">Captura automática de pantalla</span>
+                      <span className="text-emerald-400 font-semibold">Captura automática de pantalla</span>
                       <button
                         type="button"
                         onClick={() => setScreenshot(undefined)}
@@ -411,7 +411,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                     <img
                       src={screenshot}
                       alt="Captura automática de pantalla"
-                      className="w-full max-h-36 object-cover rounded-xl border border-slate-700 bg-slate-900"
+                      className="w-full max-h-36 object-cover rounded-xl border border-slate-700 bg-slate-950"
                     />
                   </div>
                 )}
@@ -437,7 +437,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   {attachments.length > 0 && (
                     <div className="grid grid-cols-3 gap-2 pt-1">
                       {attachments.map((imgSrc, idx) => (
-                        <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
+                        <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
                           <img
                             src={imgSrc}
                             alt={`Foto adjunta ${idx + 1}`}
@@ -447,7 +447,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                             type="button"
                             onClick={() => handleRemoveAttachment(idx)}
                             aria-label={`Quitar foto ${idx + 1}`}
-                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-950/90 text-rose-400 hover:text-rose-300 flex items-center justify-center border border-slate-700"
+                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-900/90 text-rose-400 hover:text-rose-300 flex items-center justify-center border border-slate-700 shadow-sm"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -468,7 +468,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   placeholder="tunombre@ejemplo.com"
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-600 focus:border-amber-500 outline-none transition-colors"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none transition-colors"
                 />
               </div>
 
@@ -480,19 +480,19 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   className="w-full flex items-center justify-between py-1.5 text-xs text-slate-400 hover:text-slate-200"
                 >
                   <div className="flex items-center gap-1.5">
-                    <Monitor className="w-3.5 h-3.5 text-amber-400" />
+                    <Monitor className="w-3.5 h-3.5 text-slate-400" />
                     <span>Información técnica del entorno ({technicalInfo.activeRole} / {technicalInfo.activeTab})</span>
                   </div>
                   <span>{showTechnicalDetails ? '▲' : '▼'}</span>
                 </button>
 
                 {showTechnicalDetails && (
-                  <div className="mt-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 space-y-1">
-                    <div><strong>Rol Activo:</strong> {technicalInfo.activeRole}</div>
-                    <div><strong>Sección Activa:</strong> {technicalInfo.activeTab}</div>
-                    <div><strong>Resolución:</strong> {technicalInfo.screen}</div>
-                    <div><strong>URL:</strong> {technicalInfo.currentUrl}</div>
-                    <div className="truncate"><strong>Navegador:</strong> {technicalInfo.userAgent}</div>
+                  <div className="mt-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300 space-y-1">
+                    <div><strong className="text-slate-100">Rol Activo:</strong> {technicalInfo.activeRole}</div>
+                    <div><strong className="text-slate-100">Sección Activa:</strong> {technicalInfo.activeTab}</div>
+                    <div><strong className="text-slate-100">Resolución:</strong> {technicalInfo.screen}</div>
+                    <div><strong className="text-slate-100">URL:</strong> {technicalInfo.currentUrl}</div>
+                    <div className="truncate"><strong className="text-slate-100">Navegador:</strong> {technicalInfo.userAgent}</div>
                   </div>
                 )}
               </div>
@@ -502,7 +502,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                 <button
                   type="submit"
                   disabled={!title.trim() || !description.trim()}
-                  className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-lg shadow-amber-500/20 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                  className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-sm disabled:opacity-50 transition-all flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
                   <span>Enviar Reporte</span>
@@ -512,10 +512,10 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                   href={githubIssueUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-3 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-bold text-xs transition-colors flex items-center justify-center gap-2"
+                  className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition-colors flex items-center justify-center gap-2"
                   title="Abrir directamente un nuevo issue en GitHub"
                 >
-                  <ExternalLink className="w-4 h-4 text-amber-400" />
+                  <ExternalLink className="w-4 h-4 text-slate-300" />
                   <span>Abrir en GitHub Issues</span>
                 </a>
               </div>

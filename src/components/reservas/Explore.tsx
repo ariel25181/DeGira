@@ -12,14 +12,14 @@ const toggle = (xs: string[], x: string) => (xs.includes(x) ? xs.filter((y) => y
 export const ListingCard: React.FC<{ r: SearchResult; fav: boolean; onFav: () => void; onOpen: () => void }> = ({ r, fav, onFav, onOpen }) => (
   <Card className="space-y-2">
     <div className="flex gap-3">
-      {r.coverPhoto ? <img src={r.coverPhoto} alt="" className="h-20 w-20 rounded-xl object-cover" /> : <div className="h-20 w-20 rounded-xl bg-slate-800" />}
+      {r.coverPhoto ? <img src={r.coverPhoto} alt="" className="h-20 w-20 rounded-xl object-cover shrink-0" /> : <div className="h-20 w-20 rounded-xl bg-slate-800 border border-slate-700 shrink-0" />}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="truncate text-sm font-bold text-slate-100">{r.venueName}</h3>
-          <button aria-label={fav ? `Quitar ${r.venueName} de favoritos` : `Guardar ${r.venueName} en favoritos`} aria-pressed={fav} onClick={onFav} className={`text-xl leading-none ${fav ? 'text-red-400' : 'text-slate-500'}`}>{fav ? '♥' : '♡'}</button>
+          <h3 className="truncate text-sm font-bold text-white">{r.venueName}</h3>
+          <button aria-label={fav ? `Quitar ${r.venueName} de favoritos` : `Guardar ${r.venueName} en favoritos`} aria-pressed={fav} onClick={onFav} className={`text-xl leading-none ${fav ? 'text-amber-400' : 'text-slate-500 hover:text-slate-300'}`}>{fav ? '♥' : '♡'}</button>
         </div>
         <p className="text-xs text-slate-400">{r.neighborhood} · ★ {r.venueRating.toFixed(2)} ({r.venueReviewCount})</p>
-        <p className="text-xs text-amber-300">{fmtDateTime(r.startsAt)} – {fmtTime(r.endsAt)}</p>
+        <p className="text-xs font-semibold text-amber-400">{fmtDateTime(r.startsAt)} – {fmtTime(r.endsAt)}</p>
         <div className="mt-1 flex flex-wrap gap-1">
           {r.venueSuperhost && <Pill tone="amber">Superanfitrión</Pill>}
           <Pill tone={r.bookingMode === 'instant' ? 'green' : 'slate'}>{r.bookingMode === 'instant' ? 'Reserva instantánea' : 'Con aprobación'}</Pill>
@@ -27,8 +27,8 @@ export const ListingCard: React.FC<{ r: SearchResult; fav: boolean; onFav: () =>
         </div>
       </div>
     </div>
-    <div className="flex items-center justify-between">
-      <p className="text-base font-black text-slate-100">{ars(r.cachetArs)} <span className="text-[11px] font-normal text-slate-500">cachet</span></p>
+    <div className="flex items-center justify-between pt-1 border-t border-slate-800">
+      <p className="text-base font-black text-white">{ars(r.cachetArs)} <span className="text-[11px] font-normal text-slate-400">cachet</span></p>
       <Btn kind="ghost" aria-label={`Ver detalle de ${r.venueName}`} onClick={onOpen}>Ver detalle</Btn>
     </div>
   </Card>
@@ -74,11 +74,11 @@ export const ExploreView: React.FC<{ profile: Profile; onBooked: (bookingId: str
     <div className="space-y-3">
       <Card className="space-y-3">
         <Field label="Buscar"><input className={inputCls} placeholder="Bar, barrio o palabra" value={text} onChange={(e) => setText(e.target.value)} /></Field>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Barrios">
-          {BARRIOS.map((b) => <button key={b} aria-pressed={barrios.includes(b)} onClick={() => setBarrios(toggle(barrios, b))} className={`rounded-full px-2 py-1 text-[11px] ${barrios.includes(b) ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'}`}>{b}</button>)}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Barrios">
+          {BARRIOS.map((b) => <button key={b} aria-pressed={barrios.includes(b)} onClick={() => setBarrios(toggle(barrios, b))} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${barrios.includes(b) ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'}`}>{b}</button>)}
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Géneros">
-          {GENEROS.map((g) => <button key={g} aria-pressed={generos.includes(g)} onClick={() => setGeneros(toggle(generos, g))} className={`rounded-full px-2 py-1 text-[11px] ${generos.includes(g) ? 'bg-cyan-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'}`}>{g}</button>)}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Géneros">
+          {GENEROS.map((g) => <button key={g} aria-pressed={generos.includes(g)} onClick={() => setGeneros(toggle(generos, g))} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${generos.includes(g) ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'}`}>{g}</button>)}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Cachet mínimo"><input className={inputCls} inputMode="numeric" value={minC} onChange={(e) => setMinC(e.target.value.replace(/\D/g, ''))} /></Field>
@@ -88,7 +88,7 @@ export const ExploreView: React.FC<{ profile: Profile; onBooked: (bookingId: str
           <Field label="Modo de reserva"><select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as any)}><option value="">Todos</option><option value="instant">Reserva instantánea</option><option value="approval">Con aprobación</option></select></Field>
           <Field label="Ordenar por"><select className={inputCls} value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="date">Fecha</option><option value="cachet_desc">Mayor cachet</option><option value="rating_desc">Mejor calificados</option></select></Field>
         </div>
-        {isMusician && <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={hideBusy} onChange={(e) => setHideBusy(e.target.checked)} /> Ocultar fechas que se pisan con mis shows</label>}
+        {isMusician && <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={hideBusy} onChange={(e) => setHideBusy(e.target.checked)} className="rounded border-slate-700 bg-slate-950 text-amber-500" /> Ocultar fechas que se pisan con mis shows</label>}
         <div className="flex gap-2">
           <Btn className="flex-1" onClick={() => search(false)}>Buscar</Btn>
           {isMusician && <Btn kind="ghost" onClick={() => setNaming(!naming)}>Guardar búsqueda</Btn>}
@@ -99,7 +99,7 @@ export const ExploreView: React.FC<{ profile: Profile; onBooked: (bookingId: str
       {act.ok && <Banner kind="ok">{act.ok}</Banner>}
       {loading ? <Empty>Buscando fechas…</Empty> : results.length === 0 ? <Empty>No hay fechas con esos filtros. Probá ampliar la búsqueda o guardala para recibir un aviso.</Empty> : (
         <>
-          <p className="text-xs text-slate-500">{total} {total === 1 ? 'fecha disponible' : 'fechas disponibles'}</p>
+          <p className="text-xs text-slate-400">{total} {total === 1 ? 'fecha disponible' : 'fechas disponibles'}</p>
           {results.map((r) => <ListingCard key={r.id} r={r} fav={favs.has(r.id)} onFav={() => toggleFav(r)} onOpen={() => setOpen(r)} />)}
           {results.length < total && <Btn kind="ghost" className="w-full" onClick={() => search(true)}>Cargar más</Btn>}
         </>
@@ -123,24 +123,24 @@ export const ListingSheet: React.FC<{ r: SearchResult; profile: Profile; onClose
   };
   return (
     <Sheet title={r.venueName} onClose={onClose}>
-      <p className="text-sm text-amber-300">{fmtDateTime(r.startsAt)} – {fmtTime(r.endsAt)}</p>
+      <p className="text-sm font-semibold text-amber-400">{fmtDateTime(r.startsAt)} – {fmtTime(r.endsAt)}</p>
       <p className="text-xs text-slate-400">{r.address} · {r.neighborhood} · capacidad {r.capacity}</p>
       <div className="flex flex-wrap gap-1">{r.venueSuperhost && <Pill tone="amber">Superanfitrión</Pill>}<Pill tone={instant ? 'green' : 'slate'}>{instant ? 'Reserva instantánea' : 'Con aprobación del bar'}</Pill>{r.genres.map((g) => <Pill key={g} tone="cyan">{g}</Pill>)}</div>
-      {r.backline.length > 0 && <p className="text-xs text-slate-300"><strong>Backline:</strong> {r.backline.join(', ')}</p>}
+      {r.backline.length > 0 && <p className="text-xs text-slate-300"><strong className="text-white">Backline:</strong> {r.backline.join(', ')}</p>}
       {r.notes && <p className="text-xs text-slate-300">{r.notes}</p>}
-      <Card className="space-y-1 text-xs text-slate-300">
-        <p className="font-bold text-slate-100">Política de cancelación: {POLICY_LABEL[r.cancellationPolicy]}</p>
+      <Card className="space-y-1 text-xs text-slate-300 bg-slate-950/70">
+        <p className="font-bold text-white">Política de cancelación: {POLICY_LABEL[r.cancellationPolicy]}</p>
         <p>{POLICY_RULES[r.cancellationPolicy]}</p>
-        <p className="text-slate-500">Si cancela el músico, el bar recibe reembolso total.</p>
+        <p className="text-slate-400">Si cancela el músico, el bar recibe reembolso total.</p>
       </Card>
       {isMusician ? (
         <>
           {!instant && <Field label="Tu propuesta de cachet (ARS)" hint="Podés proponer otro monto; el bar decide si lo acepta."><input className={inputCls} inputMode="numeric" value={cachet} onChange={(e) => setCachet(e.target.value.replace(/\D/g, ''))} /></Field>}
-          <Card className="space-y-0.5 text-sm">
-            <div className="flex justify-between"><span className="text-slate-400">Cachet</span><span>{ars(price.cachet)}</span></div>
-            {fees.musicianFeeBps > 0 ? <div className="flex justify-between"><span className="text-slate-400">Comisión DeGira ({fees.musicianFeeBps / 100}%)</span><span>−{ars(price.musicianFee)}</span></div> : <div className="text-[11px] text-emerald-300">Sin comisión para vos</div>}
-            <div className="flex justify-between font-bold"><span>Vas a recibir</span><span>{ars(price.musicianReceives)}</span></div>
-            <p className="pt-1 text-[11px] text-slate-500">El pago queda retenido por DeGira y se libera cuando el show se realiza.</p>
+          <Card className="space-y-0.5 text-sm bg-slate-950/70">
+            <div className="flex justify-between"><span className="text-slate-400">Cachet</span><span className="text-white">{ars(price.cachet)}</span></div>
+            {fees.musicianFeeBps > 0 ? <div className="flex justify-between"><span className="text-slate-400">Comisión DeGira ({fees.musicianFeeBps / 100}%)</span><span className="text-white">−{ars(price.musicianFee)}</span></div> : <div className="text-[11px] font-semibold text-emerald-400">Sin comisión para vos</div>}
+            <div className="flex justify-between font-bold text-white"><span>Vas a recibir</span><span>{ars(price.musicianReceives)}</span></div>
+            <p className="pt-1 text-[11px] text-slate-400">El pago queda retenido por DeGira y se libera cuando el show se realiza.</p>
           </Card>
           <Field label="Mensaje para el bar (opcional)"><textarea className={inputCls} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {act.error && <Banner kind="error">{act.error}</Banner>}

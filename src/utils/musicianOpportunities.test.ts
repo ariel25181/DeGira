@@ -93,7 +93,8 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
     });
     assert.equal(unauthorized.ok, false);
 
-    const draftRes = createMusicianOpportunityState({
+    // Musicians cannot create paid opportunities under Cuenta y Orden
+    const paidRejected = createMusicianOpportunityState({
       actorMusicianId: 'mus-1',
       nowMs,
       input: {
@@ -111,19 +112,34 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
         estimatedCapacity: 80,
         publicEntryMode: 'paga',
         expectedTicketPriceARS: 9000,
+        expectedEconomicTerms: { remunerationMode: 'a_definir', currency: 'ARS' },
+        proposalsDeadlineAt: futureDeadline,
+        publishImmediately: false,
+      },
+    });
+    assert.equal(paidRejected.ok, false);
+
+    const draftRes = createMusicianOpportunityState({
+      actorMusicianId: 'mus-1',
+      nowMs,
+      input: {
+        musicianId: 'mus-1',
+        musicianName: 'Cuarteto Uno',
+        title: 'Noche de Jazz Modal',
+        description: 'Presentación de disco',
+        genreOrType: 'Jazz',
+        desiredDate: futureDate,
+        desiredStartTime: '21:00',
+        desiredEndTime: '23:00',
+        estimatedDurationMinutes: 90,
+        membersCount: 4,
+        technicalRequirements: '4 micrófonos, piano',
+        estimatedCapacity: 80,
+        publicEntryMode: 'gratuita',
+        expectedTicketPriceARS: 0,
         expectedEconomicTerms: {
-          remunerationMode: 'porcentaje_entradas',
-          percentageConfig: {
-            percentage: null,
-            isPendingNegotiation: true,
-            beneficiaryParty: 'musico',
-            calculationBase: 'ingresos_netos_cargos',
-            includeServiceFees: false,
-            promoTicketsPolicy: 'excluidas',
-            refundsPolicy: 'descontar_devoluciones',
-            settlementTiming: 'post_evento_24h',
-            currency: 'ARS',
-          },
+          remunerationMode: 'fijo',
+          fixedCachetARS: 60000,
           currency: 'ARS',
         },
         proposalsDeadlineAt: futureDeadline,
@@ -328,21 +344,10 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
         membersCount: 4,
         technicalRequirements: 'Sonido completo',
         estimatedCapacity: 100,
-        publicEntryMode: 'paga',
-        expectedTicketPriceARS: 10000,
+        publicEntryMode: 'gratuita',
+        expectedTicketPriceARS: 0,
         expectedEconomicTerms: {
-          remunerationMode: 'porcentaje_entradas',
-          percentageConfig: {
-            percentage: null,
-            isPendingNegotiation: true,
-            beneficiaryParty: 'musico',
-            calculationBase: 'ingresos_netos_cargos',
-            includeServiceFees: false,
-            promoTicketsPolicy: 'excluidas',
-            refundsPolicy: 'descontar_devoluciones',
-            settlementTiming: 'post_evento_24h',
-            currency: 'ARS',
-          },
+          remunerationMode: 'a_definir',
           currency: 'ARS',
         },
         proposalsDeadlineAt: futureDeadline,
@@ -621,7 +626,7 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
         proposedDates: [
           { id: 'd1', date: dateA, slots: [{ id: 's1', startTime: '21:00', endTime: '23:00' }] },
         ],
-        publicEntryMode: 'paga',
+        publicEntryMode: 'gratuita',
         expectedTicketPriceARS: 0,
         expectedEconomicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
         publishImmediately: true,
@@ -646,7 +651,7 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
           { id: 'd3', date: offsetIsoDate(13), slots: [{ id: 's3', startTime: '21:00', endTime: '23:00' }] },
           { id: 'd4', date: offsetIsoDate(14), slots: [{ id: 's4', startTime: '21:00', endTime: '23:00' }] },
         ],
-        publicEntryMode: 'paga',
+        publicEntryMode: 'gratuita',
         expectedTicketPriceARS: 0,
         expectedEconomicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
         publishImmediately: true,
@@ -681,7 +686,7 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
             slots: [{ id: 's3', startTime: '21:00', endTime: '23:00' }],
           },
         ],
-        publicEntryMode: 'paga',
+        publicEntryMode: 'gratuita',
         expectedTicketPriceARS: 0,
         expectedEconomicTerms: { remunerationMode: 'fijo', fixedCachetARS: 60000, currency: 'ARS' },
         publishImmediately: true,

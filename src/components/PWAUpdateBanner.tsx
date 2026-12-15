@@ -44,7 +44,7 @@ export const PWAUpdateBanner: React.FC = () => {
       data-testid="pwa-update-banner"
       role="status"
       aria-live="polite"
-      className="fixed top-14 left-1/2 -translate-x-1/2 z-[95] w-[calc(100%-1rem)] max-w-lg rounded-xl bg-gradient-to-r from-emerald-950/95 via-slate-900/95 to-amber-950/90 backdrop-blur-md border border-emerald-500/60 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-100"
+      className="fixed top-14 left-1/2 -translate-x-1/2 z-[95] w-[calc(100%-1rem)] max-w-lg rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700 shadow-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-100"
     >
       <div className="flex items-center gap-2 min-w-0">
         <RefreshCw className={`w-4 h-4 text-emerald-400 shrink-0 ${isUpdating ? 'animate-spin' : ''}`} />
@@ -58,7 +58,7 @@ export const PWAUpdateBanner: React.FC = () => {
           data-testid="pwa-update-reload-btn"
           disabled={isUpdating}
           onClick={handleApplyUpdate}
-          className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] transition-colors disabled:opacity-60"
+          className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition-colors disabled:opacity-60"
         >
           {isUpdating ? 'Actualizando...' : 'Actualizar ahora'}
         </button>
@@ -66,7 +66,7 @@ export const PWAUpdateBanner: React.FC = () => {
           type="button"
           aria-label="Ocultar aviso de actualización"
           onClick={() => setVisible(false)}
-          className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition-colors"
+          className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
         >
           <X className="w-3.5 h-3.5" />
         </button>

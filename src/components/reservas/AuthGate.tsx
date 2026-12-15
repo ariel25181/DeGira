@@ -22,13 +22,13 @@ const LoginForm: React.FC = () => {
   };
   return (
     <Card className="space-y-3 mt-4">
-      <h2 className="text-lg font-bold text-slate-100">{mode === 'login' ? 'Ingresá a DeGira' : 'Creá tu cuenta'}</h2>
+      <h2 className="text-lg font-bold text-white">{mode === 'login' ? 'Ingresá a DeGira' : 'Creá tu cuenta'}</h2>
       <p className="text-xs text-slate-400">Reservá fechas, cobrá tus shows y dejá reseñas verificadas.</p>
       <Field label="Email"><input className={inputCls} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
       <Field label="Contraseña"><input className={inputCls} type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
       {msg && <Banner kind="error">{msg}</Banner>}
       <Btn className="w-full" disabled={busy || !email || password.length < 6} onClick={submit}>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</Btn>
-      <button className="w-full text-xs text-amber-400" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setMsg(null); }}>
+      <button className="w-full text-xs font-semibold text-amber-400 hover:text-amber-300" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setMsg(null); }}>
         {mode === 'login' ? '¿No tenés cuenta? Crear una' : 'Ya tengo cuenta'}
       </button>
     </Card>
@@ -45,8 +45,8 @@ const Onboarding: React.FC = () => {
   if (req?.status === 'pendiente') {
     return (
       <Card className="space-y-2 mt-4">
-        <h2 className="text-lg font-bold text-slate-100">Estamos revisando tu perfil</h2>
-        <p className="text-sm text-slate-400">Recibimos tu solicitud como <strong>{req.displayName}</strong> ({req.role === 'bar' ? 'bar' : 'músico/banda'}). Te avisamos apenas esté verificado.</p>
+        <h2 className="text-lg font-bold text-white">Estamos revisando tu perfil</h2>
+        <p className="text-sm text-slate-300">Recibimos tu solicitud como <strong className="text-white">{req.displayName}</strong> ({req.role === 'bar' ? 'bar' : 'músico/banda'}). Te avisamos apenas esté verificado.</p>
         <Btn kind="ghost" onClick={refresh}>Actualizar estado</Btn>
         <Btn kind="ghost" onClick={signOut}>Cerrar sesión</Btn>
       </Card>
@@ -55,7 +55,7 @@ const Onboarding: React.FC = () => {
   const submit = () => run(async () => { await api.requestProfile({ role, displayName: name, neighborhood, address, bio, evidenceUrl: evidence }); await refresh(); });
   return (
     <Card className="space-y-3 mt-4">
-      <h2 className="text-lg font-bold text-slate-100">Contanos quién sos</h2>
+      <h2 className="text-lg font-bold text-white">Contanos quién sos</h2>
       {req?.status === 'rechazada' && <Banner kind="error">No pudimos verificar tu solicitud anterior{req.reviewerNote ? `: ${req.reviewerNote}` : '.'} Podés enviar una nueva.</Banner>}
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de perfil">
         <Btn kind={role === 'musico' ? 'primary' : 'ghost'} role="radio" aria-checked={role === 'musico'} onClick={() => setRole('musico')}>Soy músico o banda</Btn>
@@ -70,7 +70,7 @@ const Onboarding: React.FC = () => {
       <Field label="Enlace para verificarte (Instagram, YouTube, web)" hint="Debe empezar con https://"><input className={inputCls} value={evidence} onChange={(e) => setEvidence(e.target.value)} /></Field>
       {error && <Banner kind="error">{error}</Banner>}
       <Btn className="w-full" disabled={busy || name.trim().length < 2} onClick={submit}>Enviar solicitud</Btn>
-      <button className="w-full text-xs text-slate-500" onClick={signOut}>Cerrar sesión</button>
+      <button className="w-full text-xs text-slate-400 hover:text-white" onClick={signOut}>Cerrar sesión</button>
     </Card>
   );
 };

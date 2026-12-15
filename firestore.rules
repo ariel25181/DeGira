@@ -44,6 +44,24 @@ service cloud.firestore {
       return userId == 'user-pub-1' || userId == 'user-pub-2';
     }
 
+    function isValidPostShowConfirmation(conf) {
+      return conf is map
+        && conf.keys().hasAll([
+          'confirmed', 'outcome', 'description', 'confirmedAt', 'confirmedByUserId'
+        ])
+        && conf.keys().hasOnly([
+          'confirmed', 'outcome', 'description', 'confirmedAt', 'confirmedByUserId',
+          'notifiedMusiciansAt', 'notifiedAdminsAt'
+        ])
+        && conf.confirmed is bool
+        && conf.outcome in ['completed_ok', 'had_issues']
+        && conf.description is string && conf.description.size() <= 1000
+        && conf.confirmedAt is string && conf.confirmedAt.size() <= 60
+        && conf.confirmedByUserId is string && conf.confirmedByUserId.size() <= 128
+        && isOptionalBoundedString(conf, 'notifiedMusiciansAt', 60)
+        && isOptionalBoundedString(conf, 'notifiedAdminsAt', 60);
+    }
+
     // --- Validation Blueprints ---
     function isValidVenue(data) {
       return data.keys().hasAll([
@@ -53,7 +71,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'name', 'type', 'address', 'neighborhood', 'coverPhoto', 'photos',
           'bio', 'capacity', 'backline', 'acousticCharacteristics', 'hospitality',
-          'rating', 'reviewCount', 'ratingBreakdown', 'venueCbuAlias', 'ownerBarId', 'defaultRiderTemplate',
+          'rating', 'reviewCount', 'ratingBreakdown', 'venueCbuAlias', 'ownerBarId',
+          'cancellationPolicy', 'cuentaYOrdenEnabled', 'defaultRiderTemplate',
           'visibility', 'ownerUid', 'createdAtTimestamp', 'updatedAtTimestamp'
         ])
         && isValidId(data.id)
@@ -73,10 +92,82 @@ service cloud.firestore {
         && (!('ratingBreakdown' in data) || data.ratingBreakdown is map)
         && isOptionalBoundedString(data, 'venueCbuAlias', 120)
         && (!('ownerBarId' in data) || isValidId(data.ownerBarId))
+        && (!('cancellationPolicy' in data) || data.cancellationPolicy in ['flexible', 'moderada', 'estricta'])
+        && (!('cuentaYOrdenEnabled' in data) || data.cuentaYOrdenEnabled is bool)
         && (!('defaultRiderTemplate' in data) || data.defaultRiderTemplate is map)
         && data.visibility == 'public'
         && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
         && data.createdAtTimestamp is timestamp
+        && data.updatedAtTimestamp is timestamp;
+    }
+
+    function isValidVenueFiscalProfile(data) {
+      return data.keys().hasAll([
+          'venueId', 'ownerUserId', 'ownerFullName', 'ownerDni', 'ownerPhone',
+          'cuit', 'razonSocial', 'ivaCondition', 'puntoVenta',
+          'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
+          'mandateAccepted', 'updatedAt', 'ownerUid', 'updatedAtTimestamp'
+        ])
+        && data.keys().hasOnly([
+          'venueId', 'ownerUserId', 'ownerFullName', 'ownerDni', 'ownerPhone',
+          'cuit', 'razonSocial', 'ivaCondition', 'puntoVenta',
+          'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
+          'mandateAccepted', 'mandateAcceptedAt', 'address', 'neighborhood',
+          'capacity', 'photoCount', 'houseRules', 'backlineSummary',
+          'updatedAt', 'ownerUid', 'updatedAtTimestamp'
+        ])
+        && isValidId(data.venueId)
+        && data.ownerUserId is string && data.ownerUserId.size() >= 1 && data.ownerUserId.size() <= 128
+        && data.ownerFullName is string && data.ownerFullName.size() >= 1 && data.ownerFullName.size() <= 140
+        && data.ownerDni is string && data.ownerDni.size() >= 1 && data.ownerDni.size() <= 20
+        && data.ownerPhone is string && data.ownerPhone.size() >= 1 && data.ownerPhone.size() <= 40
+        && data.cuit is string && data.cuit.size() >= 1 && data.cuit.size() <= 20
+        && data.razonSocial is string && data.razonSocial.size() >= 1 && data.razonSocial.size() <= 160
+        && data.ivaCondition in ['responsable_inscripto', 'monotributo', 'exento', 'consumidor_final']
+        && data.puntoVenta is string && data.puntoVenta.size() >= 1 && data.puntoVenta.size() <= 10
+        && data.payoutCbuOrAlias is string && data.payoutCbuOrAlias.size() >= 1 && data.payoutCbuOrAlias.size() <= 80
+        && data.payoutHolderName is string && data.payoutHolderName.size() >= 1 && data.payoutHolderName.size() <= 140
+        && data.defaultCancellationPolicy in ['flexible', 'moderada', 'estricta']
+        && data.mandateAccepted is bool
+        && isOptionalBoundedString(data, 'mandateAcceptedAt', 60)
+        && isOptionalBoundedString(data, 'address', 200)
+        && isOptionalBoundedString(data, 'neighborhood', 80)
+        && (!('capacity' in data) || (data.capacity is number && data.capacity >= 0 && data.capacity <= 10000))
+        && (!('photoCount' in data) || (data.photoCount is number && data.photoCount >= 0 && data.photoCount <= 50))
+        && isOptionalBoundedString(data, 'houseRules', 500)
+        && isOptionalBoundedString(data, 'backlineSummary', 400)
+        && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 60
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.updatedAtTimestamp is timestamp;
+    }
+
+    function isValidMusicianTrustProfile(data) {
+      return data.keys().hasAll([
+          'musicianId', 'ownerUserId', 'responsibleFullName', 'dni', 'phone',
+          'streamingOrSocialUrl', 'technicalRiderSummary', 'payoutAccountType',
+          'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil', 'trustAccepted',
+          'updatedAt', 'ownerUid', 'updatedAtTimestamp'
+        ])
+        && data.keys().hasOnly([
+          'musicianId', 'ownerUserId', 'responsibleFullName', 'dni', 'phone',
+          'streamingOrSocialUrl', 'technicalRiderSummary', 'payoutAccountType',
+          'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil', 'trustAccepted',
+          'updatedAt', 'ownerUid', 'updatedAtTimestamp'
+        ])
+        && isValidId(data.musicianId)
+        && data.ownerUserId is string && data.ownerUserId.size() >= 1 && data.ownerUserId.size() <= 128
+        && data.responsibleFullName is string && data.responsibleFullName.size() >= 1 && data.responsibleFullName.size() <= 140
+        && data.dni is string && data.dni.size() >= 1 && data.dni.size() <= 20
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40
+        && data.streamingOrSocialUrl is string && data.streamingOrSocialUrl.size() <= 300
+        && data.technicalRiderSummary is string && data.technicalRiderSummary.size() <= 500
+        && data.payoutAccountType in ['mercadopago', 'banco']
+        && data.payoutCbuOrAlias is string && data.payoutCbuOrAlias.size() >= 1 && data.payoutCbuOrAlias.size() <= 80
+        && data.payoutHolderName is string && data.payoutHolderName.size() >= 1 && data.payoutHolderName.size() <= 140
+        && data.payoutCuil is string && data.payoutCuil.size() >= 1 && data.payoutCuil.size() <= 20
+        && data.trustAccepted is bool
+        && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 60
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
         && data.updatedAtTimestamp is timestamp;
     }
 
@@ -96,7 +187,8 @@ service cloud.firestore {
           'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
           'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
           'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
-          'cancelledAt', 'lastActionAt', 'lastActionSummary', 'lastActionActor',
+          'cancelledAt', 'cancellationPolicy', 'mpEscrowCustody', 'postShowConfirmation', 'barInvoices',
+          'lastActionAt', 'lastActionSummary', 'lastActionActor',
           'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp'
         ])
         && isValidId(data.id)
@@ -142,6 +234,10 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'cachetPaidAt', 60)
         && isOptionalBoundedString(data, 'feedbackSentAt', 60)
         && isOptionalBoundedString(data, 'cancelledAt', 60)
+        && (!('cancellationPolicy' in data) || data.cancellationPolicy in ['flexible', 'moderada', 'estricta'])
+        && (!('mpEscrowCustody' in data) || data.mpEscrowCustody is bool)
+        && (!('postShowConfirmation' in data) || isValidPostShowConfirmation(data.postShowConfirmation))
+        && (!('barInvoices' in data) || (data.barInvoices is list && data.barInvoices.size() <= 50 && (data.barInvoices.size() == 0 || data.barInvoices[0] is map)))
         && isOptionalBoundedString(data, 'lastActionAt', 60)
         && isOptionalBoundedString(data, 'lastActionSummary', 240)
         && isOptionalBoundedString(data, 'lastActionActor', 140)
@@ -211,6 +307,7 @@ service cloud.firestore {
           'paymentMethod', 'mpPaymentId', 'mpStatus', 'mpStatusDetail', 'mpPaidAt',
           'receiptImage', 'receiptUploadTime', 'receiptOcrNotes',
           'qrTicketCode', 'qrEmailSent', 'checkInStatus', 'checkedInAt', 'rejectionReason',
+          'refundStatus', 'refundAmountARS', 'refundId', 'cancelledAt', 'cancelledBy',
           'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp'
         ])
         && isValidId(data.id)
@@ -244,6 +341,11 @@ service cloud.firestore {
         && (!('checkInStatus' in data) || data.checkInStatus in ['pending', 'checked_in'])
         && isOptionalBoundedString(data, 'checkedInAt', 60)
         && isOptionalBoundedString(data, 'rejectionReason', 300)
+        && (!('refundStatus' in data) || data.refundStatus in ['none', 'partial', 'full'])
+        && (!('refundAmountARS' in data) || (data.refundAmountARS is number && data.refundAmountARS >= 0))
+        && isOptionalBoundedString(data, 'refundId', 128)
+        && isOptionalBoundedString(data, 'cancelledAt', 60)
+        && (!('cancelledBy' in data) || data.cancelledBy in ['buyer', 'bar'])
         && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
         && data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 60
         && data.createdAtTimestamp is timestamp
@@ -434,7 +536,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'type', 'address', 'neighborhood', 'coverPhoto', 'photos',
           'bio', 'capacity', 'backline', 'acousticCharacteristics', 'hospitality',
-          'venueCbuAlias', 'defaultRiderTemplate', 'updatedAtTimestamp'
+          'venueCbuAlias', 'cancellationPolicy', 'cuentaYOrdenEnabled', 'defaultRiderTemplate', 'updatedAtTimestamp'
         ]);
       allow delete: if isSignedIn()
         && isValidId(venueId)
@@ -443,6 +545,50 @@ service cloud.firestore {
           || isDemoVenueId(existing().id)
           || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
         );
+    }
+
+    // Private Bar Host Onboarding, Fiscal & Cuenta y Orden Profiles (Strict PII Isolation: ownerUid ONLY)
+    match /venueFiscalProfiles/{venueId} {
+      allow get: if isSignedIn() && isValidId(venueId) && (resource == null || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(venueId)
+        && isValidVenueFiscalProfile(incoming())
+        && incoming().venueId == venueId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().updatedAtTimestamp == request.time;
+      allow update: if isSignedIn()
+        && isValidId(venueId)
+        && isValidVenueFiscalProfile(incoming())
+        && incoming().venueId == existing().venueId
+        && incoming().ownerUid == existing().ownerUid
+        && existing().ownerUid == request.auth.uid
+        && incoming().updatedAtTimestamp == request.time;
+      allow delete: if isSignedIn()
+        && isValidId(venueId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // Private Musician Trust & Payout Profiles (Strict PII Isolation: ownerUid ONLY)
+    match /musicianTrustProfiles/{musicianId} {
+      allow get: if isSignedIn() && isValidId(musicianId) && (resource == null || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(musicianId)
+        && isValidMusicianTrustProfile(incoming())
+        && incoming().musicianId == musicianId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().updatedAtTimestamp == request.time;
+      allow update: if isSignedIn()
+        && isValidId(musicianId)
+        && isValidMusicianTrustProfile(incoming())
+        && incoming().musicianId == existing().musicianId
+        && incoming().ownerUid == existing().ownerUid
+        && existing().ownerUid == request.auth.uid
+        && incoming().updatedAtTimestamp == request.time;
+      allow delete: if isSignedIn()
+        && isValidId(musicianId)
+        && existing().ownerUid == request.auth.uid;
     }
 
     // Event Proposals
@@ -467,24 +613,26 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == existing().createdAtTimestamp
         && incoming().updatedAtTimestamp == request.time
         && (
-          // Action 1: Bar Owner or shared test Bar Account manages active event (including archiving/cancelling)
+          // Action 1: Bar Owner or shared test Bar Account manages active event (including archiving/cancelling, post-show & invoices)
           (
             existing().status != 'archivado'
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'slots', 'status', 'isDirectEvent', 'venuePhoto', 'demoLinks', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
-              'feedbackSentAt', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
+              'feedbackSentAt', 'cancelledAt', 'refundsARS', 'cancellationPolicy', 'mpEscrowCustody',
+              'postShowConfirmation', 'barInvoices', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
           )
           ||
-          // Action 1b: Bar post-show settlement/feedback on already-archived event (strictly read-only slots/status/capacity)
+          // Action 1b: Bar post-show confirmation, manual invoice entry & settlement on already-archived event (strictly read-only slots/status/capacity)
           (
             existing().status == 'archivado'
             && incoming().status == 'archivado'
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'cachetPaid', 'cachetPaidAt', 'feedbackSentAt', 'lastActionAt',
+              'cachetPaid', 'cachetPaidAt', 'feedbackSentAt', 'refundsARS',
+              'postShowConfirmation', 'barInvoices', 'lastActionAt',
               'lastActionSummary', 'lastActionActor', 'updatedAtTimestamp'
             ])
           )
@@ -682,12 +830,13 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == existing().createdAtTimestamp
         && incoming().updatedAtTimestamp == request.time
         && (
-          // Action 1: Spectator uploads receipt, cancels, or expires (NEVER self-confirm transferencia)
+          // Action 1: Spectator uploads receipt, cancels (Airbnb policy refund), or expires (NEVER self-confirm transferencia)
           (
             (existing().ownerUid == request.auth.uid || isDemoPublicUserId(existing().userId))
             && incoming().status in ['pendiente_pago', 'comprobante_subido', 'expirada', 'cancelada']
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'paymentMethod', 'receiptImage', 'receiptUploadTime', 'receiptOcrNotes', 'updatedAtTimestamp'
+              'status', 'paymentMethod', 'receiptImage', 'receiptUploadTime', 'receiptOcrNotes',
+              'refundStatus', 'refundAmountARS', 'refundId', 'cancelledAt', 'cancelledBy', 'updatedAtTimestamp'
             ])
           )
           ||
@@ -707,7 +856,7 @@ service cloud.firestore {
             ])
           )
           ||
-          // Action 2: Host Bar confirms/rejects payment or records QR check-in
+          // Action 2: Host Bar confirms/rejects/cancels with refund or records QR check-in
           (
             (
               existing().venueOwnerUid == request.auth.uid
@@ -718,7 +867,8 @@ service cloud.firestore {
             && incoming().status in ['comprobante_subido', 'confirmada', 'cancelada']
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'qrTicketCode', 'qrEmailSent', 'checkInStatus',
-              'checkedInAt', 'rejectionReason', 'updatedAtTimestamp'
+              'checkedInAt', 'rejectionReason', 'refundStatus', 'refundAmountARS',
+              'refundId', 'cancelledAt', 'cancelledBy', 'updatedAtTimestamp'
             ])
           )
         );

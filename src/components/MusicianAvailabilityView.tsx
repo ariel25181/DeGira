@@ -71,35 +71,30 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
   return (
     <div className="space-y-5 pb-24">
       {/* Banner */}
-      <div className="bg-gradient-to-br from-cyan-950/40 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-            <Clock className="w-3.5 h-3.5 mr-1" />
-            Tablón de Disponibilidad • Función 2
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Tablón de Disponibilidad</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display tracking-tight">
+              Músicos Disponibles para Tocar en CABA
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
+              Publicaciones activas de bandas y solistas disponibles para fechas en vivo.
+            </p>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-100 font-display">
-            Músicos Disponibles para Tocar en CABA
-          </h1>
-          <p className="text-xs text-slate-400 max-w-md leading-relaxed">
-            Los músicos publican sus fechas libres para que los bares y restaurantes los contacten y les propongan tocar.
-          </p>
 
-          {/* Action based on role */}
-          <div className="pt-2">
-            {role === 'musico' ? (
-              <button
-                onClick={onOpenPublishModal}
-                className="py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-400 hover:to-cyan-500 text-slate-950 font-bold rounded-xl text-xs shadow-lg shadow-cyan-500/20 transition-all flex items-center space-x-2"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Publicar Fecha Libre ({currentMusician?.stageName})</span>
-              </button>
-            ) : (
-              <p className="text-xs text-slate-400">
-                Publicaciones activas de músicos y bandas disponibles en CABA.
-              </p>
-            )}
-          </div>
+          {role === 'musico' && (
+            <button
+              onClick={onOpenPublishModal}
+              className="min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-full text-xs shadow-sm transition-colors flex items-center gap-2 shrink-0 self-start sm:self-center"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Publicar Fecha Libre ({currentMusician?.stageName})</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -107,17 +102,17 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
       <div className="space-y-2">
         <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
           <span>Filtrar por Barrio</span>
-          <span className="text-cyan-400">{selectedNeighborhood}</span>
+          <span className="text-amber-400 font-bold">{selectedNeighborhood}</span>
         </div>
-        <div className="flex space-x-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex space-x-2 overflow-x-auto pb-1 no-scrollbar">
           {NEIGHBORHOODS.map((hood) => (
             <button
               key={hood}
               onClick={() => setSelectedNeighborhood(hood)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
                 selectedNeighborhood === hood
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-500'
-                  : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-slate-700'
+                  ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-sm'
+                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-600'
               }`}
             >
               {hood}
@@ -129,11 +124,11 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
       {/* Availabilities List */}
       <div className="space-y-4">
         {filteredItems.length === 0 ? (
-          <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800 p-6 space-y-2">
-            <p className="text-slate-300 font-medium">
+          <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
+            <p className="text-slate-200 font-medium">
               No hay músicos con fecha libre para esos filtros.
             </p>
-            <p className="text-xs text-slate-500">Probá seleccionando "Todos" los barrios.</p>
+            <p className="text-xs text-slate-400">Probá seleccionando "Todos" los barrios.</p>
           </div>
         ) : (
           filteredItems.map((item) => {
@@ -144,10 +139,10 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
             return (
               <div
                 key={item.id}
-                className={`bg-slate-900/90 border rounded-2xl overflow-hidden transition-all ${
+                className={`bg-slate-900 border rounded-2xl overflow-hidden transition-all shadow-lg ${
                   item.status === 'reservado'
-                    ? 'border-emerald-500/30 bg-slate-900/40'
-                    : 'border-slate-800 hover:border-cyan-500/40 shadow-md'
+                    ? 'border-emerald-500/40 bg-slate-900'
+                    : 'border-slate-800 hover:border-cyan-500/40'
                 }`}
               >
                 {/* Header Card */}
@@ -164,7 +159,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                         <div className="flex items-center space-x-1.5">
                           <h3
                             onClick={() => onViewMusician(item.musicianId)}
-                            className="font-bold text-slate-100 text-base font-display hover:text-cyan-400 cursor-pointer transition-colors"
+                            className="font-bold text-white text-base font-display hover:text-cyan-400 cursor-pointer transition-colors"
                           >
                             {item.musicianName}
                           </h3>
@@ -180,20 +175,20 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                       </div>
                     </div>
 
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-950/50 text-cyan-300 border border-cyan-500/30">
                       Fecha Disponible
                     </span>
                   </div>
 
                   {/* Date & Time Slot */}
-                  <div className="grid grid-cols-2 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800/80 text-xs">
+                  <div className="grid grid-cols-2 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
                     <div className="flex items-center space-x-2">
                       <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
                       <div>
                         <span className="text-slate-400 block text-[10px] uppercase font-semibold">
                           Día Libre
                         </span>
-                        <span className="font-bold text-slate-200">
+                        <span className="font-bold text-slate-100">
                           {formatDateBA(item.date)}
                         </span>
                       </div>
@@ -205,7 +200,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                         <span className="text-slate-400 block text-[10px] uppercase font-semibold">
                           Franja
                         </span>
-                        <span className="font-bold text-slate-200 capitalize">
+                        <span className="font-bold text-slate-100 capitalize">
                           {item.timeSlot === 'todo_el_dia' ? 'Todo el día' : item.timeSlot}
                         </span>
                       </div>
@@ -213,7 +208,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                   </div>
 
                   {/* Cachet expectation & Message */}
-                  <div className="p-3 bg-slate-950/50 rounded-xl border border-slate-800/80 space-y-2 text-xs">
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-2 text-xs">
                     <div className="flex justify-between items-center">
                       <span className="text-slate-400">Caché pretendido por la banda:</span>
                       <span className="font-bold text-emerald-400 text-sm">
@@ -228,13 +223,13 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                       </span>
                     </div>
 
-                    <p className="text-slate-300 italic text-xs pt-1 border-t border-slate-800/80">
+                    <p className="text-slate-300 italic text-xs pt-1 border-t border-slate-800">
                       "{item.message}"
                     </p>
                   </div>
 
                   {/* Footer & Actions */}
-                  <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-800/80">
+                  <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-800">
                     <button
                       onClick={() => toggleExpand(item.id)}
                       className="text-xs text-slate-400 hover:text-slate-200 flex items-center space-x-1"
@@ -269,7 +264,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                           className={`py-2 px-4 font-bold rounded-xl text-xs transition-all flex items-center space-x-1.5 ${
                             hasPendingOfferFromVenue
                               ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed'
-                              : 'bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-400 hover:to-purple-500 text-slate-950 shadow-md'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md'
                           }`}
                         >
                           <Building2 className="w-3.5 h-3.5" />
@@ -291,18 +286,18 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
 
                 {/* Expanded Section: Direct Offers from Bars (Musician can accept or reject) */}
                 {isExpanded && (
-                  <div className="p-4 bg-slate-950 border-t border-slate-800 space-y-3 animate-in fade-in duration-150">
+                  <div className="p-4 bg-slate-950/70 border-t border-slate-800 space-y-3 animate-in fade-in duration-150">
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
                       <span>Propuestas recibidas de bares ({item.directOffers.length}):</span>
                       {isOwner && (
-                        <span className="text-cyan-400 text-[11px]">
+                        <span className="text-cyan-300 text-[11px]">
                           Como músico podés aceptar la propuesta
                         </span>
                       )}
                     </div>
 
                     {item.directOffers.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-3 text-center">
+                      <p className="text-xs text-slate-400 py-3 text-center">
                         Todavía no hay ofertas de bares para esta fecha. Los bares de la zona te contactarán pronto.
                       </p>
                     ) : (
@@ -312,9 +307,9 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                             key={offer.id}
                             className={`p-3 rounded-xl border text-xs space-y-2 ${
                               offer.status === 'aceptada'
-                                ? 'bg-emerald-950/20 border-emerald-500/40'
+                                ? 'bg-emerald-950/30 border-emerald-500/30'
                                 : offer.status === 'rechazada'
-                                ? 'bg-slate-900/40 border-slate-800 opacity-60'
+                                ? 'bg-slate-900 border-slate-800 opacity-60'
                                 : 'bg-slate-900 border-slate-800'
                             }`}
                           >
@@ -324,12 +319,12 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                                   src={offer.venueAvatar}
                                   alt={offer.venueName}
                                   onClick={() => onViewVenue(offer.venueId)}
-                                  className="w-9 h-9 rounded-xl object-cover border border-purple-500/40 cursor-pointer hover:border-purple-400"
+                                  className="w-9 h-9 rounded-xl object-cover border border-amber-500/30 cursor-pointer hover:border-amber-400"
                                 />
                                 <div>
                                   <div
                                     onClick={() => onViewVenue(offer.venueId)}
-                                    className="font-bold text-slate-100 hover:text-purple-400 cursor-pointer"
+                                    className="font-bold text-white hover:text-amber-400 cursor-pointer"
                                   >
                                     {offer.venueName}
                                   </div>
@@ -346,10 +341,10 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                                 <span
                                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5 ${
                                     offer.status === 'aceptada'
-                                      ? 'bg-emerald-500/20 text-emerald-400'
+                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                                       : offer.status === 'rechazada'
-                                      ? 'bg-rose-500/20 text-rose-400'
-                                      : 'bg-purple-500/20 text-purple-400'
+                                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                      : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                                   }`}
                                 >
                                   {offer.status === 'aceptada'
@@ -361,7 +356,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                               </div>
                             </div>
 
-                            <p className="text-slate-300 italic text-[11px] bg-slate-950/60 p-2 rounded-lg border border-slate-800/80">
+                            <p className="text-slate-300 italic text-[11px] bg-slate-950/70 p-2 rounded-lg border border-slate-800">
                               "{offer.note}"
                             </p>
 
@@ -377,7 +372,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                                 </button>
                                 <button
                                   onClick={() => rejectDirectOffer(item.id, offer.id)}
-                                  className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-rose-400 rounded-lg text-xs font-semibold"
+                                  className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-rose-400 rounded-lg text-xs font-semibold"
                                 >
                                   Rechazar
                                 </button>

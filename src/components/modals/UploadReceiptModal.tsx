@@ -163,27 +163,27 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
         <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
               <Upload className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-100">
+              <h3 className="text-base font-bold text-white">
                 Subir Comprobante de Pago
               </h3>
               <p className="text-xs text-slate-400">
-                Código del evento: <span className="font-mono text-amber-400 font-bold">{reservation.eventCode}</span>
+                Código del evento: <span className="font-mono text-amber-300 font-bold">{reservation.eventCode}</span>
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-100"
+            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -191,24 +191,24 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
 
         {/* Content */}
         <div className="p-5 space-y-4 text-xs text-slate-300">
-          <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-            <div className="flex justify-between">
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-1.5">
+            <div className="flex justify-between gap-2">
               <span className="text-slate-400">Show:</span>
-              <strong className="text-slate-200">{reservation.eventTitle}</strong>
+              <strong className="text-white text-right">{reservation.eventTitle}</strong>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-slate-400">Lugar:</span>
-              <strong className="text-slate-200">{reservation.venueName}</strong>
+              <strong className="text-white text-right">{reservation.venueName}</strong>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-slate-400">Total a pagar:</span>
-              <strong className="text-amber-400 font-bold text-sm">{formatARS(reservation.totalARS)}</strong>
+              <strong className="text-emerald-400 font-bold text-sm">{formatARS(reservation.totalARS)}</strong>
             </div>
           </div>
 
           {/* Alias y CBU del Bar con Copia 1-Tap y Acceso Rápido */}
-          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="text-[10px] uppercase font-bold text-amber-400 block tracking-wider">
                   Alias Oficial del Bar
@@ -224,8 +224,8 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
                   copiedAlias
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-black'
                 }`}
               >
                 {copiedAlias ? (
@@ -247,7 +247,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
                 href="https://www.mercadopago.com.ar/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 py-1.5 px-2 bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg text-center font-bold text-[11px] transition flex items-center justify-center gap-1"
+                className="flex-1 py-1.5 px-2 bg-[#009EE3] hover:bg-[#0082BC] text-white rounded-lg text-center font-bold text-[11px] transition flex items-center justify-center gap-1 shadow-sm"
               >
                 <span>Pagar con Mercado Pago</span>
                 <ExternalLink className="w-3 h-3" />
@@ -259,7 +259,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
                   setCopiedAlias(true);
                   setTimeout(() => setCopiedAlias(false), 2000);
                 }}
-                className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-medium text-[11px] transition"
+                className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg font-medium text-[11px] transition"
               >
                 Copiar CBU / CVU
               </button>
@@ -268,14 +268,14 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
 
           {/* Upload Box */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-300">
+            <label className="block text-xs font-semibold text-white">
               Seleccionar foto o captura del comprobante:
             </label>
 
-            <div className="border-2 border-dashed border-slate-700 hover:border-amber-500/60 rounded-2xl p-4 text-center bg-slate-950/60 transition-colors">
+            <div className="border-2 border-dashed border-slate-700 hover:border-amber-500/60 rounded-2xl p-4 text-center bg-slate-950/70 transition-colors">
               {imagePreview ? (
                 <div className="space-y-3">
-                  <div className="max-h-52 overflow-hidden rounded-xl border border-slate-800">
+                  <div className="max-h-52 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
                     <img
                       src={imagePreview}
                       alt="Vista previa del comprobante"
@@ -283,7 +283,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
                     />
                   </div>
                   <div className="flex justify-center gap-2">
-                    <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] transition-colors">
+                    <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-[11px] transition-colors">
                       Cambiar imagen
                       <input
                         type="file"
@@ -296,11 +296,11 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
                 </div>
               ) : (
                 <div className="py-4 space-y-2">
-                  <Upload className="w-8 h-8 text-slate-500 mx-auto" />
+                  <Upload className="w-8 h-8 text-slate-400 mx-auto" />
                   <p className="text-xs text-slate-400">
                     Arrastrá tu comprobante o hacé clic para buscar
                   </p>
-                  <label className="inline-block cursor-pointer px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors shadow-md">
+                  <label className="inline-block cursor-pointer px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-colors shadow-sm">
                     Elegir imagen de galería
                     <input
                       type="file"
@@ -328,7 +328,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
 
           {/* Gemini AI Reading State */}
           {isAnalyzing && (
-            <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2.5 text-amber-300">
+            <div className="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl flex items-center gap-2.5 text-amber-300">
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               <span>Leyendo comprobante con Gemini para validar código {reservation.eventCode}…</span>
             </div>
@@ -339,8 +339,8 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
             <div
               className={`p-3.5 rounded-xl border space-y-1.5 ${
                 ocrResult.status === 'valido'
-                  ? 'bg-emerald-950/20 border-emerald-500/40 text-emerald-300'
-                  : 'bg-amber-950/20 border-amber-500/40 text-amber-300'
+                  ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
               }`}
             >
               <div className="flex items-center gap-2 font-bold text-xs">
@@ -368,7 +368,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-colors"
+            className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition-colors"
           >
             Cancelar
           </button>
@@ -377,7 +377,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
             type="button"
             disabled={!imagePreview || isAnalyzing}
             onClick={handleSubmit}
-            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
           >
             <span>Enviar al Bar</span>
             <ArrowRight className="w-4 h-4" />

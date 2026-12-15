@@ -374,7 +374,7 @@ export async function processMercadoPagoPaymentOnServer(
   // Block deferred offline cash methods that cannot clear within the 8-minute reservation hold
   if (['rapipago', 'pagofacil', 'bapropagos', 'cargavirtual', 'cobroexpress'].includes(paymentMethodId.toLowerCase())) {
     throw new MercadoPagoHttpError(
-      'Las entradas requieren acreditación inmediata (tarjeta o dinero en cuenta de Mercado Pago).',
+      'Las entradas requieren acreditación inmediata con tarjeta de crédito o débito en Mercado Pago.',
       400
     );
   }
@@ -1014,3 +1014,85 @@ export async function verifyMercadoPagoPaymentForReservationOnServer(
     message: mapMercadoPagoStatusToSpanish(status, statusDetail),
   };
 }
+
+export interface RefundMercadoPagoPaymentInput {
+  paymentId: string;
+  reservationId?: string;
+  amountARS?: number;
+  reason?: string;
+}
+
+export interface RefundMercadoPagoPaymentResult {
+  ok: boolean;
+  refundId?: string;
+  paymentId: string;
+  amountARS?: number;
+  status: string;
+  message: string;
+}
+
+export async function refundMercadoPagoPaymentOnServer(
+  input: RefundMercadoPagoPaymentInput,
+  fetchImpl: typeof fetch = fetch
+): Promise<RefundMercadoPagoPaymentResult> {
+  const paymentId = String(input.paymentId || '').trim();
+  if (!/^[0-9a-zA-Z_-]{1,64}$/.test(paymentId)) {
+    throw new MercadoPagoHttpError('Identificador de pago Mercado Pago inválido.', 400);
+  }
+
+  const accessToken = (process.env.MP_ACCESS_TOKEN || '').trim();
+  if (!accessToken) {
+    throw new MercadoPagoHttpError(
+      'MP_ACCESS_TOKEN no está configurado en el servidor para ejecutar devoluciones online.',
+      503
+    );
+  }
+
+  const amount =
+    input.amountARS !== undefined && Number.isFinite(Number(input.amountARS)) && Number(input.amountARS) > 0
+      ? Math.round(Number(input.amountARS))
+      : undefined;
+
+  const idempotencyKey = crypto
+    .createHash('sha256')
+    .update(`refund:${paymentId}:${input.reservationId || ''}:${amount ?? 'full'}`)
+    .digest('hex')
+    .slice(0, 48);
+
+  const refundResp = await fetchImpl(
+    `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'X-Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(amount ? { amount } : {}),
+    }
+  );
+
+  const refundData: any = await refundResp.json().catch(() => ({}));
+  if (!refundResp.ok) {
+    const errMsg =
+      refundData?.message ||
+      refundData?.cause?.[0]?.description ||
+      'No se pudo procesar el reembolso en Mercado Pago.';
+    throw new MercadoPagoHttpError(
+      errMsg,
+      refundResp.status >= 400 && refundResp.status < 500 ? refundResp.status : 502
+    );
+  }
+
+  return {
+    ok: true,
+    refundId: refundData?.id ? String(refundData.id) : undefined,
+    paymentId,
+    amountARS: Number(refundData?.amount) || amount,
+    status: String(refundData?.status || 'approved'),
+    message: amount
+      ? `Reembolso de $${amount.toLocaleString('es-AR')} procesado en Mercado Pago.`
+      : 'Reembolso total procesado en Mercado Pago.',
+  };
+}
+

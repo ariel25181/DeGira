@@ -20,6 +20,7 @@ import {
 } from '../../types/index.ts';
 import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
+import { canMusicianUseEntryMode } from '../../domain/cuentaYOrdenRules.ts';
 import type { OpportunityPrefillDraft } from '../../utils/directEvents.ts';
 
 interface CreateMusicianOpportunityModalProps {
@@ -59,21 +60,12 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
     makeDefaultProposedDates()
   );
 
-  const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('paga');
-  const [expectedTicketPriceARS, setExpectedTicketPriceARS] = useState<number>(8000);
+  const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('a_la_gorra');
+  const [expectedTicketPriceARS, setExpectedTicketPriceARS] = useState<number>(0);
   const [economicTerms, setEconomicTerms] = useState<EconomicTerms>({
-    remunerationMode: 'porcentaje_entradas',
-    percentageConfig: {
-      percentage: 70,
-      isPendingNegotiation: false,
-      beneficiaryParty: 'musico',
-      calculationBase: 'ingresos_brutos',
-      includeServiceFees: false,
-      promoTicketsPolicy: 'excluidas',
-      refundsPolicy: 'descontar_devoluciones',
-      settlementTiming: 'post_evento_24h',
-      currency: 'ARS',
-    },
+    remunerationMode: 'a_la_gorra',
+    fixedCachetARS: 0,
+    hatEnabled: true,
     currency: 'ARS',
   });
 
@@ -92,9 +84,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           ? initialDraft.proposedDates
           : makeDefaultProposedDates()
       );
-      setPublicEntryMode(initialDraft.publicEntryMode);
-      setExpectedTicketPriceARS(initialDraft.expectedTicketPriceARS);
-      setEconomicTerms(initialDraft.expectedEconomicTerms);
+      const safeEntry: PublicEntryMode =
+        initialDraft.publicEntryMode === 'gratuita' ? 'gratuita' : 'a_la_gorra';
+      setPublicEntryMode(safeEntry);
+      setExpectedTicketPriceARS(0);
+      setEconomicTerms(
+        initialDraft.expectedEconomicTerms.remunerationMode === 'fijo'
+          ? initialDraft.expectedEconomicTerms
+          : { remunerationMode: 'a_la_gorra', fixedCachetARS: 0, hatEnabled: true, currency: 'ARS' }
+      );
       return;
     }
     setTitle('');
@@ -104,21 +102,12 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
     );
     setDemoLinks(['']);
     setProposedDates(makeDefaultProposedDates());
-    setPublicEntryMode('paga');
-    setExpectedTicketPriceARS(8000);
+    setPublicEntryMode('a_la_gorra');
+    setExpectedTicketPriceARS(0);
     setEconomicTerms({
-      remunerationMode: 'porcentaje_entradas',
-      percentageConfig: {
-        percentage: 70,
-        isPendingNegotiation: false,
-        beneficiaryParty: 'musico',
-        calculationBase: 'ingresos_brutos',
-        includeServiceFees: false,
-        promoTicketsPolicy: 'excluidas',
-        refundsPolicy: 'descontar_devoluciones',
-        settlementTiming: 'post_evento_24h',
-        currency: 'ARS',
-      },
+      remunerationMode: 'a_la_gorra',
+      fixedCachetARS: 0,
+      hatEnabled: true,
       currency: 'ARS',
     });
   }, [isOpen, currentMusician, initialDraft]);
@@ -185,12 +174,11 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   const handleAction = (publishImmediately: boolean) => {
     setFormError(null);
 
-    if (
-      publishImmediately &&
-      economicTerms.remunerationMode === 'porcentaje_entradas' &&
-      expectedTicketPriceARS <= 0
-    ) {
-      setFormError('Seleccioná o ingresá un valor de entrada mayor a $ 0 para la modalidad Porcentaje de entradas.');
+    const safeEntryMode: PublicEntryMode =
+      publicEntryMode === 'gratuita' ? 'gratuita' : 'a_la_gorra';
+    const check = canMusicianUseEntryMode(safeEntryMode, 0);
+    if (!check.ok) {
+      setFormError(check.reason || 'Solo los bares pueden crear propuestas con entrada paga.');
       return;
     }
 
@@ -200,8 +188,8 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
       technicalRequirements,
       demoLinks,
       proposedDates,
-      publicEntryMode,
-      expectedTicketPriceARS,
+      publicEntryMode: safeEntryMode,
+      expectedTicketPriceARS: 0,
       expectedEconomicTerms: economicTerms,
       publishImmediately,
     });
@@ -224,16 +212,16 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-opp-modal-title"
-        className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 id="create-opp-modal-title" className="text-base font-bold text-slate-100 truncate">
+              <h2 id="create-opp-modal-title" className="text-base font-bold text-white truncate">
                 Crear oportunidad para bares
               </h2>
               <p className="text-xs text-slate-400 truncate">
@@ -245,7 +233,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 shrink-0"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -256,14 +244,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             e.preventDefault();
             handleAction(true);
           }}
-          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto"
+          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900"
         >
           {initialDraft && (
             <div
               data-testid="opp-prefill-banner"
-              className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-500/35 text-[11px] text-cyan-200"
+              className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-300"
             >
-              Prellenado desde tu evento directo <strong>"{initialDraft.title}"</strong> para recibir propuestas de bares.
+              Prellenado desde tu evento directo <strong className="text-white">"{initialDraft.title}"</strong> para recibir propuestas de bares.
             </div>
           )}
           {/* 1 & 2. Título del evento + Cantidad de músicos */}
@@ -280,7 +268,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 placeholder="Ej: Noche de Rock & Blues en vivo"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
               />
             </div>
 
@@ -297,7 +285,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 max={50}
                 value={membersCountText}
                 onChange={(e) => setMembersCountText(sanitizeNumericInput(e.target.value))}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums focus:border-amber-500 outline-none"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums focus:border-amber-500 outline-none"
               />
             </div>
           </div>
@@ -315,7 +303,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               placeholder="Ej: 2 guitarras eléctricas con amplificadores, bajo, batería básica y 2 micrófonos"
               value={technicalRequirements}
               onChange={(e) => setTechnicalRequirements(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
             />
           </div>
 
@@ -353,14 +341,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                       const val = e.target.value;
                       setDemoLinks((prev) => prev.map((item, i) => (i === idx ? val : item)));
                     }}
-                    className="flex-1 min-h-[44px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
                   />
                   {demoLinks.length > 1 && (
                     <button
                       type="button"
                       aria-label={`Quitar demo ${idx + 1}`}
                       onClick={() => handleRemoveDemo(idx)}
-                      className="w-10 h-11 rounded-lg bg-slate-950 border border-slate-700 text-slate-400 hover:text-rose-400 flex items-center justify-center shrink-0"
+                      className="w-10 h-11 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-rose-400 flex items-center justify-center shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -374,15 +362,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           {currentMusician && (
             <div
               data-testid="opp-musician-profile-preview"
-              className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2"
+              className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2"
             >
               <div className="space-y-0.5 min-w-0">
                 <div className="text-[11px] font-semibold text-slate-400">
                   5. Tu perfil y calificaciones visibles para bares
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <strong className="text-slate-100">{currentMusician.stageName}</strong>
-                  <span className="inline-flex items-center gap-1 text-amber-300 font-semibold tabular-nums">
+                  <strong className="text-white">{currentMusician.stageName}</strong>
+                  <span className="inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                     <span>
                       {reviewCount > 0 ? `${ratingValue.toFixed(1)} (${reviewCount} ${reviewCount === 1 ? 'reseña' : 'reseñas'})` : 'Sin reseñas aún'}
@@ -394,7 +382,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 type="button"
                 data-testid="opp-musician-profile-link"
                 onClick={() => onViewMusician?.(currentMusician.id)}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs inline-flex items-center gap-1.5"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Ver perfil</span>
@@ -427,13 +415,13 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 <div
                   key={dateOpt.id}
                   data-testid={`opp-date-group-${dIdx}`}
-                  className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5"
+                  className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex-1">
                       <label
                         htmlFor={`opp-date-input-${dIdx}`}
-                        className="block text-[11px] font-semibold text-slate-400 mb-1"
+                        className="block text-[11px] font-semibold text-slate-300 mb-1"
                       >
                         Fecha opción #{dIdx + 1}
                       </label>
@@ -449,23 +437,23 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                             prev.map((d, i) => (i === dIdx ? { ...d, date: nextDate } : d))
                           );
                         }}
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                       />
                     </div>
                     {proposedDates.length > 1 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveDate(dIdx)}
-                        className="mt-5 px-2.5 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-rose-300 hover:bg-slate-800 text-[11px] font-semibold shrink-0"
+                        className="mt-5 px-2.5 min-h-[44px] rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 text-[11px] font-semibold shrink-0"
                       >
                         Quitar fecha
                       </button>
                     )}
                   </div>
 
-                  <div className="space-y-2 pl-2 border-l-2 border-slate-800">
+                  <div className="space-y-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-slate-400 inline-flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         <span>Horarios posibles ({dateOpt.slots.length}/3)</span>
                       </span>
@@ -509,7 +497,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                                 )
                               );
                             }}
-                            className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                            className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                           />
                         </div>
                         <div className="col-span-5">
@@ -537,7 +525,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                                 )
                               );
                             }}
-                            className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                            className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
                           />
                         </div>
                         <div className="col-span-2 flex justify-end">
@@ -546,7 +534,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                               type="button"
                               aria-label="Quitar horario"
                               onClick={() => handleRemoveSlot(dIdx, sIdx)}
-                              className="w-9 h-10 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400 flex items-center justify-center"
+                              className="w-9 h-10 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-rose-400 flex items-center justify-center"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -568,14 +556,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
               onChangePublicEntryMode={setPublicEntryMode}
-              ticketPriceARS={expectedTicketPriceARS}
+              ticketPriceARS={0}
               onChangeTicketPriceARS={setExpectedTicketPriceARS}
               economicTerms={economicTerms}
               onChangeEconomicTerms={setEconomicTerms}
               allowPendingMode={false}
-              allowPendingPercentageNegotiation={true}
+              allowPendingPercentageNegotiation={false}
               simplified={true}
-              showEntryModeSection={false}
+              showEntryModeSection={true}
+              allowedEntryModes={['a_la_gorra', 'gratuita']}
               testIdPrefix="opp-econ"
             />
           </div>
@@ -583,7 +572,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           {formError && (
             <div
               data-testid="opp-form-error"
-              className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 font-semibold"
+              className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 font-semibold"
             >
               {formError}
             </div>
@@ -602,7 +591,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             <button
               type="submit"
               data-testid="opp-publish-btn"
-              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <Send className="w-4 h-4" />
               <span>Publicar para bares</span>

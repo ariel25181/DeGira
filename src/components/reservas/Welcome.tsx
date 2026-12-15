@@ -6,17 +6,17 @@ import { Btn, Card, Pill, Sheet } from './ui.tsx';
 export const AudiencePicker: React.FC<{ onPick: (a: Audience) => void }> = ({ onPick }) => (
   <div className="space-y-3 mt-2">
     <div className="text-center space-y-1">
-      <div className="w-12 h-12 mx-auto rounded-xl overflow-hidden border border-amber-500/40 shrink-0">
+      <div className="w-12 h-12 mx-auto rounded-xl overflow-hidden border border-slate-700 bg-slate-900 shadow-xs shrink-0">
         <img src="./icons/degira-van.jpg" alt="DeGira Camioneta VW" className="w-full h-full object-cover" />
       </div>
-      <h2 className="text-lg font-bold text-slate-100">¿Cómo vas a usar DeGira?</h2>
+      <h2 className="text-lg font-bold text-white">¿Cómo vas a usar DeGira?</h2>
       <p className="text-xs text-slate-400">Elegí una opción y te mostramos un recorrido corto hecho a tu medida. Podés cambiarlo después.</p>
     </div>
     <div className="space-y-2" role="group" aria-label="Tipo de uso">
       {AUDIENCE_INFO.map((a) => (
-        <button key={a.id} onClick={() => onPick(a.id)} aria-label={`${a.label}: ${a.desc}`} className="w-full text-left rounded-2xl border border-slate-800 bg-slate-900/70 p-4 hover:border-amber-500/60">
+        <button key={a.id} onClick={() => onPick(a.id)} aria-label={`${a.label}: ${a.desc}`} className="w-full text-left rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-amber-500/50 shadow-sm transition-colors">
           <span className="text-2xl mr-3" aria-hidden>{a.emoji}</span>
-          <span className="text-sm font-bold text-slate-100">{a.label}</span>
+          <span className="text-sm font-bold text-white">{a.label}</span>
           <span className="block text-xs text-slate-400 mt-1 ml-9">{a.desc}</span>
         </button>
       ))}
@@ -30,18 +30,18 @@ export const TourSheet: React.FC<{ audience: Audience; onDone: () => void; onSki
   const step = steps[i], last = i === steps.length - 1;
   return (
     <Sheet title="Tour de bienvenida" onClose={onSkip}>
-      <p className="text-xs text-slate-500" aria-live="polite">Paso {i + 1} de {steps.length}</p>
+      <p className="text-xs text-slate-400" aria-live="polite">Paso {i + 1} de {steps.length}</p>
       <div className="flex gap-1" aria-hidden>{steps.map((_, k) => <span key={k} className={`h-1 flex-1 rounded-full ${k <= i ? 'bg-amber-500' : 'bg-slate-800'}`} />)}</div>
-      <Card className="space-y-2 text-center py-5">
+      <Card className="space-y-2 text-center py-5 bg-slate-950/70">
         <p className="text-4xl" aria-hidden>{step.emoji}</p>
-        <h3 className="text-base font-bold text-slate-100">{step.title}</h3>
+        <h3 className="text-base font-bold text-white">{step.title}</h3>
         <p className="text-sm text-slate-300">{step.body}</p>
       </Card>
       <div className="flex gap-2">
         <Btn kind="ghost" disabled={i === 0} onClick={() => setI(i - 1)}>Atrás</Btn>
         {last ? <Btn className="flex-1" onClick={onDone}>{audience === 'publico' ? 'Ver la cartelera' : 'Empezar'}</Btn> : <Btn className="flex-1" onClick={() => setI(i + 1)}>Siguiente</Btn>}
       </div>
-      {!last && <button className="w-full text-xs text-slate-500" onClick={onSkip}>Saltar tour</button>}
+      {!last && <button className="w-full text-xs text-slate-400 hover:text-white" onClick={onSkip}>Saltar tour</button>}
     </Sheet>
   );
 };
@@ -51,23 +51,23 @@ export const NovedadesSheet: React.FC<{ audience: Audience | null; seen: number;
   return (
     <Sheet title="Novedades" onClose={onClose}>
       <p className="text-xs text-slate-400">Cada función nueva de DeGira, de la más reciente a la más antigua.</p>
-      {list.length === 0 && <p className="text-sm text-slate-500">Todavía no hay novedades.</p>}
+      {list.length === 0 && <p className="text-sm text-slate-400">Todavía no hay novedades.</p>}
       <ol className="space-y-2">
         {list.map((n) => (
           <li key={n.id}>
             <Card className="space-y-1">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-100">{n.title}</h3>
+                <h3 className="text-sm font-bold text-white">{n.title}</h3>
                 {n.id > seen && <Pill tone="amber">Nuevo</Pill>}
               </div>
-              <p className="text-[11px] text-slate-500">{new Date(n.date + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+              <p className="text-[11px] text-slate-400">{new Date(n.date + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
               <p className="text-xs text-slate-300">{n.body}</p>
               {tabFor(n, audience) && <Btn kind="ghost" aria-label={`Probar ahora: ${n.title}`} onClick={() => { onGo(tabFor(n, audience)!); onClose(); }}>Probar ahora</Btn>}
             </Card>
           </li>
         ))}
       </ol>
-      <p className="text-[11px] text-slate-600">{NOVEDADES.length} novedades en total</p>
+      <p className="text-[11px] text-slate-400">{NOVEDADES.length} novedades en total</p>
     </Sheet>
   );
 };
