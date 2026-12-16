@@ -14,7 +14,8 @@ interface EventPhotoEditorProps {
   label?: string;
   helperText?: string;
   testIdPrefix?: string;
-  accent?: 'amber' | 'cyan';
+  accent?: 'amber' | 'cyan' | 'emerald';
+  allowUrl?: boolean;
   errorMessage?: string | null;
 }
 
@@ -26,6 +27,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
   helperText = 'Podés subir una imagen desde tu dispositivo o pegar el enlace de una foto.',
   testIdPrefix = 'event-photo',
   accent = 'amber',
+  allowUrl = true,
   errorMessage,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -39,7 +41,15 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
   const accentBtnClass =
     accent === 'cyan'
       ? 'bg-cyan-500 hover:bg-cyan-400 border-cyan-500 text-slate-950'
+      : accent === 'emerald'
+      ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-500 text-slate-950'
       : 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950';
+  const accentIconClass =
+    accent === 'cyan'
+      ? 'text-cyan-400'
+      : accent === 'emerald'
+      ? 'text-emerald-400'
+      : 'text-amber-400';
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -73,10 +83,10 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
     Boolean(defaultPhotoUrl) && photoUrl.trim() !== '' && photoUrl.trim() !== defaultPhotoUrl.trim();
 
   return (
-    <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2.5 text-xs">
+    <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-          <Camera className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <Camera className={`w-3.5 h-3.5 shrink-0 ${accentIconClass}`} />
           <span>{label}</span>
         </span>
         {showRestore && (
@@ -99,8 +109,15 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
         <img
           src={previewSrc}
           alt={label}
+          referrerPolicy="no-referrer"
           data-testid={`${testIdPrefix}-preview`}
-          className="w-24 h-16 rounded-xl object-cover border border-slate-700 bg-slate-950 shrink-0"
+          onError={(e) => {
+            const target = e.currentTarget;
+            if (target.dataset.fallbackApplied) return;
+            target.dataset.fallbackApplied = '1';
+            target.src = defaultPhotoUrl;
+          }}
+          className="w-28 h-[64px] rounded-xl object-cover border border-slate-700 bg-slate-950 shrink-0"
         />
 
         <div className="flex-1 space-y-2 min-w-0">
@@ -118,24 +135,26 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
               disabled={isProcessing}
               data-testid={`${testIdPrefix}-upload-btn`}
               onClick={() => fileInputRef.current?.click()}
-              className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${accentBtnClass}`}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${accentBtnClass}`}
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
-              <span>{isProcessing ? 'Procesando...' : 'Subir foto'}</span>
+              <span>{isProcessing ? 'Procesando...' : showRestore ? 'Cambiar foto' : 'Subir foto'}</span>
             </button>
 
-            <button
-              type="button"
-              data-testid={`${testIdPrefix}-toggle-url-btn`}
-              onClick={() => {
-                setShowUrlField((prev) => !prev);
-                setLocalError(null);
-              }}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Link2 className="w-3.5 h-3.5 shrink-0" />
-              <span>{showUrlField ? 'Ocultar enlace' : 'Pegar URL de foto'}</span>
-            </button>
+            {allowUrl && (
+              <button
+                type="button"
+                data-testid={`${testIdPrefix}-toggle-url-btn`}
+                onClick={() => {
+                  setShowUrlField((prev) => !prev);
+                  setLocalError(null);
+                }}
+                className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Link2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{showUrlField ? 'Ocultar enlace' : 'Pegar URL de foto'}</span>
+              </button>
+            )}
           </div>
 
           {helperText && <p className="text-[11px] text-slate-400 leading-snug">{helperText}</p>}

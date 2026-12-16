@@ -15,7 +15,12 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { getSentEmails, SentEmailRecord } from '../../lib/emailService.ts';
+import {
+  EMAILS_UPDATED_EVENT,
+  getSentEmails,
+  retrySendEmail,
+  SentEmailRecord,
+} from '../../lib/emailService.ts';
 import {
   isEmailVisibleToProfile,
   resolveActiveProfileIdentity,
@@ -57,14 +62,22 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const [sentEmails, setSentEmails] = useState<SentEmailRecord[]>([]);
   const [selectedEmail, setSelectedEmail] = useState<SentEmailRecord | null>(null);
 
+  const [retryingEmailId, setRetryingEmailId] = useState<string | null>(null);
+
   const loadScopedEmails = () =>
     getSentEmails().filter((email) => isEmailVisibleToProfile(email, activeIdentity));
 
   useEffect(() => {
-    if (isOpen) {
-      setSentEmails(loadScopedEmails());
-      setSelectedEmail(null);
-    }
+    if (!isOpen) return;
+    setSentEmails(loadScopedEmails());
+    setSelectedEmail(null);
+    const handleUpdated = () => {
+      const next = loadScopedEmails();
+      setSentEmails(next);
+      setSelectedEmail((prev) => (prev ? next.find((e) => e.id === prev.id) || prev : null));
+    };
+    window.addEventListener(EMAILS_UPDATED_EVENT, handleUpdated);
+    return () => window.removeEventListener(EMAILS_UPDATED_EVENT, handleUpdated);
   }, [isOpen, role, currentVenue?.id, currentMusician?.id, currentPublicUser?.id]);
 
   if (!isOpen) return null;
@@ -277,6 +290,49 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     </span>
                   </div>
                   <div className="text-sm font-bold text-white">{selectedEmail.subject}</div>
+                  {selectedEmail.deliveryStatus && (
+                    <div className="pt-1.5 flex items-center justify-between gap-2 flex-wrap">
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          selectedEmail.deliveryStatus === 'sent'
+                            ? 'text-emerald-400'
+                            : selectedEmail.deliveryStatus === 'failed'
+                            ? 'text-rose-400'
+                            : selectedEmail.deliveryStatus === 'auth_required'
+                            ? 'text-amber-300'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {selectedEmail.deliveryStatus === 'sent'
+                          ? 'Entregado por servidor de correo'
+                          : selectedEmail.deliveryStatus === 'pending'
+                          ? 'Enviando por correo…'
+                          : selectedEmail.deliveryStatus === 'failed'
+                          ? selectedEmail.deliveryError || 'No se pudo enviar por correo'
+                          : selectedEmail.deliveryStatus === 'auth_required'
+                          ? 'Guardado localmente · Conectá Google para enviar por correo'
+                          : selectedEmail.deliveryStatus === 'skipped_demo'
+                          ? 'Cuenta de prueba interna (bandeja local)'
+                          : 'Guardado en bandeja local'}
+                      </span>
+                      {(selectedEmail.deliveryStatus === 'failed' ||
+                        selectedEmail.deliveryStatus === 'auth_required') && (
+                        <button
+                          type="button"
+                          disabled={retryingEmailId === selectedEmail.id}
+                          onClick={async () => {
+                            setRetryingEmailId(selectedEmail.id);
+                            await retrySendEmail(selectedEmail.id);
+                            setRetryingEmailId(null);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] disabled:opacity-50"
+                        >
+                          <Send className="w-3 h-3" />
+                          {retryingEmailId === selectedEmail.id ? 'Reintentando…' : 'Reintentar envío'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-slate-300 whitespace-pre-wrap leading-relaxed">
@@ -336,9 +392,18 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   <p className="text-slate-400 text-[11px] line-clamp-2 leading-relaxed">
                     {email.bodyText}
                   </p>
-                  <div className="pt-1 flex items-center justify-between text-[10px] text-slate-400">
-                    <span>{email.qrCodeUrl ? '🎟️ Incluye Pase QR' : '✉️ Notificación'}</span>
-                    <span className="text-amber-400 flex items-center gap-0.5 font-semibold">
+                  <div className="pt-1 flex items-center justify-between text-[10px] text-slate-400 gap-2">
+                    <span className="truncate">
+                      {email.qrCodeUrl ? '🎟️ Incluye Pase QR' : '✉️ Notificación'}
+                      {email.deliveryStatus === 'sent'
+                        ? ' · Enviado por mail'
+                        : email.deliveryStatus === 'failed'
+                        ? ' · Error de envío'
+                        : email.deliveryStatus === 'auth_required'
+                        ? ' · Requiere Google'
+                        : ''}
+                    </span>
+                    <span className="text-amber-400 flex items-center gap-0.5 font-semibold shrink-0">
                       Ver correo completo →
                     </span>
                   </div>

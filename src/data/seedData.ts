@@ -12,6 +12,7 @@ import {
   EventReview360,
 } from '../types/index.ts';
 import { offsetIsoDate } from '../utils/bookingLogic.ts';
+import { DEFAULT_MUSICIAN_PHOTO } from '../utils/eventPhoto.ts';
 
 // Inicio en blanco: sin locales precargados
 export const INITIAL_VENUES: VenueProfile[] = [];
@@ -24,10 +25,8 @@ export const INITIAL_MUSICIANS: MusicianProfile[] = [
     format: 'Trío',
     genres: ['Jazz', 'Blues & Soul'],
     bio: 'Proyecto de prueba Músico Test 1. Trío de jazz y soul contemporáneo formado en Buenos Aires. Repertorio propio y standards.',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
-    photos: [
-      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&auto=format&fit=crop&q=80',
-    ],
+    avatarUrl: DEFAULT_MUSICIAN_PHOTO,
+    photos: [DEFAULT_MUSICIAN_PHOTO],
     membersCount: 3,
     instagramHandle: '@musicotest1',
     spotifyDemoTitle: 'Midnight Sessions (Live Demo)',
@@ -63,10 +62,8 @@ export const INITIAL_MUSICIANS: MusicianProfile[] = [
     format: 'Dúo',
     genres: ['Rock', 'Indie'],
     bio: 'Dúo de prueba Músico Test 2. Rock alternativo e indie acústico de la Ciudad de Buenos Aires con guitarras eléctricas, sintetizadores y percusión.',
-    avatarUrl: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400&auto=format&fit=crop&q=80',
-    photos: [
-      'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80',
-    ],
+    avatarUrl: DEFAULT_MUSICIAN_PHOTO,
+    photos: [DEFAULT_MUSICIAN_PHOTO],
     membersCount: 2,
     instagramHandle: '@musicotest2',
     spotifyDemoTitle: 'Distorsión y Viento (EP)',

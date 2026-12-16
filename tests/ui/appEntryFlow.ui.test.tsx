@@ -7,6 +7,7 @@ import { OnboardingFlow } from '../../src/components/flow/OnboardingFlow.tsx';
 import { ActivityToolbar, RoleIconMenuModal, ROLE_ACTIVITIES } from '../../src/components/flow/RoleActivityNav.tsx';
 import { SessionProvider } from '../../src/context/SessionContext.tsx';
 import { __resetPWAInstallStateForTest } from '../../src/hooks/usePWAInstall.ts';
+import { TEST_ACCOUNTS } from '../../src/data/testAccounts.ts';
 import type { UserRole } from '../../src/types/index.ts';
 
 // Mock minimal Supabase client for testing
@@ -75,6 +76,48 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText('Cambiar perfil'));
     });
     screen.getByText('¿Cómo vas a ingresar a DeGira?');
+  });
+
+  it('Paso 2: Shows only test accounts matching the selected role (bar, musico, espectador)', async () => {
+    await act(async () => {
+      render(
+        <SessionProvider client={mockClient}>
+          <OnboardingFlow onComplete={() => {}} />
+        </SessionProvider>
+      );
+    });
+
+    const roleChecks: Array<{ role: UserRole; buttonLabel: string }> = [
+      { role: 'bar', buttonLabel: 'Soy Anfitrión de Bar' },
+      { role: 'musico', buttonLabel: 'Soy Músico o Banda' },
+      { role: 'espectador', buttonLabel: 'Soy Público General' },
+    ];
+
+    for (const { role, buttonLabel } of roleChecks) {
+      await act(async () => {
+        fireEvent.click(screen.getByText(buttonLabel));
+      });
+
+      const list = screen.getByTestId('onboarding-test-accounts-list');
+      const expected = TEST_ACCOUNTS.filter((acc) => acc.role === role);
+      const excluded = TEST_ACCOUNTS.filter((acc) => acc.role !== role);
+
+      assert.ok(expected.length > 0, `Expected at least one test account for role ${role}`);
+      for (const acc of expected) {
+        within(list).getByTestId(`test-account-row-${acc.id}`);
+      }
+      for (const acc of excluded) {
+        assert.strictEqual(
+          within(list).queryByTestId(`test-account-row-${acc.id}`),
+          null,
+          `Account ${acc.id} (${acc.role}) must not appear when ${role} is selected`
+        );
+      }
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Cambiar perfil'));
+      });
+    }
   });
 
   it('Paso 3: Completing auth advances to role-tailored Guided Tour', async () => {

@@ -1,5 +1,6 @@
 import { MusicianProfile, PublicUserProfile, UserRole, VenueProfile } from '../types/index.ts';
 import { findTestAccountByEmail } from '../data/testAccounts.ts';
+import { DEFAULT_BAR_PHOTO, DEFAULT_MUSICIAN_PHOTO, resolveEventPhotoUrl } from './eventPhoto.ts';
 
 function stableHash(input: string): string {
   let h = 2166136261;
@@ -36,20 +37,19 @@ export function resolveCustomAccountEntityId(
 
 export function buildFallbackMusicianProfile(
   musicianId: string,
-  stageName?: string
+  stageName?: string,
+  photoUrl?: string
 ): MusicianProfile {
   const cleanName = stageName?.trim() || (musicianId === 'mus-2' ? 'Músico Test 2' : musicianId === 'mus-1' ? 'Músico Test 1' : `Músico (${musicianId})`);
+  const resolvedPhoto = resolveEventPhotoUrl(photoUrl, DEFAULT_MUSICIAN_PHOTO);
   return {
     id: musicianId,
     stageName: cleanName,
     format: 'Dúo',
     genres: ['Rock', 'Indie'],
     bio: `${cleanName} — Perfil artístico en DeGira.`,
-    avatarUrl:
-      'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400&auto=format&fit=crop&q=80',
-    photos: [
-      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&auto=format&fit=crop&q=80',
-    ],
+    avatarUrl: resolvedPhoto,
+    photos: [resolvedPhoto],
     membersCount: 2,
     instagramHandle: `@${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'degira'}`,
     minCachetDefault: 80000,
@@ -87,9 +87,11 @@ export function buildFallbackPublicUserProfile(
 export function buildFallbackVenueProfile(
   venueId: string,
   ownerBarId: string,
-  name?: string
+  name?: string,
+  photoUrl?: string
 ): VenueProfile {
   const cleanName = name?.trim() || 'Bar DeGira';
+  const resolvedPhoto = resolveEventPhotoUrl(photoUrl, DEFAULT_BAR_PHOTO);
   return {
     id: venueId,
     ownerBarId,
@@ -97,11 +99,8 @@ export function buildFallbackVenueProfile(
     type: 'Espacio Cultural',
     address: 'Buenos Aires',
     neighborhood: 'Palermo Soho',
-    coverPhoto:
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
-    photos: [
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
-    ],
+    coverPhoto: resolvedPhoto,
+    photos: [resolvedPhoto],
     bio: `${cleanName} — Sala de música en vivo en DeGira.`,
     capacity: 80,
     backline: ['Consola digital', 'Micrófonos vocales'],

@@ -56,6 +56,7 @@ import {
   type MusicianTrustProfile,
 } from '../../domain/cuentaYOrdenRules.ts';
 import { DEFAULT_CANCELLATION_POLICY } from '../../config/platformConfig.ts';
+import { DEFAULT_BAR_PHOTO, DEFAULT_MUSICIAN_PHOTO } from '../../utils/eventPhoto.ts';
 import { AirbnbVenueOnboardingFields } from '../common/AirbnbVenueOnboardingFields.tsx';
 import { MusicianTrustPayoutFields } from '../common/MusicianTrustPayoutFields.tsx';
 
@@ -140,11 +141,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [barOnboarding, setBarOnboarding] = useState<Partial<VenueFiscalProfile>>({
-    ivaCondition: 'responsable_inscripto',
+    photoUrl: DEFAULT_BAR_PHOTO,
+    payoutAccountType: 'mercadopago',
     defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
     mandateAccepted: false,
   });
   const [musicianTrust, setMusicianTrust] = useState<Partial<MusicianTrustProfile>>({
+    photoUrl: DEFAULT_MUSICIAN_PHOTO,
     payoutAccountType: 'mercadopago',
     trustAccepted: false,
   });
@@ -156,6 +159,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   // Map user role to tour audience key
   const audienceKey = selectedRole === 'bar' ? 'anfitrion' : selectedRole === 'musico' ? 'musico' : 'publico';
   const tourSteps: TourStep[] = TOUR[audienceKey] || TOUR.musico;
+  const visibleTestAccounts = TEST_ACCOUNTS.filter((acc) => acc.role === selectedRole);
+  const selectedRoleLabel =
+    selectedRole === 'bar' ? 'Bar' : selectedRole === 'musico' ? 'Músico' : 'Público';
 
   const completeStep2 = (resolvedRole: UserRole) => {
     if (!shouldShowTourOnOnboarding(startAtTour)) {
@@ -168,6 +174,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   // Handler for Role Selection (Step 1)
   const handleSelectRole = (role: UserRole) => {
+    const prefilled = findTestAccountByEmail(email);
+    if (prefilled && prefilled.role !== role) {
+      setEmail('');
+      setPassword('');
+    }
     setSelectedRole(role);
     setAuthError(null);
     setStep('auth');
@@ -922,28 +933,33 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
             )}
 
-            {/* DIRECTORY OF TEST ACCOUNTS FOR EASY CREDENTIAL TESTING */}
+            {/* DIRECTORY OF TEST ACCOUNTS FILTERED BY SELECTED ROLE */}
             <div className="pt-3 border-t border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
                   <Key className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Cuentas y Contraseñas de Prueba</span>
+                  <span>Cuentas de Prueba ({selectedRoleLabel})</span>
                 </span>
                 <span className="text-[10px] text-slate-400">
-                  (Clic para rellenar o entrar directo)
+                  Cambiá de perfil arriba para ver otro rol
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
-                {TEST_ACCOUNTS.map((acc) => (
+              <div
+                data-testid="onboarding-test-accounts-list"
+                className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1"
+              >
+                {visibleTestAccounts.map((acc) => (
                   <div
                     key={acc.id}
+                    data-testid={`test-account-row-${acc.id}`}
                     className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2 text-left transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <img
                         src={acc.avatarUrl}
                         alt={acc.displayName}
+                        referrerPolicy="no-referrer"
                         className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-700"
                       />
                       <div className="min-w-0">

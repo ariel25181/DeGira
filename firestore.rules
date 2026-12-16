@@ -28,6 +28,11 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function isUnchangedOptionalField(key) {
+      return (!(key in existing()) && !(key in incoming()))
+        || ((key in existing()) && (key in incoming()) && incoming()[key] == existing()[key]);
+    }
+
     function isBoundedStringList(lst, maxItems) {
       return lst is list && lst.size() <= maxItems && (lst.size() == 0 || lst[0] is string);
     }
@@ -80,7 +85,7 @@ service cloud.firestore {
         && data.type is string && data.type.size() >= 1 && data.type.size() <= 80
         && data.address is string && data.address.size() >= 1 && data.address.size() <= 200
         && data.neighborhood is string && data.neighborhood.size() >= 1 && data.neighborhood.size() <= 80
-        && isOptionalBoundedString(data, 'coverPhoto', 600)
+        && isOptionalBoundedString(data, 'coverPhoto', 180000)
         && (!('photos' in data) || isBoundedStringList(data.photos, 10))
         && isOptionalBoundedString(data, 'bio', 1200)
         && data.capacity is number && data.capacity >= 1 && data.capacity <= 10000
@@ -104,16 +109,20 @@ service cloud.firestore {
     function isValidVenueFiscalProfile(data) {
       return data.keys().hasAll([
           'venueId', 'ownerUserId', 'ownerFullName', 'ownerDni', 'ownerPhone',
-          'cuit', 'razonSocial', 'ivaCondition', 'puntoVenta',
           'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
           'mandateAccepted', 'updatedAt', 'ownerUid', 'updatedAtTimestamp'
         ])
         && data.keys().hasOnly([
           'venueId', 'ownerUserId', 'ownerFullName', 'ownerDni', 'ownerPhone',
-          'cuit', 'razonSocial', 'ivaCondition', 'puntoVenta',
-          'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
+          'photoUrl', 'cuit', 'razonSocial', 'ivaCondition', 'puntoVenta',
+          'payoutAccountType', 'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
           'mandateAccepted', 'mandateAcceptedAt', 'address', 'neighborhood',
           'capacity', 'photoCount', 'houseRules', 'backlineSummary',
+          'jurisdiction', 'municipality', 'spaceType', 'tenureType', 'licenseNumber',
+          'insuranceProvider', 'insurancePolicyNumber', 'insuranceExpiresAt',
+          'consortiumApprovalDeclared', 'ownerAuthorizationDeclared',
+          'complianceDeclarationAccepted', 'complianceDeclarationAcceptedAt',
+          'complianceVerificationStatus',
           'updatedAt', 'ownerUid', 'updatedAtTimestamp'
         ])
         && isValidId(data.venueId)
@@ -121,10 +130,12 @@ service cloud.firestore {
         && data.ownerFullName is string && data.ownerFullName.size() >= 1 && data.ownerFullName.size() <= 140
         && data.ownerDni is string && data.ownerDni.size() >= 1 && data.ownerDni.size() <= 20
         && data.ownerPhone is string && data.ownerPhone.size() >= 1 && data.ownerPhone.size() <= 40
-        && data.cuit is string && data.cuit.size() >= 1 && data.cuit.size() <= 20
-        && data.razonSocial is string && data.razonSocial.size() >= 1 && data.razonSocial.size() <= 160
-        && data.ivaCondition in ['responsable_inscripto', 'monotributo', 'exento', 'consumidor_final']
-        && data.puntoVenta is string && data.puntoVenta.size() >= 1 && data.puntoVenta.size() <= 10
+        && isOptionalBoundedString(data, 'photoUrl', 180000)
+        && isOptionalBoundedString(data, 'cuit', 20)
+        && isOptionalBoundedString(data, 'razonSocial', 160)
+        && (!('ivaCondition' in data) || data.ivaCondition in ['responsable_inscripto', 'monotributo', 'exento', 'consumidor_final'])
+        && isOptionalBoundedString(data, 'puntoVenta', 10)
+        && (!('payoutAccountType' in data) || data.payoutAccountType in ['mercadopago', 'banco'])
         && data.payoutCbuOrAlias is string && data.payoutCbuOrAlias.size() >= 1 && data.payoutCbuOrAlias.size() <= 80
         && data.payoutHolderName is string && data.payoutHolderName.size() >= 1 && data.payoutHolderName.size() <= 140
         && data.defaultCancellationPolicy in ['flexible', 'moderada', 'estricta']
@@ -136,6 +147,19 @@ service cloud.firestore {
         && (!('photoCount' in data) || (data.photoCount is number && data.photoCount >= 0 && data.photoCount <= 50))
         && isOptionalBoundedString(data, 'houseRules', 500)
         && isOptionalBoundedString(data, 'backlineSummary', 400)
+        && (!('jurisdiction' in data) || data.jurisdiction in ['caba', 'pba'])
+        && isOptionalBoundedString(data, 'municipality', 80)
+        && (!('spaceType' in data) || data.spaceType in ['local_comercial', 'sala_cultural', 'edificio_consorcio', 'espacio_privado'])
+        && (!('tenureType' in data) || data.tenureType in ['titular', 'inquilino', 'representante'])
+        && isOptionalBoundedString(data, 'licenseNumber', 80)
+        && isOptionalBoundedString(data, 'insuranceProvider', 120)
+        && isOptionalBoundedString(data, 'insurancePolicyNumber', 80)
+        && (!('insuranceExpiresAt' in data) || (data.insuranceExpiresAt is string && data.insuranceExpiresAt.size() <= 20 && data.insuranceExpiresAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('consortiumApprovalDeclared' in data) || data.consortiumApprovalDeclared is bool)
+        && (!('ownerAuthorizationDeclared' in data) || data.ownerAuthorizationDeclared is bool)
+        && (!('complianceDeclarationAccepted' in data) || data.complianceDeclarationAccepted is bool)
+        && isOptionalBoundedString(data, 'complianceDeclarationAcceptedAt', 60)
+        && (!('complianceVerificationStatus' in data) || data.complianceVerificationStatus in ['pendiente', 'verificado'])
         && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 60
         && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
         && data.updatedAtTimestamp is timestamp;
@@ -145,13 +169,14 @@ service cloud.firestore {
       return data.keys().hasAll([
           'musicianId', 'ownerUserId', 'responsibleFullName', 'dni', 'phone',
           'streamingOrSocialUrl', 'technicalRiderSummary', 'payoutAccountType',
-          'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil', 'trustAccepted',
+          'payoutCbuOrAlias', 'payoutHolderName', 'trustAccepted',
           'updatedAt', 'ownerUid', 'updatedAtTimestamp'
         ])
         && data.keys().hasOnly([
           'musicianId', 'ownerUserId', 'responsibleFullName', 'dni', 'phone',
-          'streamingOrSocialUrl', 'technicalRiderSummary', 'payoutAccountType',
-          'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil', 'trustAccepted',
+          'photoUrl', 'streamingOrSocialUrl', 'technicalRiderSummary', 'payoutAccountType',
+          'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil',
+          'fiscalCondition', 'baseZone', 'adultAndMediaConsentAccepted', 'trustAccepted',
           'updatedAt', 'ownerUid', 'updatedAtTimestamp'
         ])
         && isValidId(data.musicianId)
@@ -159,12 +184,16 @@ service cloud.firestore {
         && data.responsibleFullName is string && data.responsibleFullName.size() >= 1 && data.responsibleFullName.size() <= 140
         && data.dni is string && data.dni.size() >= 1 && data.dni.size() <= 20
         && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40
+        && isOptionalBoundedString(data, 'photoUrl', 180000)
         && data.streamingOrSocialUrl is string && data.streamingOrSocialUrl.size() <= 300
         && data.technicalRiderSummary is string && data.technicalRiderSummary.size() <= 500
         && data.payoutAccountType in ['mercadopago', 'banco']
         && data.payoutCbuOrAlias is string && data.payoutCbuOrAlias.size() >= 1 && data.payoutCbuOrAlias.size() <= 80
         && data.payoutHolderName is string && data.payoutHolderName.size() >= 1 && data.payoutHolderName.size() <= 140
-        && data.payoutCuil is string && data.payoutCuil.size() >= 1 && data.payoutCuil.size() <= 20
+        && isOptionalBoundedString(data, 'payoutCuil', 20)
+        && (!('fiscalCondition' in data) || data.fiscalCondition in ['monotributo', 'responsable_inscripto', 'exento', 'particular'])
+        && (!('baseZone' in data) || data.baseZone in ['caba', 'pba'])
+        && (!('adultAndMediaConsentAccepted' in data) || data.adultAndMediaConsentAccepted is bool)
         && data.trustAccepted is bool
         && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 60
         && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
@@ -543,7 +572,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoVenueId(existing().id)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 1) + duration.value(11, 'h'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(1242, 'm'))
         );
     }
 
@@ -556,6 +585,7 @@ service cloud.firestore {
         && isValidVenueFiscalProfile(incoming())
         && incoming().venueId == venueId
         && incoming().ownerUid == request.auth.uid
+        && (!('complianceVerificationStatus' in incoming()) || incoming().complianceVerificationStatus == 'pendiente')
         && incoming().updatedAtTimestamp == request.time;
       allow update: if isSignedIn()
         && isValidId(venueId)
@@ -563,10 +593,54 @@ service cloud.firestore {
         && incoming().venueId == existing().venueId
         && incoming().ownerUid == existing().ownerUid
         && existing().ownerUid == request.auth.uid
+        && (
+          existing().mandateAccepted != true
+          || (
+            incoming().mandateAccepted == true
+            && (!('mandateAcceptedAt' in existing()) || isUnchangedOptionalField('mandateAcceptedAt'))
+            && incoming().ownerFullName == existing().ownerFullName
+            && incoming().ownerDni == existing().ownerDni
+            && (!('cuit' in existing()) || isUnchangedOptionalField('cuit'))
+            && (!('razonSocial' in existing()) || isUnchangedOptionalField('razonSocial'))
+          )
+        )
+        && (
+          existing().get('complianceDeclarationAccepted', false) != true
+          || (
+            incoming().get('complianceDeclarationAccepted', false) == true
+            && (!('complianceDeclarationAcceptedAt' in existing()) || isUnchangedOptionalField('complianceDeclarationAcceptedAt'))
+            && isUnchangedOptionalField('jurisdiction')
+            && isUnchangedOptionalField('municipality')
+            && isUnchangedOptionalField('spaceType')
+            && isUnchangedOptionalField('tenureType')
+            && isUnchangedOptionalField('licenseNumber')
+            && isUnchangedOptionalField('insuranceProvider')
+            && isUnchangedOptionalField('insurancePolicyNumber')
+            && isUnchangedOptionalField('insuranceExpiresAt')
+            && isUnchangedOptionalField('consortiumApprovalDeclared')
+            && isUnchangedOptionalField('ownerAuthorizationDeclared')
+          )
+        )
+        && (
+          !('complianceVerificationStatus' in incoming())
+          || incoming().complianceVerificationStatus == 'pendiente'
+          || (
+            'complianceVerificationStatus' in existing()
+            && existing().complianceVerificationStatus == 'verificado'
+            && incoming().complianceVerificationStatus == 'verificado'
+          )
+        )
         && incoming().updatedAtTimestamp == request.time;
       allow delete: if isSignedIn()
         && isValidId(venueId)
-        && existing().ownerUid == request.auth.uid;
+        && existing().ownerUid == request.auth.uid
+        && (
+          (
+            existing().mandateAccepted != true
+            && existing().get('complianceDeclarationAccepted', false) != true
+          )
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(1242, 'm'))
+        );
     }
 
     // Private Musician Trust & Payout Profiles (Strict PII Isolation: ownerUid ONLY)
@@ -585,10 +659,27 @@ service cloud.firestore {
         && incoming().musicianId == existing().musicianId
         && incoming().ownerUid == existing().ownerUid
         && existing().ownerUid == request.auth.uid
+        && (
+          existing().trustAccepted != true
+          || (
+            incoming().trustAccepted == true
+            && (
+              existing().get('adultAndMediaConsentAccepted', false) != true
+              || incoming().get('adultAndMediaConsentAccepted', false) == true
+            )
+            && incoming().responsibleFullName == existing().responsibleFullName
+            && incoming().dni == existing().dni
+            && (!('payoutCuil' in existing()) || isUnchangedOptionalField('payoutCuil'))
+          )
+        )
         && incoming().updatedAtTimestamp == request.time;
       allow delete: if isSignedIn()
         && isValidId(musicianId)
-        && existing().ownerUid == request.auth.uid;
+        && existing().ownerUid == request.auth.uid
+        && (
+          existing().trustAccepted != true
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(1242, 'm'))
+        );
     }
 
     // Event Proposals
@@ -700,7 +791,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoVenueId(existing().venueId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
         );
     }
 
@@ -782,7 +873,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoMusicianId(existing().musicianId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
         );
     }
 
@@ -879,7 +970,7 @@ service cloud.firestore {
           || existing().venueOwnerUid == request.auth.uid
           || isDemoVenueId(existing().venueId)
           || isDemoPublicUserId(existing().userId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
         );
     }
 
@@ -898,7 +989,7 @@ service cloud.firestore {
         && isValidId(reviewId)
         && (
           existing().ownerUid == request.auth.uid
-          || existing().createdAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
+          || existing().createdAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
         );
     }
 
@@ -967,7 +1058,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoMusicianId(existing().musicianId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
         );
     }
 
@@ -1032,7 +1123,7 @@ service cloud.firestore {
         && (
           existing().ownerUid == request.auth.uid
           || isDemoVenueId(existing().venueId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 6) + duration.value(14, 'h') + duration.value(30, 'm'))
+          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
         );
     }
   }

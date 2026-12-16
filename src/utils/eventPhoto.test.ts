@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import type { EventProposal } from '../types/index.ts';
 import {
   canActorEditEventPhoto,
+  DEFAULT_BAR_PHOTO,
   DEFAULT_EVENT_PHOTO,
+  DEFAULT_MUSICIAN_PHOTO,
   MAX_EVENT_PHOTO_LENGTH,
   resolveEventPhotoUrl,
   validateEventPhotoInput,
@@ -50,14 +52,18 @@ function makeEvent(overrides: Partial<EventProposal> = {}): EventProposal {
   };
 }
 
-test('validateEventPhotoInput accepts HTTPS URLs and compressed data images while rejecting invalid schemes or oversized payloads', () => {
+test('validateEventPhotoInput accepts HTTPS URLs, safe local paths, and compressed data images while rejecting invalid schemes or oversized payloads', () => {
   assert.equal(validateEventPhotoInput('https://example.com/cover.jpg').valid, true);
+  assert.equal(validateEventPhotoInput(DEFAULT_BAR_PHOTO).valid, true);
+  assert.equal(validateEventPhotoInput(DEFAULT_MUSICIAN_PHOTO).valid, true);
   assert.equal(
     validateEventPhotoInput('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w==').valid,
     true
   );
 
   assert.equal(validateEventPhotoInput('').valid, false);
+  assert.equal(validateEventPhotoInput('//evil.example.com/x.jpg').valid, false);
+  assert.equal(validateEventPhotoInput('/images/../secret.jpg').valid, false);
   assert.equal(validateEventPhotoInput('javascript:alert(1)').valid, false);
   assert.equal(validateEventPhotoInput('data:image/svg+xml;base64,PHN2Zz4=').valid, false);
 
@@ -65,6 +71,7 @@ test('validateEventPhotoInput accepts HTTPS URLs and compressed data images whil
   assert.equal(validateEventPhotoInput(oversized).valid, false);
 
   assert.equal(resolveEventPhotoUrl('invalid-url'), DEFAULT_EVENT_PHOTO);
+  assert.equal(resolveEventPhotoUrl('invalid-url', DEFAULT_MUSICIAN_PHOTO), DEFAULT_MUSICIAN_PHOTO);
   assert.equal(resolveEventPhotoUrl('https://example.com/a.jpg'), 'https://example.com/a.jpg');
 });
 

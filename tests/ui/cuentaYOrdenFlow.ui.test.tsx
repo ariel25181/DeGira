@@ -214,7 +214,7 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
     const postShowEmails = sentEmails.filter((e) => e.type === 'post_show_confirmation');
     assert.ok(postShowEmails.some((e) => e.to === 'musico1@degira.com.ar'));
     assert.ok(postShowEmails.some((e) => e.to === 'ariel.najlis@gmail.com'));
-    assert.ok(postShowEmails.some((e) => e.to === 'matias@degira.com.ar'));
+    assert.ok(postShowEmails.some((e) => e.to === 'matiasnamad@gmail.com'));
 
     // Borderaux is now UNLOCKED showing 10% commission + Bar & Musician transfer destinations!
     const unlockedCard = screen.getByTestId('borderaux-settlement-unlocked-ev-postshow-1');
@@ -267,7 +267,13 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
     });
 
     screen.getByTestId('signup-bar-airbnb-section');
-    // Verify Bar cannot submit without completing Airbnb + fiscal + Cuenta y Orden fields
+    assert.equal(document.querySelector('[data-testid="signup-bar-airbnb-cuit"]'), null);
+    assert.equal(document.querySelector('[data-testid="signup-bar-airbnb-razon-social"]'), null);
+    assert.equal(document.querySelector('[data-testid="signup-bar-airbnb-iva"]'), null);
+    assert.equal(document.querySelector('[data-testid="signup-bar-airbnb-punto-venta"]'), null);
+    const barPreview = screen.getByTestId('signup-bar-airbnb-photo-preview') as HTMLImageElement;
+    assert.match(barPreview.getAttribute('src') || '', /\/images\/default-bar\.jpg$/);
+    // Verify Bar cannot submit without completing lightweight onboarding fields
     await act(async () => {
       fireEvent.change(screen.getByPlaceholderText(/Ej: Bar Test 1/i), {
         target: { value: 'Nuevo Bar Airbnb' },
@@ -306,6 +312,10 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
     });
 
     screen.getByTestId('signup-musician-trust-section');
+    assert.equal(document.querySelector('[data-testid="signup-musician-trust-cuil"]'), null);
+    assert.equal(document.querySelector('[data-testid="signup-musician-trust-fiscal-condition"]'), null);
+    const musPreview = screen.getByTestId('signup-musician-trust-photo-preview') as HTMLImageElement;
+    assert.match(musPreview.getAttribute('src') || '', /\/images\/default-musician\.jpg$/);
     await act(async () => {
       fireEvent.change(screen.getByPlaceholderText(/Ej: Músico Test 1/i), {
         target: { value: 'Trío Confianza Test' },

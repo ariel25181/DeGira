@@ -1,12 +1,15 @@
 import type { EventProposal, UserRole } from '../types/index.ts';
 import { getEffectiveEventStatus } from './slotBidding.ts';
 
-export const DEFAULT_EVENT_PHOTO =
-  'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80';
+export const DEFAULT_BAR_PHOTO = '/images/default-bar.jpg';
+export const DEFAULT_MUSICIAN_PHOTO = '/images/default-musician.jpg';
+export const DEFAULT_EVENT_PHOTO = DEFAULT_BAR_PHOTO;
 
 export const MAX_EVENT_PHOTO_LENGTH = 180000;
+export const MAX_PROFILE_PHOTO_LENGTH = MAX_EVENT_PHOTO_LENGTH;
 
 const DATA_IMAGE_REGEX = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const LOCAL_RELATIVE_IMAGE_REGEX = /^\/(?!\/)[A-Za-z0-9._/-]+$/;
 
 export function validateEventPhotoInput(rawUrl?: string | null): {
   valid: boolean;
@@ -17,7 +20,7 @@ export function validateEventPhotoInput(rawUrl?: string | null): {
   if (!trimmed) {
     return {
       valid: false,
-      error: 'Subí una foto o ingresá un enlace válido (https://...) para el evento.',
+      error: 'Subí una foto o ingresá un enlace válido (https://...).',
     };
   }
   if (trimmed.length > MAX_EVENT_PHOTO_LENGTH) {
@@ -27,6 +30,9 @@ export function validateEventPhotoInput(rawUrl?: string | null): {
     };
   }
   if (DATA_IMAGE_REGEX.test(trimmed)) {
+    return { valid: true, sanitized: trimmed };
+  }
+  if (LOCAL_RELATIVE_IMAGE_REGEX.test(trimmed) && !trimmed.includes('..')) {
     return { valid: true, sanitized: trimmed };
   }
   try {

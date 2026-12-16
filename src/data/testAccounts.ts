@@ -1,4 +1,5 @@
 import { UserRole } from '../types/index.ts';
+import { DEFAULT_BAR_PHOTO, DEFAULT_MUSICIAN_PHOTO } from '../utils/eventPhoto.ts';
 
 export interface TestAccount {
   id: string;
@@ -27,7 +28,7 @@ export const TEST_ACCOUNTS: TestAccount[] = [
     badgeLabel: 'Bar / Club de Jazz',
     subtitle: 'Club de Jazz y Acústico en Palermo Soho',
     neighborhood: 'Palermo Soho',
-    avatarUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=200&auto=format&fit=crop&q=80',
+    avatarUrl: DEFAULT_BAR_PHOTO,
   },
   {
     id: 'account-bar-2',
@@ -40,7 +41,7 @@ export const TEST_ACCOUNTS: TestAccount[] = [
     badgeLabel: 'Bar / Escenario en Vivo',
     subtitle: 'Ciclos de Rock, Indie y Cervecería en San Telmo',
     neighborhood: 'San Telmo',
-    avatarUrl: 'https://images.unsplash.com/photo-1572116469696-31de0f17cc34?w=200&auto=format&fit=crop&q=80',
+    avatarUrl: DEFAULT_BAR_PHOTO,
   },
 
   // MÚSICOS DE PRUEBA
@@ -55,7 +56,7 @@ export const TEST_ACCOUNTS: TestAccount[] = [
     badgeLabel: 'Músico / Trío Jazz & Soul',
     subtitle: 'Midnight Sessions • Jazz, Blues & Soul',
     neighborhood: 'Buenos Aires',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+    avatarUrl: DEFAULT_MUSICIAN_PHOTO,
   },
   {
     id: 'account-mus-2',
@@ -68,7 +69,7 @@ export const TEST_ACCOUNTS: TestAccount[] = [
     badgeLabel: 'Músico / Dúo Rock & Indie',
     subtitle: 'Distorsión y Viento • Rock alternativo',
     neighborhood: 'Buenos Aires',
-    avatarUrl: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200&auto=format&fit=crop&q=80',
+    avatarUrl: DEFAULT_MUSICIAN_PHOTO,
   },
 
   // PÚBLICO GENERAL DE PRUEBA

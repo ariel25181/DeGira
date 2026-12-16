@@ -29,6 +29,13 @@ import {
   handleValidatePublishOpportunity,
   handleValidateSubmitBarProposal,
 } from './server/opportunitiesApi.ts';
+import {
+  EmailHttpError,
+  getEmailPublicStatus,
+  isSameOriginEmailRequest,
+  sendAdminTestEmailOnServer,
+  sendEmailOnServer,
+} from './server/email.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -213,6 +220,88 @@ app.post('/api/gemini/analyze-receipt', async (req, res) => {
         : 500;
     const message = err?.message || 'Error al analizar el comprobante con Gemini.';
     res.status(status).json({ error: message });
+  }
+});
+
+// Server-side email delivery endpoints (SMTP via nodemailer or Resend)
+app.get('/api/email/status', (_req, res) => {
+  res.json(getEmailPublicStatus());
+});
+
+app.post('/api/email/send', async (req, res) => {
+  if (!isSameOriginEmailRequest(req.headers)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Solicitud de envío bloqueada por validación de origen.',
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const clientIp =
+    String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+
+  const { to, subject, bodyText, type, replyTo, qrCodeUrl } = req.body || {};
+
+  try {
+    const result = await sendEmailOnServer({
+      to,
+      subject,
+      bodyText,
+      type,
+      replyTo,
+      qrCodeUrl,
+      bearerToken,
+      clientIp,
+    });
+    return res.json(result);
+  } catch (err: any) {
+    const isHttpErr = err instanceof EmailHttpError;
+    return res.status(isHttpErr ? err.statusCode : 500).json({
+      ok: false,
+      delivered: false,
+      error: isHttpErr ? err.message : 'Error al despachar el correo.',
+    });
+  }
+});
+
+app.post('/api/email/test', async (req, res) => {
+  if (!isSameOriginEmailRequest(req.headers)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Solicitud bloqueada por validación de origen.',
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const clientIp =
+    String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+
+  const { to } = req.body || {};
+
+  try {
+    const result = await sendAdminTestEmailOnServer({ to, bearerToken, clientIp });
+    return res.json(result);
+  } catch (err: any) {
+    const isHttpErr = err instanceof EmailHttpError;
+    return res.status(isHttpErr ? err.statusCode : 500).json({
+      ok: false,
+      delivered: false,
+      error: isHttpErr ? err.message : 'No se pudo enviar el correo de prueba.',
+    });
   }
 });
 

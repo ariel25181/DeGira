@@ -34,6 +34,7 @@ import {
 import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
 import { validateEventDemoLinkInputs } from '../../utils/eventDemoLinks.ts';
 import {
+  DEFAULT_BAR_PHOTO,
   DEFAULT_EVENT_PHOTO,
   resolveEventPhotoUrl,
   validateEventPhotoInput,
@@ -45,6 +46,7 @@ import { AirbnbVenueOnboardingFields } from '../common/AirbnbVenueOnboardingFiel
 import {
   AIRBNB_POLICY_DETAILS,
   canBarPublishEventToCartelera,
+  createLightweightVenueRegistration,
   validateVenueAirbnbOnboarding,
   type AirbnbCancellationTier,
   type VenueFiscalProfile,
@@ -94,7 +96,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [newVenueNeighborhood, setNewVenueNeighborhood] = useState<NeighborhoodBA>('San Telmo');
   const [newVenueFiscalDraft, setNewVenueFiscalDraft] = useState<Partial<VenueFiscalProfile>>({
     ownerFullName: userDisplayName || '',
-    ivaCondition: 'responsable_inscripto',
+    photoUrl: DEFAULT_BAR_PHOTO,
+    payoutAccountType: 'mercadopago',
     defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
     mandateAccepted: false,
   });
@@ -197,7 +200,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setHasCustomPhoto(false);
     setNewVenueFiscalDraft({
       ownerFullName: userDisplayName || '',
-      ivaCondition: 'responsable_inscripto',
+      photoUrl: DEFAULT_BAR_PHOTO,
+      payoutAccountType: 'mercadopago',
       defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
       mandateAccepted: false,
     });
@@ -327,7 +331,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           address: newVenueAddress.trim() || newVenueFiscalDraft.address,
           neighborhood: newVenueNeighborhood,
           capacity: parsedCapacity,
-          photoCount: Math.max(3, Number(newVenueFiscalDraft.photoCount || 3)),
+          photoCount: Math.max(1, Number(newVenueFiscalDraft.photoCount || 1)),
         };
         const airbnbCheck = validateVenueAirbnbOnboarding(fiscalCandidate, {
           requireVenueDetails: true,
@@ -356,12 +360,16 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       }
 
       if (isCreatingNewVenue) {
+        const resolvedNewVenuePhoto = resolveEventPhotoUrl(
+          newVenueFiscalDraft.photoUrl,
+          DEFAULT_BAR_PHOTO
+        );
         activeVenue = addNewVenue({
           name: newVenueName.trim(),
           address: newVenueAddress.trim() || 'Av. Corrientes 1500',
           neighborhood: newVenueNeighborhood,
-          coverPhoto: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
-          photos: ['https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80'],
+          coverPhoto: resolvedNewVenuePhoto,
+          photos: [resolvedNewVenuePhoto],
           capacity: parsedCapacity,
           type: 'Cervecería',
           bio: `Nuevo local y sala de música en vivo en ${newVenueNeighborhood}.`,
@@ -372,29 +380,23 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           cancellationPolicy:
             newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
         });
-        saveVenueFiscalProfile({
-          venueId: activeVenue.id,
-          ownerUserId: activeBarAccountId || activeVenue.id,
-          ownerFullName: String(newVenueFiscalDraft.ownerFullName || userDisplayName || '').trim(),
-          ownerDni: String(newVenueFiscalDraft.ownerDni || '').trim(),
-          ownerPhone: String(newVenueFiscalDraft.ownerPhone || '').trim(),
-          cuit: String(newVenueFiscalDraft.cuit || '').trim(),
-          razonSocial: String(newVenueFiscalDraft.razonSocial || activeVenue.name).trim(),
-          ivaCondition: newVenueFiscalDraft.ivaCondition || 'responsable_inscripto',
-          puntoVenta: String(newVenueFiscalDraft.puntoVenta || '0001').trim(),
-          payoutCbuOrAlias: String(newVenueFiscalDraft.payoutCbuOrAlias || '').trim(),
-          payoutHolderName: String(newVenueFiscalDraft.payoutHolderName || '').trim(),
-          defaultCancellationPolicy:
-            newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
-          mandateAccepted: true,
-          mandateAcceptedAt: new Date().toISOString(),
-          address: activeVenue.address,
-          neighborhood: activeVenue.neighborhood,
-          capacity: parsedCapacity,
-          photoCount: Math.max(3, Number(newVenueFiscalDraft.photoCount || 3)),
-          houseRules: String(newVenueFiscalDraft.houseRules || '').trim(),
-          updatedAt: new Date().toISOString(),
-        });
+        saveVenueFiscalProfile(
+          createLightweightVenueRegistration({
+            ...newVenueFiscalDraft,
+            venueId: activeVenue.id,
+            ownerUserId: activeBarAccountId || activeVenue.id,
+            fallbackName: userDisplayName || activeVenue.name,
+            photoUrl: resolvedNewVenuePhoto,
+            defaultCancellationPolicy:
+              newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
+            mandateAccepted: true,
+            address: activeVenue.address,
+            neighborhood: activeVenue.neighborhood,
+            capacity: parsedCapacity,
+            photoCount: 1,
+            houseRules: String(newVenueFiscalDraft.houseRules || '').trim(),
+          })
+        );
       }
 
       const directCachetType: CachetMode =
@@ -566,18 +568,22 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         address: newVenueAddress.trim() || newVenueFiscalDraft.address,
         neighborhood: newVenueNeighborhood,
         capacity: parsedCapacity,
-        photoCount: Math.max(3, Number(newVenueFiscalDraft.photoCount || 3)),
+        photoCount: Math.max(1, Number(newVenueFiscalDraft.photoCount || 1)),
       };
       const fiscalValidation = validateVenueAirbnbOnboarding(fiscalCandidate, {
         requireVenueDetails: true,
       });
 
+      const resolvedNewVenuePhoto = resolveEventPhotoUrl(
+        newVenueFiscalDraft.photoUrl,
+        DEFAULT_BAR_PHOTO
+      );
       activeVenue = addNewVenue({
         name: newVenueName.trim(),
         address: newVenueAddress.trim() || 'Av. Corrientes 1500',
         neighborhood: newVenueNeighborhood,
-        coverPhoto: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80',
-        photos: ['https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=600&auto=format&fit=crop&q=80'],
+        coverPhoto: resolvedNewVenuePhoto,
+        photos: [resolvedNewVenuePhoto],
         capacity: parsedCapacity,
         type: 'Cervecería',
         bio: `Nuevo local y sala de música en vivo en ${newVenueNeighborhood}.`,
@@ -590,29 +596,23 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       });
 
       if (fiscalValidation.ok) {
-        saveVenueFiscalProfile({
-          venueId: activeVenue.id,
-          ownerUserId: activeBarAccountId || activeVenue.id,
-          ownerFullName: String(newVenueFiscalDraft.ownerFullName || userDisplayName || '').trim(),
-          ownerDni: String(newVenueFiscalDraft.ownerDni || '').trim(),
-          ownerPhone: String(newVenueFiscalDraft.ownerPhone || '').trim(),
-          cuit: String(newVenueFiscalDraft.cuit || '').trim(),
-          razonSocial: String(newVenueFiscalDraft.razonSocial || activeVenue.name).trim(),
-          ivaCondition: newVenueFiscalDraft.ivaCondition || 'responsable_inscripto',
-          puntoVenta: String(newVenueFiscalDraft.puntoVenta || '0001').trim(),
-          payoutCbuOrAlias: String(newVenueFiscalDraft.payoutCbuOrAlias || '').trim(),
-          payoutHolderName: String(newVenueFiscalDraft.payoutHolderName || '').trim(),
-          defaultCancellationPolicy:
-            newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
-          mandateAccepted: true,
-          mandateAcceptedAt: new Date().toISOString(),
-          address: activeVenue.address,
-          neighborhood: activeVenue.neighborhood,
-          capacity: parsedCapacity,
-          photoCount: Math.max(3, Number(newVenueFiscalDraft.photoCount || 3)),
-          houseRules: String(newVenueFiscalDraft.houseRules || '').trim(),
-          updatedAt: new Date().toISOString(),
-        });
+        saveVenueFiscalProfile(
+          createLightweightVenueRegistration({
+            ...newVenueFiscalDraft,
+            venueId: activeVenue.id,
+            ownerUserId: activeBarAccountId || activeVenue.id,
+            fallbackName: userDisplayName || activeVenue.name,
+            photoUrl: resolvedNewVenuePhoto,
+            defaultCancellationPolicy:
+              newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
+            mandateAccepted: true,
+            address: activeVenue.address,
+            neighborhood: activeVenue.neighborhood,
+            capacity: parsedCapacity,
+            photoCount: 1,
+            houseRules: String(newVenueFiscalDraft.houseRules || '').trim(),
+          })
+        );
       }
     } else if (!activeVenue) {
       setFormError('No hay ningún local seleccionado. Activá "+ Registrar Nuevo Local" para crear el primero.');

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ACCOUNTS_BLANK_SLATE_CUTOFF_MS,
   BLANK_SLATE_CUTOFF_MS,
   VENUES_BLANK_SLATE_CUTOFF_MS,
   resolveTimestampMillis,
+  isPreAccountBlankSlateDoc,
   isPreBlankSlateDoc,
   isPreVenueBlankSlateDoc,
 } from './blankSlate.ts';
@@ -46,7 +48,7 @@ test('resolveTimestampMillis handles Firestore-like objects, numbers, Dates, and
   assert.equal(resolveTimestampMillis({ seconds: 1700000000 }), 1700000000000);
 });
 
-test('isPreBlankSlateDoc filters docs created/updated before cutoff and keeps optimistic/new docs, while venues stay preserved', () => {
+test('isPreBlankSlateDoc and isPreAccountBlankSlateDoc filter docs before their cutoffs and keep optimistic/new docs', () => {
   assert.equal(isPreBlankSlateDoc(undefined), false);
   assert.equal(isPreBlankSlateDoc({ title: 'Optimistic write without server timestamp' }), false);
   assert.equal(
@@ -66,11 +68,26 @@ test('isPreBlankSlateDoc filters docs created/updated before cutoff and keeps op
     false
   );
 
-  // Venue created on Dec 5 (after VENUES_BLANK_SLATE_CUTOFF_MS, before BLANK_SLATE_CUTOFF_MS) is preserved
-  const dec5Ms = Date.parse('2026-12-05T18:00:00.000Z');
-  assert.equal(dec5Ms > VENUES_BLANK_SLATE_CUTOFF_MS, true);
+  assert.equal(BLANK_SLATE_CUTOFF_MS, Date.parse('2026-12-16T18:18:00.000Z'));
+  assert.equal(ACCOUNTS_BLANK_SLATE_CUTOFF_MS, Date.parse('2026-12-16T20:42:00.000Z'));
+  assert.equal(VENUES_BLANK_SLATE_CUTOFF_MS, ACCOUNTS_BLANK_SLATE_CUTOFF_MS);
+
+  assert.equal(isPreAccountBlankSlateDoc(undefined), false);
+  assert.equal(isPreAccountBlankSlateDoc({ ownerFullName: 'Optimistic' }), false);
   assert.equal(
-    isPreVenueBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => dec5Ms } }),
+    isPreAccountBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => ACCOUNTS_BLANK_SLATE_CUTOFF_MS - 1 } }),
+    true
+  );
+  assert.equal(
+    isPreAccountBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => ACCOUNTS_BLANK_SLATE_CUTOFF_MS } }),
+    false
+  );
+  assert.equal(
+    isPreVenueBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => ACCOUNTS_BLANK_SLATE_CUTOFF_MS - 1000 } }),
+    true
+  );
+  assert.equal(
+    isPreVenueBlankSlateDoc({ updatedAtTimestamp: { toMillis: () => ACCOUNTS_BLANK_SLATE_CUTOFF_MS + 1000 } }),
     false
   );
 });

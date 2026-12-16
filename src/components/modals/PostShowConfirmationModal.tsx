@@ -109,7 +109,8 @@ export const PostShowConfirmationModal: React.FC<PostShowConfirmationModalProps>
               </h3>
               <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
                 No se calcularán cobros ni liquidaciones en Borderaux hasta que confirmes con una descripción. Al confirmar notificamos a los músicos, a{' '}
-                <strong className="text-white">{PLATFORM_CONFIG.ADMIN_SETTLEMENT_RECIPIENTS.ariel}</strong> y a Matías.
+                <strong className="text-white">{PLATFORM_CONFIG.ADMIN_SETTLEMENT_RECIPIENTS.ariel}</strong> y a{' '}
+                <strong className="text-white">{PLATFORM_CONFIG.ADMIN_SETTLEMENT_RECIPIENTS.matias}</strong>.
               </p>
             </div>
           </div>

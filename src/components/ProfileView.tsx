@@ -14,6 +14,7 @@ import {
   Instagram,
   Disc3,
   Calendar,
+  Camera,
   Ticket,
   CreditCard,
   QrCode,
@@ -82,7 +83,11 @@ import {
   AIRBNB_POLICY_DETAILS,
   calculateAirbnbTicketRefund,
   computeCuentaYOrdenSettlement,
+  createLightweightMusicianRegistration,
+  createLightweightVenueRegistration,
   getEventStartDateTimeMs,
+  getMusicianProfileLockState,
+  getVenueProfileLockState,
   validateBarManualInvoice,
   validateMusicianTrustProfile,
   validateVenueAirbnbOnboarding,
@@ -91,6 +96,12 @@ import {
   type MusicianTrustProfile,
   type VenueFiscalProfile,
 } from '../domain/cuentaYOrdenRules.ts';
+import {
+  DEFAULT_BAR_PHOTO,
+  DEFAULT_MUSICIAN_PHOTO,
+  resolveEventPhotoUrl,
+} from '../utils/eventPhoto.ts';
+import { TEST_ACCOUNTS } from '../data/testAccounts.ts';
 import { MusicGenre, NeighborhoodBA, PublicEventReservation, MusicianInputChannel, MusicianMusicLinks, EventProposal } from '../types/index.ts';
 import { UploadReceiptModal } from './modals/UploadReceiptModal.tsx';
 import { BarDoorCheckInModal } from './modals/BarDoorCheckInModal.tsx';
@@ -244,39 +255,67 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setMusicianLinks(currentMusician.musicLinks || { spotifyUrl: '', youtubeUrl: '', bandcampUrl: '' });
       setMusicianInputList(currentMusician.defaultInputList || []);
       const existingTrust = musicianTrustProfiles[currentMusician.id];
-      setMusicianTrustDraft(
-        existingTrust || {
-          musicianId: currentMusician.id,
-          ownerUserId: currentMusician.id,
-          responsibleFullName: currentMusician.stageName,
-          streamingOrSocialUrl: currentMusician.musicLinks?.spotifyUrl || currentMusician.instagramHandle || '',
-          technicalRiderSummary: currentMusician.technicalRider || '',
-          payoutAccountType: 'mercadopago',
-        }
+      const fallbackMusPhoto = resolveEventPhotoUrl(
+        existingTrust?.photoUrl || currentMusician.photos?.[0] || currentMusician.avatarUrl,
+        DEFAULT_MUSICIAN_PHOTO
       );
-      setMusicianTrustFeedback(null);
+      setMusicianTrustDraft(
+        existingTrust
+          ? {
+              ...existingTrust,
+              photoUrl: fallbackMusPhoto,
+            }
+          : {
+              musicianId: currentMusician.id,
+              ownerUserId: currentMusician.id,
+              responsibleFullName: currentMusician.stageName,
+              photoUrl: fallbackMusPhoto,
+              streamingOrSocialUrl: currentMusician.musicLinks?.spotifyUrl || currentMusician.instagramHandle || '',
+              technicalRiderSummary: currentMusician.technicalRider || '',
+              payoutAccountType: 'mercadopago',
+            }
+      );
     }
   }, [currentMusician, musicianTrustProfiles]);
 
   useEffect(() => {
+    setMusicianTrustFeedback(null);
+  }, [currentMusician?.id]);
+
+  useEffect(() => {
     if (currentVenue) {
       const existingFiscal = venueFiscalProfiles[currentVenue.id];
-      setVenueFiscalDraft(
-        existingFiscal || {
-          venueId: currentVenue.id,
-          ownerUserId: currentVenue.ownerBarId || currentVenue.id,
-          defaultCancellationPolicy: currentVenue.cancellationPolicy || DEFAULT_CANCELLATION_POLICY,
-          payoutCbuOrAlias: currentVenue.venueCbuAlias || '',
-          address: currentVenue.address,
-          neighborhood: currentVenue.neighborhood,
-          capacity: currentVenue.capacity,
-          photoCount: Math.max(3, currentVenue.photos?.length || 1),
-          houseRules: currentVenue.hospitality || '',
-        }
+      const fallbackVenuePhoto = resolveEventPhotoUrl(
+        existingFiscal?.photoUrl || currentVenue.coverPhoto || currentVenue.photos?.[0],
+        DEFAULT_BAR_PHOTO
       );
-      setVenueFiscalFeedback(null);
+      setVenueFiscalDraft(
+        existingFiscal
+          ? {
+              ...existingFiscal,
+              photoUrl: fallbackVenuePhoto,
+              houseRules: existingFiscal.houseRules ?? currentVenue.hospitality ?? '',
+            }
+          : {
+              venueId: currentVenue.id,
+              ownerUserId: currentVenue.ownerBarId || currentVenue.id,
+              photoUrl: fallbackVenuePhoto,
+              defaultCancellationPolicy: currentVenue.cancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+              payoutAccountType: 'mercadopago',
+              payoutCbuOrAlias: currentVenue.venueCbuAlias || '',
+              address: currentVenue.address,
+              neighborhood: currentVenue.neighborhood,
+              capacity: currentVenue.capacity,
+              photoCount: Math.max(1, currentVenue.photos?.length || 1),
+              houseRules: currentVenue.hospitality || '',
+            }
+      );
     }
   }, [currentVenue, venueFiscalProfiles]);
+
+  useEffect(() => {
+    setVenueFiscalFeedback(null);
+  }, [currentVenue?.id]);
 
   // Guard activeTab when switching between bar/musico or viewing another profile
   useEffect(() => {
@@ -1742,12 +1781,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
         <div className="relative h-44 sm:h-52 w-full bg-slate-950">
           <img
+            data-testid="profile-header-cover"
+            referrerPolicy="no-referrer"
             src={
               isVenue
-                ? venueProfile?.coverPhoto || ''
-                : musicianProfile?.photos[0] || musicianProfile?.avatarUrl || ''
+                ? resolveEventPhotoUrl(venueProfile?.coverPhoto || venueProfile?.photos?.[0], DEFAULT_BAR_PHOTO)
+                : resolveEventPhotoUrl(
+                    musicianProfile?.photos?.[0] || musicianProfile?.avatarUrl,
+                    DEFAULT_MUSICIAN_PHOTO
+                  )
             }
             alt={isVenue ? venueProfile?.name : musicianProfile?.stageName}
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (target.dataset.fallbackApplied) return;
+              target.dataset.fallbackApplied = '1';
+              target.src = isVenue ? DEFAULT_BAR_PHOTO : DEFAULT_MUSICIAN_PHOTO;
+            }}
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
@@ -1762,6 +1812,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>Perfil Verificado</span>
           </div>
+
+          {!viewingTarget && (
+            <button
+              type="button"
+              data-testid="profile-header-change-photo-btn"
+              onClick={() => {
+                setActiveTab(isVenue ? 'cuenta_orden' : 'datos_confianza');
+                setTimeout(() => {
+                  const targetBtn = document.querySelector<HTMLElement>(
+                    isVenue
+                      ? '[data-testid="profile-bar-airbnb-photo-upload-btn"]'
+                      : '[data-testid="profile-musician-trust-photo-upload-btn"]'
+                  );
+                  targetBtn?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 60);
+              }}
+              className="absolute bottom-3 right-3 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-slate-700 text-slate-100 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+            >
+              <Camera className="w-3.5 h-3.5 text-amber-400" />
+              <span>Cambiar foto</span>
+            </button>
+          )}
         </div>
 
         <div className="p-5 space-y-4">
@@ -2033,7 +2105,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
-            Anfitrión Airbnb & Fiscal
+            Mi Alta & Cobro
           </button>
         )}
 
@@ -2076,7 +2148,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
-            Confianza & Cuenta MP/Banco
+            Mi Alta & Cobro
           </button>
         )}
       </div>
@@ -3696,145 +3768,265 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* TAB: ANFITRIÓN AIRBNB & DATOS FISCALES (BAR) */}
-      {activeTab === 'cuenta_orden' && isVenue && !viewingTarget && currentVenue && (
-        <div className="space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <AirbnbVenueOnboardingFields
-              value={venueFiscalDraft}
-              onChange={(next) => {
-                setVenueFiscalDraft(next);
-                setVenueFiscalFeedback(null);
-              }}
-              includeVenueDetails
-              testIdPrefix="profile-bar-airbnb"
-            />
-            {venueFiscalFeedback && (
-              <div
-                data-testid="profile-bar-airbnb-feedback"
-                className={`p-3 rounded-xl border text-xs font-semibold ${
-                  venueFiscalFeedback.ok
-                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
-                    : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
-                }`}
-              >
-                {venueFiscalFeedback.msg}
-              </div>
-            )}
-            <div className="flex justify-end">
-              <button
-                type="button"
-                data-testid="profile-bar-airbnb-save"
-                onClick={() => {
-                  const validation = validateVenueAirbnbOnboarding(venueFiscalDraft, {
-                    requireVenueDetails: true,
-                  });
-                  if (!validation.ok) {
-                    setVenueFiscalFeedback({ ok: false, msg: validation.errors[0] });
-                    return;
-                  }
-                  const nowIso = new Date().toISOString();
-                  saveVenueFiscalProfile({
-                    venueId: currentVenue.id,
-                    ownerUserId: currentVenue.ownerBarId || currentVenue.id,
-                    ownerFullName: String(venueFiscalDraft.ownerFullName || '').trim(),
-                    ownerDni: String(venueFiscalDraft.ownerDni || '').trim(),
-                    ownerPhone: String(venueFiscalDraft.ownerPhone || '').trim(),
-                    cuit: String(venueFiscalDraft.cuit || '').trim(),
-                    razonSocial: String(venueFiscalDraft.razonSocial || '').trim(),
-                    ivaCondition: venueFiscalDraft.ivaCondition || 'responsable_inscripto',
-                    puntoVenta: String(venueFiscalDraft.puntoVenta || '0001').padStart(4, '0'),
-                    payoutCbuOrAlias: String(venueFiscalDraft.payoutCbuOrAlias || '').trim(),
-                    payoutHolderName: String(venueFiscalDraft.payoutHolderName || '').trim(),
-                    defaultCancellationPolicy:
-                      venueFiscalDraft.defaultCancellationPolicy || DEFAULT_CANCELLATION_POLICY,
-                    mandateAccepted: true,
-                    mandateAcceptedAt: venueFiscalDraft.mandateAcceptedAt || nowIso,
-                    address: String(venueFiscalDraft.address || currentVenue.address).trim(),
-                    neighborhood: String(venueFiscalDraft.neighborhood || currentVenue.neighborhood).trim(),
-                    capacity: Number(venueFiscalDraft.capacity || currentVenue.capacity || 80),
-                    photoCount: Number(venueFiscalDraft.photoCount || 3),
-                    houseRules: String(venueFiscalDraft.houseRules || '').trim(),
-                    updatedAt: nowIso,
-                  });
-                  setVenueFiscalFeedback({
-                    ok: true,
-                    msg: 'Datos de anfitrión Airbnb, fiscales ARCA y mandato por Cuenta y Orden guardados.',
-                  });
-                }}
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
-              >
-                <Check className="w-4 h-4 stroke-[3]" />
-                <span>Guardar Alta Airbnb & Datos Fiscales</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* TAB: MI ALTA & COBRO (BAR) */}
+      {activeTab === 'cuenta_orden' && isVenue && !viewingTarget && currentVenue && (() => {
+        const savedFiscal = venueFiscalProfiles[currentVenue.id];
+        const barLocks = getVenueProfileLockState(savedFiscal);
+        const isTestBar = TEST_ACCOUNTS.some(
+          (acc) => acc.role === 'bar' && acc.entityId === currentVenue.id
+        );
+        const registrationLabel = isTestBar
+          ? barLocks.complianceLocked
+            ? 'Cuenta de prueba · Alta completa'
+            : 'Cuenta de prueba · Alta liviana'
+          : barLocks.mandateLocked && barLocks.complianceLocked
+          ? 'Alta completa registrada'
+          : barLocks.mandateLocked
+          ? 'Alta liviana registrada'
+          : 'Alta incompleta';
 
-      {/* TAB: CONFIANZA Y CUENTA DE COBRO (MÚSICO) */}
-      {activeTab === 'datos_confianza' && !isVenue && !viewingTarget && currentMusician && (
-        <div className="space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <MusicianTrustPayoutFields
-              value={musicianTrustDraft}
-              onChange={(next) => {
-                setMusicianTrustDraft(next);
-                setMusicianTrustFeedback(null);
-              }}
-              testIdPrefix="profile-musician-trust"
-            />
-            {musicianTrustFeedback && (
+        return (
+          <div className="space-y-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
               <div
-                data-testid="profile-musician-trust-feedback"
-                className={`p-3 rounded-xl border text-xs font-semibold ${
-                  musicianTrustFeedback.ok
-                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
-                    : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
-                }`}
+                data-testid="profile-bar-registration-summary"
+                className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 space-y-2"
               >
-                {musicianTrustFeedback.msg}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <FileText className="w-4 h-4 text-amber-400" />
+                    <span>Resumen de tu alta</span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-amber-300">
+                    {registrationLabel}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] border-t border-slate-800/80 pt-2">
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <span className="text-slate-400">Declaración de anfitrión:</span>
+                    {barLocks.mandateLocked ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                        <Lock className="w-3 h-3" /> Firmada · bloqueada
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-amber-300">Pendiente</span>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <span className="text-slate-400">DDJJ de normativa:</span>
+                    {barLocks.complianceLocked ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                        <Lock className="w-3 h-3" /> Firmada · bloqueada
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-amber-300">Pendiente (opcional)</span>
+                    )}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {barLocks.complianceLocked
+                    ? 'Podés editar tu foto, teléfono, cuenta de cobro, reglas de la casa y política de cancelación. El titular responsable, DNI, declaración de anfitrión y la DDJJ de normativa están bloqueados.'
+                    : barLocks.mandateLocked
+                    ? 'Podés editar tu foto, teléfono, cuenta de cobro, reglas, política de cancelación y completar Normativa y Seguridad. El titular responsable, DNI y la declaración de anfitrión están bloqueados.'
+                    : 'Completá y guardá tu alta. Una vez aceptadas, la declaración de anfitrión y la DDJJ de normativa quedarán bloqueadas para edición.'}
+                </p>
               </div>
-            )}
-            <div className="flex justify-end">
-              <button
-                type="button"
-                data-testid="profile-musician-trust-save"
-                onClick={() => {
-                  const validation = validateMusicianTrustProfile(musicianTrustDraft);
-                  if (!validation.ok) {
-                    setMusicianTrustFeedback({ ok: false, msg: validation.errors[0] });
-                    return;
-                  }
-                  saveMusicianTrustProfile({
-                    musicianId: currentMusician.id,
-                    ownerUserId: currentMusician.id,
-                    responsibleFullName: String(musicianTrustDraft.responsibleFullName || '').trim(),
-                    dni: String(musicianTrustDraft.dni || '').trim(),
-                    phone: String(musicianTrustDraft.phone || '').trim(),
-                    streamingOrSocialUrl: String(musicianTrustDraft.streamingOrSocialUrl || '').trim(),
-                    technicalRiderSummary: String(musicianTrustDraft.technicalRiderSummary || '').trim(),
-                    payoutAccountType: musicianTrustDraft.payoutAccountType || 'mercadopago',
-                    payoutCbuOrAlias: String(musicianTrustDraft.payoutCbuOrAlias || '').trim(),
-                    payoutHolderName: String(musicianTrustDraft.payoutHolderName || '').trim(),
-                    payoutCuil: String(musicianTrustDraft.payoutCuil || '').trim(),
-                    trustAccepted: true,
-                    updatedAt: new Date().toISOString(),
-                  });
-                  setMusicianTrustFeedback({
-                    ok: true,
-                    msg: 'Datos de confianza verificada y cuenta de cobro guardados.',
-                  });
+
+              <AirbnbVenueOnboardingFields
+                value={venueFiscalDraft}
+                onChange={(next) => {
+                  setVenueFiscalDraft(next);
+                  setVenueFiscalFeedback(null);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
-              >
-                <Check className="w-4 h-4 stroke-[3]" />
-                <span>Guardar Confianza & Cuenta de Cobro</span>
-              </button>
+                includeVenueDetails
+                testIdPrefix="profile-bar-airbnb"
+                locked={{
+                  mandate: barLocks.mandateLocked,
+                  compliance: barLocks.complianceLocked,
+                }}
+                showLockNotice
+              />
+              {venueFiscalFeedback && (
+                <div
+                  data-testid="profile-bar-airbnb-feedback"
+                  className={`p-3 rounded-xl border text-xs font-semibold ${
+                    venueFiscalFeedback.ok
+                      ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  {venueFiscalFeedback.msg}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  data-testid="profile-bar-airbnb-save"
+                  onClick={() => {
+                    const validation = validateVenueAirbnbOnboarding(venueFiscalDraft, {
+                      requireVenueDetails: false,
+                    });
+                    if (!validation.ok) {
+                      setVenueFiscalFeedback({ ok: false, msg: validation.errors[0] });
+                      return;
+                    }
+                    const nowIso = new Date().toISOString();
+                    const justSignedCompliance =
+                      Boolean(venueFiscalDraft.complianceDeclarationAccepted) &&
+                      !barLocks.complianceLocked;
+                    saveVenueFiscalProfile(
+                      createLightweightVenueRegistration({
+                        ...venueFiscalDraft,
+                        venueId: currentVenue.id,
+                        ownerUserId: currentVenue.ownerBarId || currentVenue.id,
+                        fallbackName: currentVenue.name,
+                        photoUrl: resolveEventPhotoUrl(
+                          venueFiscalDraft.photoUrl || currentVenue.coverPhoto,
+                          DEFAULT_BAR_PHOTO
+                        ),
+                        address: String(venueFiscalDraft.address || currentVenue.address).trim(),
+                        neighborhood: String(venueFiscalDraft.neighborhood || currentVenue.neighborhood).trim(),
+                        capacity: Number(venueFiscalDraft.capacity || currentVenue.capacity || 80),
+                        photoCount: Math.max(1, Number(venueFiscalDraft.photoCount || 1)),
+                        houseRules: String(venueFiscalDraft.houseRules || '').trim(),
+                        nowIso,
+                        existing: savedFiscal,
+                      })
+                    );
+                    setVenueFiscalFeedback({
+                      ok: true,
+                      msg: justSignedCompliance
+                        ? 'Cambios guardados. La declaración jurada de normativa y sus datos asociados quedaron firmados y bloqueados.'
+                        : 'Cambios del alta guardados correctamente.',
+                    });
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>Guardar cambios del alta</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* TAB: MI ALTA & COBRO (MÚSICO) */}
+      {activeTab === 'datos_confianza' && !isVenue && !viewingTarget && currentMusician && (() => {
+        const savedTrust = musicianTrustProfiles[currentMusician.id];
+        const musLocks = getMusicianProfileLockState(savedTrust);
+        const isTestMusician = TEST_ACCOUNTS.some(
+          (acc) => acc.role === 'musico' && acc.entityId === currentMusician.id
+        );
+        const registrationLabel = isTestMusician
+          ? musLocks.trustLocked
+            ? 'Cuenta de prueba · Alta liviana'
+            : 'Cuenta de prueba · Alta incompleta'
+          : musLocks.trustLocked
+          ? 'Alta liviana registrada'
+          : 'Alta incompleta';
+
+        return (
+          <div className="space-y-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div
+                data-testid="profile-musician-registration-summary"
+                className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    <span>Resumen de tu alta</span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-emerald-300">
+                    {registrationLabel}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] border-t border-slate-800/80 pt-2">
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <span className="text-slate-400">Declaración de confianza:</span>
+                    {musLocks.trustLocked ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                        <Lock className="w-3 h-3" /> Firmada · bloqueada
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-amber-300">Pendiente</span>
+                    )}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {musLocks.trustLocked
+                    ? 'Podés editar tu foto, teléfono, links, rider, cuenta de cobro y zona base. El responsable, DNI y la declaración de confianza están bloqueados.'
+                    : 'Completá y guardá tu alta. Una vez aceptada, la declaración de confianza y tus datos de identidad quedarán bloqueados.'}
+                </p>
+              </div>
+
+              <MusicianTrustPayoutFields
+                value={musicianTrustDraft}
+                onChange={(next) => {
+                  setMusicianTrustDraft(next);
+                  setMusicianTrustFeedback(null);
+                }}
+                testIdPrefix="profile-musician-trust"
+                locked={{ trust: musLocks.trustLocked }}
+                showLockNotice
+              />
+              {musicianTrustFeedback && (
+                <div
+                  data-testid="profile-musician-trust-feedback"
+                  className={`p-3 rounded-xl border text-xs font-semibold ${
+                    musicianTrustFeedback.ok
+                      ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  {musicianTrustFeedback.msg}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  data-testid="profile-musician-trust-save"
+                  onClick={() => {
+                    const validation = validateMusicianTrustProfile(musicianTrustDraft);
+                    if (!validation.ok) {
+                      setMusicianTrustFeedback({ ok: false, msg: validation.errors[0] });
+                      return;
+                    }
+                    const justSignedTrust =
+                      Boolean(musicianTrustDraft.trustAccepted) && !musLocks.trustLocked;
+                    saveMusicianTrustProfile(
+                      createLightweightMusicianRegistration({
+                        ...musicianTrustDraft,
+                        musicianId: currentMusician.id,
+                        ownerUserId: currentMusician.id,
+                        fallbackName: currentMusician.stageName,
+                        photoUrl: resolveEventPhotoUrl(
+                          musicianTrustDraft.photoUrl ||
+                            currentMusician.photos?.[0] ||
+                            currentMusician.avatarUrl,
+                          DEFAULT_MUSICIAN_PHOTO
+                        ),
+                        existing: savedTrust,
+                      })
+                    );
+                    setMusicianTrustFeedback({
+                      ok: true,
+                      msg: justSignedTrust
+                        ? 'Cambios guardados. Tu declaración de confianza y datos de identidad quedaron bloqueados.'
+                        : 'Cambios del alta y cuenta de cobro guardados correctamente.',
+                    });
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>Guardar cambios del alta</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* TAB 5: MIS ENLACES DE ESCUCHA RÁPIDA & INPUT LIST (MÚSICO) */}
       {activeTab === 'links_musica' && !isVenue && (

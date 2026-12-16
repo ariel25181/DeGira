@@ -54,10 +54,14 @@ import {
   PLATFORM_COMMISSION_PERCENT,
 } from '../config/platformConfig.ts';
 import {
+  applyMusicianProfileImmutableLocks,
+  applyVenueProfileImmutableLocks,
   calculateAirbnbTicketRefund,
   canBarPublishEventToCartelera,
   canMusicianUseEntryMode,
   computeCuentaYOrdenSettlement,
+  createLightweightMusicianRegistration,
+  createLightweightVenueRegistration,
   getEventStartDateTimeMs,
   validateBarManualInvoice,
 } from '../domain/cuentaYOrdenRules.ts';
@@ -117,8 +121,12 @@ import {
 } from '../utils/eventDemoLinks.ts';
 import {
   canActorEditEventPhoto,
+  DEFAULT_BAR_PHOTO,
+  DEFAULT_MUSICIAN_PHOTO,
+  resolveEventPhotoUrl,
   validateEventPhotoInput,
 } from '../utils/eventPhoto.ts';
+import { ACCOUNTS_BLANK_SLATE_ISO } from '../utils/blankSlate.ts';
 import {
   auth,
   testFirestoreConnection,
@@ -133,6 +141,7 @@ import {
   purgeLegacyCloudDocs,
   clearCloudWorkspace,
   syncVenueCreate,
+  syncVenuePhotoUpdate,
   syncVenueRiderUpdate,
   syncEventProposalCreate,
   syncEventProposalSlotsAndStatus,
@@ -167,6 +176,7 @@ import {
   sendNegotiationAnnulledOnPublishToMusician,
   sendNegotiationAnnulledOnPublishToBar,
   sendPostShowConfirmationEmails,
+  registerEmailAuthTokenProvider,
 } from '../lib/emailService.ts';
 import { sendPushNotification } from '../lib/push.ts';
 import { clearActiveSession, saveActiveSession } from '../lib/degiraSession.ts';
@@ -412,8 +422,9 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_KEY_PREFIX = 'suena_ba_v3_';
 export const BLANK_SLATE_VERSION_KEY = 'degira:blank_slate_v1';
-const CLOUD_PURGED_VERSION_KEY = 'degira:cloud_purged_v2';
-export const EVENTS_PROPOSALS_RESET_VERSION_KEY = 'degira:events_proposals_reset_20261206_v1';
+const CLOUD_PURGED_VERSION_KEY = 'degira:cloud_purged_v4';
+export const EVENTS_PROPOSALS_RESET_VERSION_KEY = 'degira:events_proposals_reset_20261216_v1';
+export const ACCOUNTS_LIGHTWEIGHT_RESET_VERSION_KEY = 'degira:accounts_lightweight_reset_20261216_v1';
 
 // Limpieza única al pasar a inicio en blanco (borra eventos, locales y sesiones previas en caché)
 try {
@@ -453,9 +464,12 @@ try {
       `${STORAGE_KEY_PREFIX}reviews360`,
       `${STORAGE_KEY_PREFIX}musicianOpportunities`,
       `${STORAGE_KEY_PREFIX}barProposals`,
+      `${STORAGE_KEY_PREFIX}spectatorBenefits`,
       `${STORAGE_KEY_PREFIX}notifications`,
       'degira:cancel_alerts_sent:v1',
       'degira:cloud_purged_v1',
+      'degira:cloud_purged_v2',
+      'degira:events_proposals_reset_20261206_v1',
     ];
     keysToWipe.forEach((k) => localStorage.removeItem(k));
     localStorage.setItem(EVENTS_PROPOSALS_RESET_VERSION_KEY, '1');
@@ -464,84 +478,111 @@ try {
   // ignore
 }
 
+// Limpieza única de cuentas y perfiles previos de bares y músicos para recrearlos con el alta liviana
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(ACCOUNTS_LIGHTWEIGHT_RESET_VERSION_KEY)) {
+    const accountKeysToWipe = [
+      `${STORAGE_KEY_PREFIX}venues`,
+      `${STORAGE_KEY_PREFIX}musicians`,
+      `${STORAGE_KEY_PREFIX}venueFiscalProfiles`,
+      `${STORAGE_KEY_PREFIX}musicianTrustProfiles`,
+      `${STORAGE_KEY_PREFIX}role`,
+      `${STORAGE_KEY_PREFIX}activeMusicianId`,
+      `${STORAGE_KEY_PREFIX}activeVenueId`,
+      `${STORAGE_KEY_PREFIX}activeBarAccountId`,
+      `${STORAGE_KEY_PREFIX}userDisplayName`,
+      `${STORAGE_KEY_PREFIX}userName`,
+      'degira:active_session:v2',
+      'degira:logged_user_name',
+      'degira:user_role',
+      'degira:onboarding_completed:v1',
+      'degira:cloud_purged_v3',
+    ];
+    accountKeysToWipe.forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(ACCOUNTS_LIGHTWEIGHT_RESET_VERSION_KEY, '1');
+  }
+} catch {
+  // ignore
+}
+
 const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
-  'venue-1': {
+  'venue-1': createLightweightVenueRegistration({
     venueId: 'venue-1',
     ownerUserId: 'venue-1',
     ownerFullName: 'Responsable Bar Test 1',
     ownerDni: '30111222',
     ownerPhone: '+54 9 11 4000-1111',
-    cuit: '30711111118',
-    razonSocial: 'Bar Test 1 SRL',
-    ivaCondition: 'responsable_inscripto',
-    puntoVenta: '0001',
+    photoUrl: DEFAULT_BAR_PHOTO,
+    payoutAccountType: 'mercadopago',
     payoutCbuOrAlias: 'bar.test1.mp',
-    payoutHolderName: 'Bar Test 1 SRL',
+    payoutHolderName: 'Responsable Bar Test 1',
     defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
     mandateAccepted: true,
-    mandateAcceptedAt: '2026-01-01T12:00:00.000Z',
+    mandateAcceptedAt: ACCOUNTS_BLANK_SLATE_ISO,
     address: 'Gorriti 4500',
     neighborhood: 'Palermo Soho',
     capacity: 110,
-    photoCount: 3,
+    photoCount: 1,
     houseRules: 'Prueba de sonido 19:00 hs, apertura de puertas 20:30 hs.',
-    updatedAt: '2026-01-01T12:00:00.000Z',
-  },
-  'venue-2': {
+    nowIso: ACCOUNTS_BLANK_SLATE_ISO,
+  }),
+  'venue-2': createLightweightVenueRegistration({
     venueId: 'venue-2',
     ownerUserId: 'venue-2',
     ownerFullName: 'Responsable Bar Test 2',
     ownerDni: '31222333',
     ownerPhone: '+54 9 11 4000-2222',
-    cuit: '30722222229',
-    razonSocial: 'Bar Test 2 SAS',
-    ivaCondition: 'responsable_inscripto',
-    puntoVenta: '0002',
-    payoutCbuOrAlias: 'bar.test2.mp',
-    payoutHolderName: 'Bar Test 2 SAS',
+    photoUrl: DEFAULT_BAR_PHOTO,
+    payoutAccountType: 'banco',
+    payoutCbuOrAlias: 'bar.test2.banco',
+    payoutHolderName: 'Responsable Bar Test 2',
     defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
     mandateAccepted: true,
-    mandateAcceptedAt: '2026-01-01T12:00:00.000Z',
+    mandateAcceptedAt: ACCOUNTS_BLANK_SLATE_ISO,
     address: 'Defensa 850',
     neighborhood: 'San Telmo',
     capacity: 85,
-    photoCount: 3,
+    photoCount: 1,
     houseRules: 'Carga por ingreso principal, backline básico incluido.',
-    updatedAt: '2026-01-01T12:00:00.000Z',
-  },
+    nowIso: ACCOUNTS_BLANK_SLATE_ISO,
+  }),
 };
 
 const DEFAULT_SEED_MUSICIAN_TRUST_PROFILES: Record<string, MusicianTrustProfile> = {
-  'mus-1': {
+  'mus-1': createLightweightMusicianRegistration({
     musicianId: 'mus-1',
     ownerUserId: 'mus-1',
     responsibleFullName: 'Músico Test 1',
     dni: '33444555',
     phone: '+54 9 11 5000-1111',
+    photoUrl: DEFAULT_MUSICIAN_PHOTO,
     streamingOrSocialUrl: 'https://open.spotify.com/artist/musicotest1',
     technicalRiderSummary: 'Trío acústico/eléctrico con 3 voces y 2 líneas DI.',
     payoutAccountType: 'mercadopago',
     payoutCbuOrAlias: 'musico1.mp',
     payoutHolderName: 'Músico Test 1',
-    payoutCuil: '20334445553',
+    baseZone: 'caba',
     trustAccepted: true,
-    updatedAt: '2026-01-01T12:00:00.000Z',
-  },
-  'mus-2': {
+    adultAndMediaConsentAccepted: true,
+    nowIso: ACCOUNTS_BLANK_SLATE_ISO,
+  }),
+  'mus-2': createLightweightMusicianRegistration({
     musicianId: 'mus-2',
     ownerUserId: 'mus-2',
     responsibleFullName: 'Músico Test 2',
     dni: '34555666',
     phone: '+54 9 11 5000-2222',
+    photoUrl: DEFAULT_MUSICIAN_PHOTO,
     streamingOrSocialUrl: 'https://open.spotify.com/artist/musicotest2',
-    technicalRiderSummary: 'Cuarteto eléctrico, batería completa + 2 guitarras + bajo.',
+    technicalRiderSummary: 'Dúo eléctrico, guitarras + sintetizadores + voz.',
     payoutAccountType: 'banco',
     payoutCbuOrAlias: 'musico2.banco',
     payoutHolderName: 'Músico Test 2',
-    payoutCuil: '20345556664',
+    baseZone: 'caba',
     trustAccepted: true,
-    updatedAt: '2026-01-01T12:00:00.000Z',
-  },
+    adultAndMediaConsentAccepted: true,
+    nowIso: ACCOUNTS_BLANK_SLATE_ISO,
+  }),
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -785,6 +826,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'local_only' | 'syncing' | 'connected' | 'error'>('local_only');
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+
+  useEffect(() => {
+    registerEmailAuthTokenProvider(async () => {
+      const user = firebaseUser || auth.currentUser;
+      if (!user) return null;
+      try {
+        return await user.getIdToken();
+      } catch {
+        return null;
+      }
+    });
+    return () => {
+      registerEmailAuthTokenProvider(null);
+    };
+  }, [firebaseUser]);
 
   const venuesRef = useRef<VenueProfile[]>(venues);
   const eventProposalsRef = useRef<EventProposal[]>(eventProposals);
@@ -1090,6 +1146,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 });
                 return next;
               });
+              const photoByMusician = new Map<string, string>();
+              cloudProfiles.forEach((p) => {
+                if (p?.musicianId && p.photoUrl) {
+                  photoByMusician.set(p.musicianId, resolveEventPhotoUrl(p.photoUrl, DEFAULT_MUSICIAN_PHOTO));
+                }
+              });
+              if (photoByMusician.size > 0) {
+                setMusicians((prev) =>
+                  prev.map((m) => {
+                    const cloudPhoto = photoByMusician.get(m.id);
+                    if (!cloudPhoto || m.avatarUrl === cloudPhoto) return m;
+                    return {
+                      ...m,
+                      avatarUrl: cloudPhoto,
+                      photos: [cloudPhoto, ...(m.photos || []).filter((p) => p && p !== cloudPhoto && p !== m.avatarUrl)],
+                    };
+                  })
+                );
+              }
             },
           });
           setCloudSyncStatus('connected');
@@ -2435,14 +2510,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const saveVenueFiscalProfile = (profile: VenueFiscalProfile) => {
-    const normalized: VenueFiscalProfile = {
-      ...profile,
-      updatedAt: new Date().toISOString(),
-    };
+    const existingFiscal = venueFiscalProfiles[profile.venueId];
+    const resolvedPhoto = profile.photoUrl
+      ? resolveEventPhotoUrl(profile.photoUrl, DEFAULT_BAR_PHOTO)
+      : existingFiscal?.photoUrl
+      ? resolveEventPhotoUrl(existingFiscal.photoUrl, DEFAULT_BAR_PHOTO)
+      : undefined;
+    const normalized: VenueFiscalProfile = applyVenueProfileImmutableLocks(
+      {
+        ...profile,
+        ...(resolvedPhoto ? { photoUrl: resolvedPhoto } : {}),
+        updatedAt: new Date().toISOString(),
+      },
+      existingFiscal
+    );
     setVenueFiscalProfiles((prev) => ({
       ...prev,
       [normalized.venueId]: normalized,
     }));
+    const existingVenue = venuesRef.current.find((v) => v.id === normalized.venueId);
     setVenues((prev) =>
       prev.map((v) =>
         v.id === normalized.venueId
@@ -2451,6 +2537,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               cancellationPolicy: normalized.defaultCancellationPolicy,
               cuentaYOrdenEnabled: normalized.mandateAccepted,
               venueCbuAlias: normalized.payoutCbuOrAlias,
+              ...(resolvedPhoto
+                ? {
+                    coverPhoto: resolvedPhoto,
+                    photos: [
+                      resolvedPhoto,
+                      ...(v.photos || []).filter(
+                        (p) => p && p !== resolvedPhoto && p !== v.coverPhoto
+                      ),
+                    ],
+                  }
+                : {}),
             }
           : v
       )
@@ -2459,12 +2556,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       syncVenueFiscalProfile(normalized, firebaseUser.uid).catch(() =>
         setCloudSyncStatus('error')
       );
+      if (resolvedPhoto && existingVenue && existingVenue.coverPhoto !== resolvedPhoto) {
+        syncVenuePhotoUpdate(normalized.venueId, resolvedPhoto, existingVenue, firebaseUser.uid).catch(
+          () => setCloudSyncStatus('error')
+        );
+      }
     }
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-fiscal'),
-        title: '✅ Datos Fiscales y Mandato Guardados',
-        message: 'Se actualizó tu alta de anfitrión estilo Airbnb y configuración por cuenta y orden.',
+        title: '✅ Alta de Anfitrión Guardada',
+        message: 'Se actualizó tu foto, datos de perfil y cuenta de cobro.',
         timestamp: 'Recién',
         read: false,
         type: 'system',
@@ -2476,14 +2578,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const saveMusicianTrustProfile = (profile: MusicianTrustProfile) => {
-    const normalized: MusicianTrustProfile = {
-      ...profile,
-      updatedAt: new Date().toISOString(),
-    };
+    const existingTrust = musicianTrustProfiles[profile.musicianId];
+    const resolvedPhoto = profile.photoUrl
+      ? resolveEventPhotoUrl(profile.photoUrl, DEFAULT_MUSICIAN_PHOTO)
+      : existingTrust?.photoUrl
+      ? resolveEventPhotoUrl(existingTrust.photoUrl, DEFAULT_MUSICIAN_PHOTO)
+      : undefined;
+    const normalized: MusicianTrustProfile = applyMusicianProfileImmutableLocks(
+      {
+        ...profile,
+        ...(resolvedPhoto ? { photoUrl: resolvedPhoto } : {}),
+        updatedAt: new Date().toISOString(),
+      },
+      existingTrust
+    );
     setMusicianTrustProfiles((prev) => ({
       ...prev,
       [normalized.musicianId]: normalized,
     }));
+    if (resolvedPhoto) {
+      setMusicians((prev) =>
+        prev.map((m) =>
+          m.id === normalized.musicianId
+            ? {
+                ...m,
+                avatarUrl: resolvedPhoto,
+                photos: [
+                  resolvedPhoto,
+                  ...(m.photos || []).filter(
+                    (p) => p && p !== resolvedPhoto && p !== m.avatarUrl
+                  ),
+                ],
+              }
+            : m
+        )
+      );
+    }
     if (firebaseUser) {
       syncMusicianTrustProfile(normalized, firebaseUser.uid).catch(() =>
         setCloudSyncStatus('error')
@@ -2492,8 +2622,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-trust'),
-        title: '✅ Datos de Confianza y Cobro Guardados',
-        message: 'Se actualizó tu información verificada y cuenta de cobro para liquidaciones.',
+        title: '✅ Alta de Músico Guardada',
+        message: 'Se actualizó tu foto, datos de perfil y cuenta de cobro.',
         timestamp: 'Recién',
         read: false,
         type: 'system',
@@ -5223,6 +5353,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       localStorage.setItem(BLANK_SLATE_VERSION_KEY, '1');
       localStorage.setItem(CLOUD_PURGED_VERSION_KEY, '1');
+      localStorage.setItem(EVENTS_PROPOSALS_RESET_VERSION_KEY, '1');
+      localStorage.setItem(ACCOUNTS_LIGHTWEIGHT_RESET_VERSION_KEY, '1');
     } catch {
       // ignore
     }
@@ -5235,6 +5367,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setVenues(INITIAL_VENUES);
     setMusicians(INITIAL_MUSICIANS);
     setPublicUsers(INITIAL_PUBLIC_USERS);
+    setVenueFiscalProfiles(DEFAULT_SEED_VENUE_FISCAL_PROFILES);
+    setMusicianTrustProfiles(DEFAULT_SEED_MUSICIAN_TRUST_PROFILES);
     setOpenCalls(INITIAL_OPEN_CALLS);
     setMusicianAvailabilities(INITIAL_MUSICIAN_AVAILABILITIES);
     setLiveShows(INITIAL_LIVE_SHOWS);
@@ -5263,47 +5397,80 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRole(account.role);
     setUserDisplayName(account.displayName);
     if (account.role === 'bar') {
+      const seedForVenue =
+        DEFAULT_SEED_VENUE_FISCAL_PROFILES[account.entityId] ||
+        DEFAULT_SEED_VENUE_FISCAL_PROFILES['venue-1'];
+      const venuePhoto = resolveEventPhotoUrl(
+        venueFiscalProfiles[account.entityId]?.photoUrl || seedForVenue?.photoUrl || account.avatarUrl,
+        DEFAULT_BAR_PHOTO
+      );
       setVenues((prev) => {
         const exists = prev.some((v) => v.id === account.entityId);
         if (exists) return prev;
-        return [...prev, buildFallbackVenueProfile(account.entityId, account.entityId, account.displayName)];
+        const fallback = buildFallbackVenueProfile(
+          account.entityId,
+          account.entityId,
+          account.displayName,
+          venuePhoto
+        );
+        return [
+          ...prev,
+          {
+            ...fallback,
+            ...(seedForVenue?.address ? { address: seedForVenue.address } : {}),
+            ...(seedForVenue?.neighborhood
+              ? { neighborhood: seedForVenue.neighborhood as NeighborhoodBA }
+              : {}),
+            ...(seedForVenue?.capacity ? { capacity: seedForVenue.capacity } : {}),
+            ...(seedForVenue?.payoutCbuOrAlias ? { venueCbuAlias: seedForVenue.payoutCbuOrAlias } : {}),
+          },
+        ];
       });
       setVenueFiscalProfiles((prev) => {
         if (prev[account.entityId]) return prev;
-        const baseSeed = DEFAULT_SEED_VENUE_FISCAL_PROFILES['venue-1'];
         return {
           ...prev,
-          [account.entityId]: {
-            ...baseSeed,
+          [account.entityId]: createLightweightVenueRegistration({
+            ...seedForVenue,
             venueId: account.entityId,
             ownerUserId: account.entityId,
-            razonSocial: `${account.displayName} SRL`,
-            payoutHolderName: account.displayName,
-            updatedAt: new Date().toISOString(),
-          },
+            fallbackName: account.displayName,
+            photoUrl: venuePhoto,
+            payoutHolderName: seedForVenue?.payoutHolderName || account.displayName,
+          }),
         };
       });
       setActiveBarAccountId(account.entityId);
       setActiveVenueId(account.entityId);
     } else if (account.role === 'musico') {
+      const seedForMus =
+        DEFAULT_SEED_MUSICIAN_TRUST_PROFILES[account.entityId] ||
+        DEFAULT_SEED_MUSICIAN_TRUST_PROFILES['mus-1'];
+      const musPhoto = resolveEventPhotoUrl(
+        musicianTrustProfiles[account.entityId]?.photoUrl || seedForMus?.photoUrl || account.avatarUrl,
+        DEFAULT_MUSICIAN_PHOTO
+      );
       setMusicians((prev) => {
         const exists = prev.some((m) => m.id === account.entityId);
         if (exists) return prev;
-        return [...prev, buildFallbackMusicianProfile(account.entityId, account.displayName)];
+        return [
+          ...prev,
+          buildFallbackMusicianProfile(account.entityId, account.displayName, musPhoto),
+        ];
       });
       setMusicianTrustProfiles((prev) => {
         if (prev[account.entityId]) return prev;
-        const baseSeed = DEFAULT_SEED_MUSICIAN_TRUST_PROFILES['mus-1'];
         return {
           ...prev,
-          [account.entityId]: {
-            ...baseSeed,
+          [account.entityId]: createLightweightMusicianRegistration({
+            ...seedForMus,
             musicianId: account.entityId,
             ownerUserId: account.entityId,
-            responsibleFullName: account.displayName,
-            payoutHolderName: account.displayName,
-            updatedAt: new Date().toISOString(),
-          },
+            fallbackName: account.displayName,
+            photoUrl: musPhoto,
+            responsibleFullName: seedForMus?.responsibleFullName || account.displayName,
+            payoutHolderName: seedForMus?.payoutHolderName || account.displayName,
+          }),
         };
       });
       setActiveMusicianId(account.entityId);
@@ -5359,65 +5526,102 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (params.role === 'musico') {
       const existing = musicians.find((m) => m.id === entityId);
       resolvedDisplayName = explicitName || existing?.stageName || fallbackName;
+      const incomingMusPhoto = params.musicianTrustProfile
+        ? resolveEventPhotoUrl(params.musicianTrustProfile.photoUrl, DEFAULT_MUSICIAN_PHOTO)
+        : undefined;
       setMusicians((prev) => {
         const found = prev.find((m) => m.id === entityId);
         if (found) {
-          if (explicitName && found.stageName !== explicitName) {
-            return prev.map((m) => (m.id === entityId ? { ...m, stageName: explicitName } : m));
+          const nextName = explicitName && found.stageName !== explicitName ? explicitName : found.stageName;
+          const nextPhoto = incomingMusPhoto || found.avatarUrl;
+          if (nextName !== found.stageName || (incomingMusPhoto && incomingMusPhoto !== found.avatarUrl)) {
+            return prev.map((m) =>
+              m.id === entityId
+                ? {
+                    ...m,
+                    stageName: nextName,
+                    avatarUrl: nextPhoto,
+                    photos: incomingMusPhoto
+                      ? [incomingMusPhoto, ...(m.photos || []).filter((p) => p && p !== incomingMusPhoto && p !== m.avatarUrl)]
+                      : m.photos,
+                  }
+                : m
+            );
           }
           return prev;
         }
-        return [...prev, buildFallbackMusicianProfile(entityId, resolvedDisplayName)];
+        return [
+          ...prev,
+          buildFallbackMusicianProfile(entityId, resolvedDisplayName, incomingMusPhoto),
+        ];
       });
       if (params.musicianTrustProfile) {
-        const trustProfile: MusicianTrustProfile = {
+        const trustProfile: MusicianTrustProfile = createLightweightMusicianRegistration({
+          ...params.musicianTrustProfile,
           musicianId: entityId,
           ownerUserId: entityId,
-          responsibleFullName: params.musicianTrustProfile.responsibleFullName || resolvedDisplayName,
-          dni: params.musicianTrustProfile.dni || '',
-          phone: params.musicianTrustProfile.phone || '',
-          streamingOrSocialUrl: params.musicianTrustProfile.streamingOrSocialUrl || '',
-          technicalRiderSummary: params.musicianTrustProfile.technicalRiderSummary || '',
-          payoutAccountType: params.musicianTrustProfile.payoutAccountType || 'mercadopago',
-          payoutCbuOrAlias: params.musicianTrustProfile.payoutCbuOrAlias || '',
-          payoutHolderName: params.musicianTrustProfile.payoutHolderName || resolvedDisplayName,
-          payoutCuil: params.musicianTrustProfile.payoutCuil || '',
-          trustAccepted: Boolean(params.musicianTrustProfile.trustAccepted),
-          updatedAt: new Date().toISOString(),
-        };
+          fallbackName: resolvedDisplayName,
+          photoUrl: incomingMusPhoto || DEFAULT_MUSICIAN_PHOTO,
+          existing: musicianTrustProfiles[entityId],
+        });
         setMusicianTrustProfiles((prev) => ({ ...prev, [entityId]: trustProfile }));
+        if (firebaseUser) {
+          syncMusicianTrustProfile(trustProfile, firebaseUser.uid).catch(() => {});
+        }
       }
       setActiveMusicianId(entityId);
     } else if (params.role === 'bar') {
       const existing = venues.find((v) => v.id === entityId);
       resolvedDisplayName = explicitName || existing?.name || fallbackName;
+      const incomingVenuePhoto = params.venueFiscalProfile
+        ? resolveEventPhotoUrl(params.venueFiscalProfile.photoUrl, DEFAULT_BAR_PHOTO)
+        : undefined;
+      let createdVenue: VenueProfile | null = null;
       if (existing) {
-        if (explicitName && existing.name !== explicitName) {
-          setVenues((prev) => prev.map((v) => (v.id === entityId ? { ...v, name: explicitName } : v)));
+        if (
+          (explicitName && existing.name !== explicitName) ||
+          (incomingVenuePhoto && incomingVenuePhoto !== existing.coverPhoto)
+        ) {
+          setVenues((prev) =>
+            prev.map((v) =>
+              v.id === entityId
+                ? {
+                    ...v,
+                    name: explicitName || v.name,
+                    ...(incomingVenuePhoto
+                      ? {
+                          coverPhoto: incomingVenuePhoto,
+                          photos: [
+                            incomingVenuePhoto,
+                            ...(v.photos || []).filter(
+                              (p) => p && p !== incomingVenuePhoto && p !== v.coverPhoto
+                            ),
+                          ],
+                        }
+                      : {}),
+                  }
+                : v
+            )
+          );
         }
-      } else if (explicitName) {
-        setVenues((prev) => [...prev, buildFallbackVenueProfile(entityId, entityId, resolvedDisplayName)]);
+      } else if (explicitName || params.venueFiscalProfile) {
+        createdVenue = buildFallbackVenueProfile(
+          entityId,
+          entityId,
+          resolvedDisplayName,
+          incomingVenuePhoto
+        );
+        setVenues((prev) => [...prev, createdVenue!]);
       }
       if (params.venueFiscalProfile) {
-        const fiscalProfile: VenueFiscalProfile = {
+        const fiscalProfile: VenueFiscalProfile = createLightweightVenueRegistration({
+          ...params.venueFiscalProfile,
           venueId: entityId,
           ownerUserId: entityId,
-          ownerFullName: params.venueFiscalProfile.ownerFullName || resolvedDisplayName,
-          ownerDni: params.venueFiscalProfile.ownerDni || '',
-          ownerPhone: params.venueFiscalProfile.ownerPhone || '',
-          cuit: params.venueFiscalProfile.cuit || '',
-          razonSocial: params.venueFiscalProfile.razonSocial || resolvedDisplayName,
-          ivaCondition: params.venueFiscalProfile.ivaCondition || 'responsable_inscripto',
-          puntoVenta: params.venueFiscalProfile.puntoVenta || '0001',
-          payoutCbuOrAlias: params.venueFiscalProfile.payoutCbuOrAlias || '',
-          payoutHolderName: params.venueFiscalProfile.payoutHolderName || resolvedDisplayName,
-          defaultCancellationPolicy:
-            params.venueFiscalProfile.defaultCancellationPolicy || DEFAULT_CANCELLATION_POLICY,
-          mandateAccepted: Boolean(params.venueFiscalProfile.mandateAccepted),
-          mandateAcceptedAt: params.venueFiscalProfile.mandateAcceptedAt,
-          houseRules: params.venueFiscalProfile.houseRules,
-          updatedAt: new Date().toISOString(),
-        };
+          fallbackName: resolvedDisplayName,
+          photoUrl: incomingVenuePhoto || DEFAULT_BAR_PHOTO,
+          existing: venueFiscalProfiles[entityId],
+        });
         setVenueFiscalProfiles((prev) => ({ ...prev, [entityId]: fiscalProfile }));
         setVenues((prev) =>
           prev.map((v) =>
@@ -5427,10 +5631,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   cancellationPolicy: fiscalProfile.defaultCancellationPolicy,
                   cuentaYOrdenEnabled: fiscalProfile.mandateAccepted,
                   venueCbuAlias: fiscalProfile.payoutCbuOrAlias,
+                  ...(incomingVenuePhoto
+                    ? {
+                        coverPhoto: incomingVenuePhoto,
+                        photos: [
+                          incomingVenuePhoto,
+                          ...(v.photos || []).filter(
+                            (p) => p && p !== incomingVenuePhoto && p !== v.coverPhoto
+                          ),
+                        ],
+                      }
+                    : {}),
                 }
               : v
           )
         );
+        if (firebaseUser) {
+          if (createdVenue) {
+            syncVenueCreate(
+              {
+                ...createdVenue,
+                cancellationPolicy: fiscalProfile.defaultCancellationPolicy,
+                cuentaYOrdenEnabled: fiscalProfile.mandateAccepted,
+                venueCbuAlias: fiscalProfile.payoutCbuOrAlias,
+              },
+              firebaseUser.uid
+            ).catch(() => {});
+          }
+          syncVenueFiscalProfile(fiscalProfile, firebaseUser.uid).catch(() => {});
+        }
       }
       setActiveBarAccountId(entityId);
       setActiveVenueId(entityId);

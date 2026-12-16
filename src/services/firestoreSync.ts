@@ -40,17 +40,22 @@ import {
 } from '../types/index.ts';
 import { offsetIsoDate } from '../utils/bookingLogic.ts';
 import {
+  ACCOUNTS_BLANK_SLATE_CUTOFF_MS,
   BLANK_SLATE_CUTOFF_MS,
   VENUES_BLANK_SLATE_CUTOFF_MS,
   resolveTimestampMillis,
+  isPreAccountBlankSlateDoc,
   isPreBlankSlateDoc,
   isPreVenueBlankSlateDoc,
 } from '../utils/blankSlate.ts';
+import { DEFAULT_MUSICIAN_PHOTO } from '../utils/eventPhoto.ts';
 
 export {
+  ACCOUNTS_BLANK_SLATE_CUTOFF_MS,
   BLANK_SLATE_CUTOFF_MS,
   VENUES_BLANK_SLATE_CUTOFF_MS,
   resolveTimestampMillis,
+  isPreAccountBlankSlateDoc,
   isPreBlankSlateDoc,
   isPreVenueBlankSlateDoc,
 };
@@ -174,8 +179,8 @@ function sanitizeVenuePayload(venue: VenueProfile, uid: string): Record<string, 
     type: clampString(venue.type, 80, 'Bar de Copas'),
     address: clampString(venue.address, 200, 'Buenos Aires'),
     neighborhood: clampString(venue.neighborhood, 80, 'Palermo Soho'),
-    coverPhoto: venue.coverPhoto ? clampString(venue.coverPhoto, 600) : undefined,
-    photos: clampStringArray(venue.photos, 10, 600),
+    coverPhoto: venue.coverPhoto ? clampString(venue.coverPhoto, 180000) : undefined,
+    photos: clampStringArray(venue.photos, 4, 180000),
     bio: venue.bio ? clampString(venue.bio, 1200) : undefined,
     capacity: Math.max(1, Math.min(10000, Number(venue.capacity) || 60)),
     backline: clampStringArray(venue.backline, 30, 140),
@@ -512,7 +517,11 @@ function sanitizeSlotBidPayload(bid: MusicianSlotBid, uid: string): Record<strin
     slotId: clampString(bid.slotId, 128),
     musicianId: clampString(bid.musicianId, 128),
     musicianName: clampString(bid.musicianName, 140, 'Músico DeGira'),
-    musicianAvatar: bid.musicianAvatar ? clampString(bid.musicianAvatar, 600) : undefined,
+    musicianAvatar: bid.musicianAvatar
+      ? bid.musicianAvatar.length <= 600
+        ? bid.musicianAvatar
+        : DEFAULT_MUSICIAN_PHOTO
+      : undefined,
     proposedCachetARS:
       safeCachetType === 'a_la_gorra' ? 0 : Math.max(0, Number(bid.proposedCachetARS) || 0),
     cachetType: safeCachetType,
@@ -563,6 +572,61 @@ export async function syncVenueRiderUpdate(venueId: string, template: EventRider
         updatedAtTimestamp: serverTimestamp(),
       });
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncVenuePhotoUpdate(
+  venueId: string,
+  photoUrl: string,
+  fallbackVenue?: VenueProfile,
+  uid?: string
+): Promise<void> {
+  const path = `venues/${venueId}`;
+  try {
+    const ref = doc(db, 'venues', venueId);
+    const snap = await getDoc(ref);
+    const safePhoto = clampString(photoUrl, 180000);
+    if (!snap.exists()) {
+      if (fallbackVenue && uid) {
+        await setDoc(
+          ref,
+          sanitizeVenuePayload(
+            {
+              ...fallbackVenue,
+              coverPhoto: safePhoto,
+              photos: [
+                safePhoto,
+                ...(fallbackVenue.photos || []).filter(
+                  (p) => p && p !== safePhoto && p !== fallbackVenue.coverPhoto
+                ),
+              ],
+            },
+            uid
+          )
+        );
+      }
+      return;
+    }
+    const existingData = snap.data() as Record<string, any>;
+    const existingPhotos = Array.isArray(existingData.photos) ? existingData.photos : [];
+    const existingCover = typeof existingData.coverPhoto === 'string' ? existingData.coverPhoto : '';
+    const nextPhotos = clampStringArray(
+      [
+        safePhoto,
+        ...existingPhotos.filter(
+          (p: unknown) => typeof p === 'string' && p && p !== safePhoto && p !== existingCover
+        ),
+      ],
+      4,
+      180000
+    );
+    await updateDoc(ref, {
+      coverPhoto: safePhoto,
+      photos: nextPhotos,
+      updatedAtTimestamp: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -694,10 +758,12 @@ export async function syncVenueFiscalProfile(profile: VenueFiscalProfile, uid: s
         ownerFullName: clampString(profile.ownerFullName, 140),
         ownerDni: clampString(profile.ownerDni, 20),
         ownerPhone: clampString(profile.ownerPhone, 40),
-        cuit: clampString(profile.cuit, 20),
-        razonSocial: clampString(profile.razonSocial, 160),
-        ivaCondition: profile.ivaCondition,
-        puntoVenta: clampString(profile.puntoVenta, 10),
+        photoUrl: profile.photoUrl ? clampString(profile.photoUrl, 180000) : undefined,
+        cuit: profile.cuit ? clampString(profile.cuit, 20) : undefined,
+        razonSocial: profile.razonSocial ? clampString(profile.razonSocial, 160) : undefined,
+        ivaCondition: profile.ivaCondition || undefined,
+        puntoVenta: profile.puntoVenta ? clampString(profile.puntoVenta, 10) : undefined,
+        payoutAccountType: profile.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
         payoutCbuOrAlias: clampString(profile.payoutCbuOrAlias, 80),
         payoutHolderName: clampString(profile.payoutHolderName, 140),
         defaultCancellationPolicy: profile.defaultCancellationPolicy,
@@ -709,6 +775,56 @@ export async function syncVenueFiscalProfile(profile: VenueFiscalProfile, uid: s
         photoCount: profile.photoCount !== undefined ? Number(profile.photoCount) : undefined,
         houseRules: profile.houseRules ? clampString(profile.houseRules, 500) : undefined,
         backlineSummary: profile.backlineSummary ? clampString(profile.backlineSummary, 400) : undefined,
+        jurisdiction:
+          profile.jurisdiction === 'caba' || profile.jurisdiction === 'pba'
+            ? profile.jurisdiction
+            : undefined,
+        municipality:
+          profile.jurisdiction === 'pba' && profile.municipality
+            ? clampString(profile.municipality, 80)
+            : undefined,
+        spaceType:
+          profile.spaceType &&
+          ['local_comercial', 'sala_cultural', 'edificio_consorcio', 'espacio_privado'].includes(
+            profile.spaceType
+          )
+            ? profile.spaceType
+            : undefined,
+        tenureType:
+          profile.tenureType &&
+          ['titular', 'inquilino', 'representante'].includes(profile.tenureType)
+            ? profile.tenureType
+            : undefined,
+        licenseNumber: profile.licenseNumber ? clampString(profile.licenseNumber, 80) : undefined,
+        insuranceProvider: profile.insuranceProvider
+          ? clampString(profile.insuranceProvider, 120)
+          : undefined,
+        insurancePolicyNumber: profile.insurancePolicyNumber
+          ? clampString(profile.insurancePolicyNumber, 80)
+          : undefined,
+        insuranceExpiresAt:
+          profile.insuranceExpiresAt && /^\d{4}-\d{2}-\d{2}$/.test(profile.insuranceExpiresAt.trim())
+            ? profile.insuranceExpiresAt.trim()
+            : undefined,
+        consortiumApprovalDeclared:
+          profile.spaceType === 'edificio_consorcio' &&
+          profile.consortiumApprovalDeclared !== undefined
+            ? Boolean(profile.consortiumApprovalDeclared)
+            : undefined,
+        ownerAuthorizationDeclared:
+          profile.tenureType === 'inquilino' && profile.ownerAuthorizationDeclared !== undefined
+            ? Boolean(profile.ownerAuthorizationDeclared)
+            : undefined,
+        complianceDeclarationAccepted:
+          profile.complianceDeclarationAccepted !== undefined
+            ? Boolean(profile.complianceDeclarationAccepted)
+            : undefined,
+        complianceDeclarationAcceptedAt:
+          profile.complianceDeclarationAccepted && profile.complianceDeclarationAcceptedAt
+            ? clampString(profile.complianceDeclarationAcceptedAt, 60)
+            : undefined,
+        complianceVerificationStatus:
+          profile.complianceVerificationStatus === 'verificado' ? 'verificado' : 'pendiente',
         updatedAt: clampString(profile.updatedAt, 60, new Date().toISOString()),
         ownerUid: uid,
         updatedAtTimestamp: serverTimestamp(),
@@ -730,12 +846,26 @@ export async function syncMusicianTrustProfile(profile: MusicianTrustProfile, ui
         responsibleFullName: clampString(profile.responsibleFullName, 140),
         dni: clampString(profile.dni, 20),
         phone: clampString(profile.phone, 40),
+        photoUrl: profile.photoUrl ? clampString(profile.photoUrl, 180000) : undefined,
         streamingOrSocialUrl: clampString(profile.streamingOrSocialUrl, 300),
         technicalRiderSummary: clampString(profile.technicalRiderSummary, 500),
         payoutAccountType: profile.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
         payoutCbuOrAlias: clampString(profile.payoutCbuOrAlias, 80),
         payoutHolderName: clampString(profile.payoutHolderName, 140),
-        payoutCuil: clampString(profile.payoutCuil, 20),
+        payoutCuil: profile.payoutCuil ? clampString(profile.payoutCuil, 20) : undefined,
+        fiscalCondition:
+          profile.fiscalCondition &&
+          ['monotributo', 'responsable_inscripto', 'exento', 'particular'].includes(
+            profile.fiscalCondition
+          )
+            ? profile.fiscalCondition
+            : undefined,
+        baseZone:
+          profile.baseZone === 'caba' || profile.baseZone === 'pba' ? profile.baseZone : undefined,
+        adultAndMediaConsentAccepted:
+          profile.adultAndMediaConsentAccepted !== undefined
+            ? Boolean(profile.adultAndMediaConsentAccepted)
+            : undefined,
         trustAccepted: Boolean(profile.trustAccepted),
         updatedAt: clampString(profile.updatedAt, 60, new Date().toISOString()),
         ownerUid: uid,
@@ -1408,7 +1538,9 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
       onSnapshot(
         query(collection(db, 'venueFiscalProfiles'), where('ownerUid', '==', callbacks.uid)),
         (snap) => {
-          const items = snap.docs.map((d) => d.data() as VenueFiscalProfile);
+          const items = snap.docs
+            .filter((d) => !isPreAccountBlankSlateDoc(d.data()))
+            .map((d) => d.data() as VenueFiscalProfile);
           callbacks.onVenueFiscalProfiles?.(items);
         },
         (error) => handleFirestoreError(error, OperationType.LIST, 'venueFiscalProfiles')
@@ -1421,7 +1553,9 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
       onSnapshot(
         query(collection(db, 'musicianTrustProfiles'), where('ownerUid', '==', callbacks.uid)),
         (snap) => {
-          const items = snap.docs.map((d) => d.data() as MusicianTrustProfile);
+          const items = snap.docs
+            .filter((d) => !isPreAccountBlankSlateDoc(d.data()))
+            .map((d) => d.data() as MusicianTrustProfile);
           callbacks.onMusicianTrustProfiles?.(items);
         },
         (error) => handleFirestoreError(error, OperationType.LIST, 'musicianTrustProfiles')
@@ -1452,6 +1586,18 @@ async function deleteMatchingDocsFromQuery(
 
 export async function purgeLegacyCloudDocs(uid: string): Promise<void> {
   await Promise.all([
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'venues'), where('visibility', '==', 'public')),
+      isPreVenueBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'venueFiscalProfiles'), where('ownerUid', '==', uid)),
+      isPreAccountBlankSlateDoc
+    ),
+    deleteMatchingDocsFromQuery(
+      query(collection(db, 'musicianTrustProfiles'), where('ownerUid', '==', uid)),
+      isPreAccountBlankSlateDoc
+    ),
     deleteMatchingDocsFromQuery(
       query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
       isPreBlankSlateDoc

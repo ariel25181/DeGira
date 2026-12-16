@@ -25,7 +25,7 @@ export const PLATFORM_CONFIG = {
     matias: String(
       metaEnv.VITE_MATIAS_NOTIFICATION_EMAIL ||
         nodeEnv.VITE_MATIAS_NOTIFICATION_EMAIL ||
-        'matias@degira.com.ar'
+        'matiasnamad@gmail.com'
     ),
   },
 } as const;

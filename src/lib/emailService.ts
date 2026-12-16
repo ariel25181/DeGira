@@ -10,6 +10,14 @@
 import type { UserRole } from '../types/index.ts';
 import { ADMIN_SETTLEMENT_RECIPIENTS, PLATFORM_COMMISSION_PERCENT } from '../config/platformConfig.ts';
 
+export type EmailDeliveryStatus =
+  | 'pending'
+  | 'sent'
+  | 'local_only'
+  | 'skipped_demo'
+  | 'auth_required'
+  | 'failed';
+
 export interface SentEmailRecord {
   id: string;
   to: string;
@@ -35,10 +43,170 @@ export interface SentEmailRecord {
     | 'admin_urgency'
     | 'post_show_confirmation';
   sentAt: string;
+  deliveryStatus?: EmailDeliveryStatus;
+  deliveryProvider?: 'smtp' | 'resend' | 'none';
+  deliveryMessageId?: string;
+  deliveryError?: string;
 }
+
+export const EMAILS_UPDATED_EVENT = 'degira:emails-updated';
 
 const STORAGE_KEY = 'degira:sent_emails:v1';
 let memoryEmails: SentEmailRecord[] = [];
+let authTokenProvider: (() => Promise<string | null>) | null = null;
+
+export function registerEmailAuthTokenProvider(
+  provider: (() => Promise<string | null>) | null
+): void {
+  authTokenProvider = provider;
+}
+
+function persistEmails(updated: SentEmailRecord[]): void {
+  memoryEmails = updated;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    }
+  } catch {
+    // Ignorar si storage está restringido
+  }
+  try {
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(EMAILS_UPDATED_EVENT));
+    }
+  } catch {
+    // Ignorar fuera del navegador
+  }
+}
+
+function updateEmailDelivery(
+  emailId: string,
+  patch: Pick<
+    SentEmailRecord,
+    'deliveryStatus' | 'deliveryProvider' | 'deliveryMessageId' | 'deliveryError'
+  >
+): SentEmailRecord | null {
+  const existing = getSentEmails();
+  let updatedRecord: SentEmailRecord | null = null;
+  const next = existing.map((item) => {
+    if (item.id !== emailId) return item;
+    updatedRecord = { ...item, ...patch };
+    return updatedRecord;
+  });
+  if (updatedRecord) {
+    persistEmails(next);
+  }
+  return updatedRecord;
+}
+
+function canAutoDispatchInBrowser(): boolean {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
+  const protocol = window.location?.protocol;
+  if (protocol !== 'http:' && protocol !== 'https:') return false;
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) {
+    return false;
+  }
+  return true;
+}
+
+export async function dispatchEmailToServer(
+  record: SentEmailRecord
+): Promise<SentEmailRecord | null> {
+  if (!canAutoDispatchInBrowser()) {
+    return null;
+  }
+
+  let token: string | null = null;
+  if (authTokenProvider) {
+    try {
+      token = await authTokenProvider();
+    } catch {
+      token = null;
+    }
+  }
+
+  try {
+    const response = await fetch('/api/email/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'degira-email',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        to: record.to,
+        subject: record.subject,
+        bodyText: record.bodyText,
+        type: record.type,
+        replyTo: record.fromEmail,
+        qrCodeUrl: record.qrCodeUrl,
+      }),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      delivered?: boolean;
+      skipped?: boolean;
+      provider?: 'smtp' | 'resend' | 'none';
+      mode?: 'live' | 'local_only';
+      messageId?: string;
+      reason?: string;
+      error?: string;
+    };
+
+    if (response.status === 401) {
+      return updateEmailDelivery(record.id, {
+        deliveryStatus: 'auth_required',
+        deliveryError:
+          data.error || 'Conectá tu cuenta Google (Conectar Nube) para enviar correos reales.',
+      });
+    }
+
+    if (!response.ok) {
+      return updateEmailDelivery(record.id, {
+        deliveryStatus: 'failed',
+        deliveryProvider: data.provider,
+        deliveryError: data.error || `Error del servidor (${response.status}).`,
+      });
+    }
+
+    if (data.delivered) {
+      return updateEmailDelivery(record.id, {
+        deliveryStatus: 'sent',
+        deliveryProvider: data.provider,
+        deliveryMessageId: data.messageId,
+        deliveryError: undefined,
+      });
+    }
+
+    if (data.skipped) {
+      return updateEmailDelivery(record.id, {
+        deliveryStatus: 'skipped_demo',
+        deliveryProvider: data.provider,
+        deliveryError: data.reason,
+      });
+    }
+
+    return updateEmailDelivery(record.id, {
+      deliveryStatus: 'local_only',
+      deliveryProvider: data.provider || 'none',
+      deliveryError: data.reason,
+    });
+  } catch {
+    return updateEmailDelivery(record.id, {
+      deliveryStatus: 'local_only',
+      deliveryProvider: 'none',
+      deliveryError: 'Sin conexión con el servidor de correo (guardado solo localmente).',
+    });
+  }
+}
+
+export async function retrySendEmail(emailId: string): Promise<SentEmailRecord | null> {
+  const target = getSentEmails().find((e) => e.id === emailId);
+  if (!target) return null;
+  updateEmailDelivery(emailId, { deliveryStatus: 'pending', deliveryError: undefined });
+  return dispatchEmailToServer(target);
+}
 
 export function getSentEmails(): SentEmailRecord[] {
   try {
@@ -53,25 +221,22 @@ export function getSentEmails(): SentEmailRecord[] {
 }
 
 export function saveEmailRecord(record: Omit<SentEmailRecord, 'id' | 'sentAt'>): SentEmailRecord {
+  const shouldDispatch = canAutoDispatchInBrowser();
   const newEmail: SentEmailRecord = {
     ...record,
     id: `email-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     sentAt: new Date().toISOString(),
+    deliveryStatus: shouldDispatch ? 'pending' : 'local_only',
   };
 
   const existing = getSentEmails();
   const updated = [newEmail, ...existing].slice(0, 50);
-  memoryEmails = updated;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    }
-  } catch {
-    // Ignorar si storage está restringido
+  persistEmails(updated);
+
+  if (shouldDispatch) {
+    void dispatchEmailToServer(newEmail);
   }
 
-  // Notificación en consola para auditoría y desarrollo
-  console.info(`[DeGira Email Service] ✉️ Correo enviado a ${newEmail.to}: "${newEmail.subject}"`);
   return newEmail;
 }
 

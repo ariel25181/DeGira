@@ -4,6 +4,11 @@ import {
   POST_SHOW_CONFIRMATION_DELAY_MS,
   type AirbnbCancellationTier,
 } from '../config/platformConfig';
+import {
+  DEFAULT_BAR_PHOTO,
+  DEFAULT_MUSICIAN_PHOTO,
+  resolveEventPhotoUrl,
+} from '../utils/eventPhoto.ts';
 
 export type { AirbnbCancellationTier };
 
@@ -16,16 +21,33 @@ export type IvaCondition =
 export type BarInvoiceType = 'A' | 'B' | 'C';
 export type PostShowOutcome = 'completed_ok' | 'had_issues';
 
+export type PayoutAccountType = 'mercadopago' | 'banco';
+export type JurisdictionBA = 'caba' | 'pba';
+export type VenueSpaceType =
+  | 'local_comercial'
+  | 'sala_cultural'
+  | 'edificio_consorcio'
+  | 'espacio_privado';
+export type VenueTenureType = 'titular' | 'inquilino' | 'representante';
+export type ComplianceVerificationStatus = 'pendiente' | 'verificado';
+export type MusicianFiscalCondition =
+  | 'monotributo'
+  | 'responsable_inscripto'
+  | 'exento'
+  | 'particular';
+
 export interface VenueFiscalProfile {
   venueId: string;
   ownerUserId: string;
   ownerFullName: string;
   ownerDni: string;
   ownerPhone: string;
-  cuit: string;
-  razonSocial: string;
-  ivaCondition: IvaCondition;
-  puntoVenta: string;
+  photoUrl?: string;
+  cuit?: string;
+  razonSocial?: string;
+  ivaCondition?: IvaCondition;
+  puntoVenta?: string;
+  payoutAccountType?: PayoutAccountType;
   payoutCbuOrAlias: string;
   payoutHolderName: string;
   defaultCancellationPolicy: AirbnbCancellationTier;
@@ -37,6 +59,19 @@ export interface VenueFiscalProfile {
   photoCount?: number;
   houseRules?: string;
   backlineSummary?: string;
+  jurisdiction?: JurisdictionBA;
+  municipality?: string;
+  spaceType?: VenueSpaceType;
+  tenureType?: VenueTenureType;
+  licenseNumber?: string;
+  insuranceProvider?: string;
+  insurancePolicyNumber?: string;
+  insuranceExpiresAt?: string;
+  consortiumApprovalDeclared?: boolean;
+  ownerAuthorizationDeclared?: boolean;
+  complianceDeclarationAccepted?: boolean;
+  complianceDeclarationAcceptedAt?: string;
+  complianceVerificationStatus?: ComplianceVerificationStatus;
   updatedAt: string;
 }
 
@@ -46,12 +81,16 @@ export interface MusicianTrustProfile {
   responsibleFullName: string;
   dni: string;
   phone: string;
+  photoUrl?: string;
   streamingOrSocialUrl: string;
   technicalRiderSummary: string;
-  payoutAccountType: 'mercadopago' | 'banco';
+  payoutAccountType: PayoutAccountType;
   payoutCbuOrAlias: string;
   payoutHolderName: string;
-  payoutCuil: string;
+  payoutCuil?: string;
+  fiscalCondition?: MusicianFiscalCondition;
+  baseZone?: JurisdictionBA;
+  adultAndMediaConsentAccepted?: boolean;
   trustAccepted: boolean;
   updatedAt: string;
 }
@@ -300,9 +339,299 @@ export function isValidCbuOrAlias(value?: string): boolean {
   return /^[a-zA-Z0-9._-]{6,40}$/.test(trimmed);
 }
 
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const VALID_JURISDICTIONS: JurisdictionBA[] = ['caba', 'pba'];
+const VALID_SPACE_TYPES: VenueSpaceType[] = [
+  'local_comercial',
+  'sala_cultural',
+  'edificio_consorcio',
+  'espacio_privado',
+];
+const VALID_TENURE_TYPES: VenueTenureType[] = ['titular', 'inquilino', 'representante'];
+const VALID_MUSICIAN_FISCAL: MusicianFiscalCondition[] = [
+  'monotributo',
+  'responsable_inscripto',
+  'exento',
+  'particular',
+];
+
+export interface VenueComplianceSummary {
+  status: 'verificado' | 'en_revision' | 'pendiente';
+  completedCount: number;
+  totalCount: number;
+  missing: string[];
+}
+
+export function getVenueComplianceSummary(
+  input?: Partial<VenueFiscalProfile>
+): VenueComplianceSummary {
+  const data = input || {};
+  const checks: Array<{ ok: boolean; label: string }> = [
+    {
+      ok: Boolean(data.jurisdiction && VALID_JURISDICTIONS.includes(data.jurisdiction)),
+      label: 'jurisdicción (CABA o PBA)',
+    },
+  ];
+
+  if (data.jurisdiction === 'pba') {
+    checks.push({
+      ok: Boolean(String(data.municipality || '').trim()),
+      label: 'municipio de PBA',
+    });
+  }
+
+  checks.push(
+    {
+      ok: Boolean(data.spaceType && VALID_SPACE_TYPES.includes(data.spaceType)),
+      label: 'tipo de espacio',
+    },
+    {
+      ok: Boolean(data.tenureType && VALID_TENURE_TYPES.includes(data.tenureType)),
+      label: 'tenencia',
+    },
+    {
+      ok: Boolean(String(data.licenseNumber || '').trim()),
+      label: 'número de habilitación',
+    },
+    {
+      ok:
+        Boolean(String(data.insuranceProvider || '').trim()) &&
+        Boolean(String(data.insurancePolicyNumber || '').trim()) &&
+        ISO_DATE_REGEX.test(String(data.insuranceExpiresAt || '').trim()),
+      label: 'seguro de responsabilidad civil',
+    }
+  );
+
+  if (data.spaceType === 'edificio_consorcio') {
+    checks.push({
+      ok: data.consortiumApprovalDeclared === true,
+      label: 'permiso del consorcio',
+    });
+  }
+
+  if (data.tenureType === 'inquilino') {
+    checks.push({
+      ok: data.ownerAuthorizationDeclared === true,
+      label: 'autorización del propietario',
+    });
+  }
+
+  checks.push({
+    ok: data.complianceDeclarationAccepted === true,
+    label: 'declaración jurada de normativa y seguridad',
+  });
+
+  const missing = checks.filter((c) => !c.ok).map((c) => c.label);
+  const completedCount = checks.length - missing.length;
+  const status =
+    data.complianceVerificationStatus === 'verificado'
+      ? 'verificado'
+      : missing.length === 0
+      ? 'en_revision'
+      : 'pendiente';
+
+  return { status, completedCount, totalCount: checks.length, missing };
+}
+
+export function pickVenueComplianceAndPayoutFields(
+  draft: Partial<VenueFiscalProfile>,
+  existing?: Partial<VenueFiscalProfile>
+): Pick<
+  VenueFiscalProfile,
+  | 'payoutAccountType'
+  | 'jurisdiction'
+  | 'municipality'
+  | 'spaceType'
+  | 'tenureType'
+  | 'licenseNumber'
+  | 'insuranceProvider'
+  | 'insurancePolicyNumber'
+  | 'insuranceExpiresAt'
+  | 'consortiumApprovalDeclared'
+  | 'ownerAuthorizationDeclared'
+  | 'complianceDeclarationAccepted'
+  | 'complianceDeclarationAcceptedAt'
+  | 'complianceVerificationStatus'
+> {
+  const jurisdiction =
+    draft.jurisdiction && VALID_JURISDICTIONS.includes(draft.jurisdiction)
+      ? draft.jurisdiction
+      : undefined;
+  const municipality =
+    jurisdiction === 'pba' ? String(draft.municipality || '').trim().slice(0, 80) || undefined : undefined;
+  const spaceType =
+    draft.spaceType && VALID_SPACE_TYPES.includes(draft.spaceType) ? draft.spaceType : undefined;
+  const tenureType =
+    draft.tenureType && VALID_TENURE_TYPES.includes(draft.tenureType) ? draft.tenureType : undefined;
+  const licenseNumber = String(draft.licenseNumber || '').trim().slice(0, 80) || undefined;
+  const insuranceProvider = String(draft.insuranceProvider || '').trim().slice(0, 120) || undefined;
+  const insurancePolicyNumber =
+    String(draft.insurancePolicyNumber || '').trim().slice(0, 80) || undefined;
+  const rawExpiry = String(draft.insuranceExpiresAt || '').trim();
+  const insuranceExpiresAt = ISO_DATE_REGEX.test(rawExpiry) ? rawExpiry : undefined;
+  const consortiumApprovalDeclared =
+    spaceType === 'edificio_consorcio' ? Boolean(draft.consortiumApprovalDeclared) : undefined;
+  const ownerAuthorizationDeclared =
+    tenureType === 'inquilino' ? Boolean(draft.ownerAuthorizationDeclared) : undefined;
+  const complianceDeclarationAccepted =
+    draft.complianceDeclarationAccepted !== undefined
+      ? Boolean(draft.complianceDeclarationAccepted)
+      : undefined;
+  const complianceDeclarationAcceptedAt = complianceDeclarationAccepted
+    ? String(
+        draft.complianceDeclarationAcceptedAt ||
+          existing?.complianceDeclarationAcceptedAt ||
+          new Date().toISOString()
+      ).slice(0, 60)
+    : undefined;
+
+  return {
+    payoutAccountType: draft.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+    jurisdiction,
+    municipality,
+    spaceType,
+    tenureType,
+    licenseNumber,
+    insuranceProvider,
+    insurancePolicyNumber,
+    insuranceExpiresAt,
+    consortiumApprovalDeclared,
+    ownerAuthorizationDeclared,
+    complianceDeclarationAccepted,
+    complianceDeclarationAcceptedAt,
+    complianceVerificationStatus:
+      existing?.complianceVerificationStatus === 'verificado' ? 'verificado' : 'pendiente',
+  };
+}
+
+export function pickMusicianOptionalFields(
+  draft: Partial<MusicianTrustProfile>
+): Pick<MusicianTrustProfile, 'fiscalCondition' | 'baseZone' | 'adultAndMediaConsentAccepted'> {
+  return {
+    fiscalCondition:
+      draft.fiscalCondition && VALID_MUSICIAN_FISCAL.includes(draft.fiscalCondition)
+        ? draft.fiscalCondition
+        : undefined,
+    baseZone:
+      draft.baseZone && VALID_JURISDICTIONS.includes(draft.baseZone) ? draft.baseZone : undefined,
+    adultAndMediaConsentAccepted: Boolean(
+      draft.adultAndMediaConsentAccepted ?? draft.trustAccepted
+    ),
+  };
+}
+
+export interface VenueProfileLockState {
+  mandateLocked: boolean;
+  complianceLocked: boolean;
+}
+
+export interface MusicianProfileLockState {
+  trustLocked: boolean;
+}
+
+export function getVenueProfileLockState(
+  saved?: Partial<VenueFiscalProfile> | null
+): VenueProfileLockState {
+  return {
+    mandateLocked: saved?.mandateAccepted === true,
+    complianceLocked: saved?.complianceDeclarationAccepted === true,
+  };
+}
+
+export function getMusicianProfileLockState(
+  saved?: Partial<MusicianTrustProfile> | null
+): MusicianProfileLockState {
+  return {
+    trustLocked: saved?.trustAccepted === true,
+  };
+}
+
+export function applyVenueProfileImmutableLocks(
+  incoming: VenueFiscalProfile,
+  existing?: Partial<VenueFiscalProfile> | null
+): VenueFiscalProfile {
+  const { mandateLocked, complianceLocked } = getVenueProfileLockState(existing);
+  const picked = pickVenueComplianceAndPayoutFields(incoming, existing || undefined);
+  const result: VenueFiscalProfile = {
+    ...incoming,
+    ...picked,
+  };
+
+  if (mandateLocked && existing) {
+    result.mandateAccepted = true;
+    result.mandateAcceptedAt = existing.mandateAcceptedAt || incoming.mandateAcceptedAt;
+    if (String(existing.ownerFullName || '').trim()) {
+      result.ownerFullName = existing.ownerFullName!;
+    }
+    if (String(existing.ownerDni || '').trim()) {
+      result.ownerDni = existing.ownerDni!;
+    }
+    if (String(existing.cuit || '').trim()) {
+      result.cuit = existing.cuit!;
+    }
+    if (String(existing.razonSocial || '').trim()) {
+      result.razonSocial = existing.razonSocial!;
+    }
+  }
+
+  if (complianceLocked && existing) {
+    result.complianceDeclarationAccepted = true;
+    result.complianceDeclarationAcceptedAt =
+      existing.complianceDeclarationAcceptedAt || incoming.complianceDeclarationAcceptedAt;
+    result.jurisdiction = existing.jurisdiction;
+    result.municipality = existing.jurisdiction === 'pba' ? existing.municipality : undefined;
+    result.spaceType = existing.spaceType;
+    result.tenureType = existing.tenureType;
+    result.licenseNumber = existing.licenseNumber;
+    result.insuranceProvider = existing.insuranceProvider;
+    result.insurancePolicyNumber = existing.insurancePolicyNumber;
+    result.insuranceExpiresAt = existing.insuranceExpiresAt;
+    result.consortiumApprovalDeclared =
+      existing.spaceType === 'edificio_consorcio' ? existing.consortiumApprovalDeclared : undefined;
+    result.ownerAuthorizationDeclared =
+      existing.tenureType === 'inquilino' ? existing.ownerAuthorizationDeclared : undefined;
+    result.complianceVerificationStatus =
+      existing.complianceVerificationStatus === 'verificado' ? 'verificado' : 'pendiente';
+  }
+
+  return result;
+}
+
+export function applyMusicianProfileImmutableLocks(
+  incoming: MusicianTrustProfile,
+  existing?: Partial<MusicianTrustProfile> | null
+): MusicianTrustProfile {
+  const { trustLocked } = getMusicianProfileLockState(existing);
+  const picked = pickMusicianOptionalFields(incoming);
+  const result: MusicianTrustProfile = {
+    ...incoming,
+    ...picked,
+  };
+
+  if (trustLocked && existing) {
+    result.trustAccepted = true;
+    result.adultAndMediaConsentAccepted =
+      existing.adultAndMediaConsentAccepted === true
+        ? true
+        : Boolean(incoming.adultAndMediaConsentAccepted ?? true);
+    if (String(existing.responsibleFullName || '').trim()) {
+      result.responsibleFullName = existing.responsibleFullName!;
+    }
+    if (String(existing.dni || '').trim()) {
+      result.dni = existing.dni!;
+    }
+    if (String(existing.payoutCuil || '').trim()) {
+      result.payoutCuil = existing.payoutCuil!;
+    }
+  }
+
+  return result;
+}
+
 export function validateVenueAirbnbOnboarding(
   input: Partial<VenueFiscalProfile>,
-  options?: { requireVenueDetails?: boolean }
+  options?: { requireVenueDetails?: boolean; requireCompliance?: boolean }
 ): { ok: boolean; errors: string[] } {
   const errors: string[] = [];
 
@@ -315,17 +644,13 @@ export function validateVenueAirbnbOnboarding(
   if (normalizeDigits(input.ownerPhone).length < 8) {
     errors.push('Falta teléfono / WhatsApp de contacto del titular del bar.');
   }
-  if (!isValidCuitOrCuil(input.cuit)) {
-    errors.push('Falta CUIT válido del bar (11 dígitos) para facturación por cuenta y orden.');
+  const rawCuit = String(input.cuit || '').trim();
+  if (rawCuit && !isValidCuitOrCuil(rawCuit)) {
+    errors.push('CUIT inválido (debe tener 11 dígitos).');
   }
-  if (!String(input.razonSocial || '').trim()) {
-    errors.push('Falta Razón Social del bar.');
-  }
-  if (!input.ivaCondition) {
-    errors.push('Falta condición frente al IVA del bar.');
-  }
-  if (!/^\d{1,5}$/.test(String(input.puntoVenta || '').trim())) {
-    errors.push('Falta Punto de Venta fiscal válido (ej: 0001).');
+  const rawPuntoVenta = String(input.puntoVenta || '').trim();
+  if (rawPuntoVenta && !/^\d{1,5}$/.test(rawPuntoVenta)) {
+    errors.push('Punto de venta inválido (1 a 5 dígitos, ej: 0001).');
   }
   if (!isValidCbuOrAlias(input.payoutCbuOrAlias)) {
     errors.push('Falta CBU/CVU (22 dígitos) o Alias válido del bar para liquidaciones.');
@@ -334,10 +659,29 @@ export function validateVenueAirbnbOnboarding(
     errors.push('Falta titular de la cuenta bancaria/Mercado Pago del bar.');
   }
   if (!input.defaultCancellationPolicy) {
-    errors.push('Seleccioná una política de cancelación estilo Airbnb para las entradas.');
+    errors.push('Seleccioná una política de cancelación para las entradas.');
   }
   if (input.mandateAccepted !== true) {
-    errors.push('El bar debe aceptar el mandato de intermediación por cuenta y orden de terceros.');
+    errors.push('Confirmá la declaración de anfitrión para continuar.');
+  }
+
+  const rawExpiry = String(input.insuranceExpiresAt || '').trim();
+  if (rawExpiry && !ISO_DATE_REGEX.test(rawExpiry)) {
+    errors.push('Ingresá una fecha de vencimiento de seguro válida (AAAA-MM-DD).');
+  }
+  if (
+    input.complianceDeclarationAccepted === true &&
+    input.jurisdiction === 'pba' &&
+    !String(input.municipality || '').trim()
+  ) {
+    errors.push('Indicá el municipio de Provincia de Buenos Aires antes de confirmar la declaración jurada.');
+  }
+
+  if (options?.requireCompliance) {
+    const summary = getVenueComplianceSummary(input);
+    if (summary.missing.length > 0) {
+      errors.push(`Completá normativa y seguridad: falta ${summary.missing[0]}.`);
+    }
   }
 
   if (options?.requireVenueDetails) {
@@ -349,9 +693,6 @@ export function validateVenueAirbnbOnboarding(
     }
     if (!Number.isFinite(Number(input.capacity)) || Number(input.capacity) <= 0) {
       errors.push('Indicá una capacidad válida de espectadores.');
-    }
-    if ((Number(input.photoCount) || 0) < 3) {
-      errors.push('Cargá al menos 3 fotos del escenario y salón (requisito Airbnb).');
     }
     if (!String(input.houseRules || '').trim()) {
       errors.push('Completá las reglas de la casa / horario de carga y sonido.');
@@ -393,14 +734,99 @@ export function validateMusicianTrustProfile(
   if (!String(input.payoutHolderName || '').trim()) {
     errors.push('Ingresá el titular de la cuenta receptora del músico.');
   }
-  if (!isValidCuitOrCuil(input.payoutCuil)) {
-    errors.push('Ingresá un CUIL / CUIT válido (11 dígitos) para liquidaciones.');
+  const rawCuil = String(input.payoutCuil || '').trim();
+  if (rawCuil && !isValidCuitOrCuil(rawCuil)) {
+    errors.push('CUIL / CUIT inválido (debe tener 11 dígitos).');
   }
   if (input.trustAccepted !== true) {
     errors.push('Confirmá la declaración de veracidad e identidad artística.');
   }
 
   return { ok: errors.length === 0, errors };
+}
+
+export function createLightweightVenueRegistration(
+  params: Partial<VenueFiscalProfile> & {
+    venueId: string;
+    ownerUserId?: string;
+    fallbackName?: string;
+    nowIso?: string;
+    existing?: Partial<VenueFiscalProfile> | null;
+  }
+): VenueFiscalProfile {
+  const nowIso = params.nowIso || new Date().toISOString();
+  const fallbackName = String(params.fallbackName || '').trim();
+  const mandateAccepted = Boolean(params.mandateAccepted);
+  const rawCuit = String(params.cuit ?? params.existing?.cuit ?? '').trim();
+  const rawRazon = String(params.razonSocial ?? params.existing?.razonSocial ?? '').trim();
+  const rawIva = params.ivaCondition ?? params.existing?.ivaCondition;
+  const rawPv = String(params.puntoVenta ?? params.existing?.puntoVenta ?? '').trim();
+
+  const candidate: VenueFiscalProfile = {
+    venueId: params.venueId,
+    ownerUserId: params.ownerUserId || params.venueId,
+    ownerFullName: String(params.ownerFullName || fallbackName).trim(),
+    ownerDni: String(params.ownerDni || '').trim(),
+    ownerPhone: String(params.ownerPhone || '').trim(),
+    photoUrl: resolveEventPhotoUrl(params.photoUrl ?? params.existing?.photoUrl, DEFAULT_BAR_PHOTO),
+    ...(rawCuit ? { cuit: rawCuit } : {}),
+    ...(rawRazon ? { razonSocial: rawRazon } : {}),
+    ...(rawIva ? { ivaCondition: rawIva } : {}),
+    ...(rawPv ? { puntoVenta: rawPv } : {}),
+    payoutCbuOrAlias: String(params.payoutCbuOrAlias || '').trim(),
+    payoutHolderName: String(params.payoutHolderName || fallbackName).trim(),
+    defaultCancellationPolicy: params.defaultCancellationPolicy || DEFAULT_CANCELLATION_POLICY,
+    mandateAccepted,
+    mandateAcceptedAt: mandateAccepted ? params.mandateAcceptedAt || nowIso : undefined,
+    ...(params.address !== undefined ? { address: String(params.address).trim() } : {}),
+    ...(params.neighborhood !== undefined ? { neighborhood: String(params.neighborhood).trim() } : {}),
+    ...(params.capacity !== undefined ? { capacity: Number(params.capacity) } : {}),
+    ...(params.photoCount !== undefined ? { photoCount: Number(params.photoCount) } : { photoCount: 1 }),
+    ...(params.houseRules !== undefined ? { houseRules: String(params.houseRules).trim() } : {}),
+    ...pickVenueComplianceAndPayoutFields(params, params.existing || undefined),
+    updatedAt: nowIso,
+  };
+
+  return applyVenueProfileImmutableLocks(candidate, params.existing || undefined);
+}
+
+export function createLightweightMusicianRegistration(
+  params: Partial<MusicianTrustProfile> & {
+    musicianId: string;
+    ownerUserId?: string;
+    fallbackName?: string;
+    nowIso?: string;
+    existing?: Partial<MusicianTrustProfile> | null;
+  }
+): MusicianTrustProfile {
+  const nowIso = params.nowIso || new Date().toISOString();
+  const fallbackName = String(params.fallbackName || '').trim();
+  const trustAccepted = Boolean(params.trustAccepted);
+  const rawCuil = String(params.payoutCuil ?? params.existing?.payoutCuil ?? '').trim();
+
+  const candidate: MusicianTrustProfile = {
+    musicianId: params.musicianId,
+    ownerUserId: params.ownerUserId || params.musicianId,
+    responsibleFullName: String(params.responsibleFullName || fallbackName).trim(),
+    dni: String(params.dni || '').trim(),
+    phone: String(params.phone || '').trim(),
+    photoUrl: resolveEventPhotoUrl(params.photoUrl ?? params.existing?.photoUrl, DEFAULT_MUSICIAN_PHOTO),
+    streamingOrSocialUrl: String(params.streamingOrSocialUrl || '').trim(),
+    technicalRiderSummary: String(params.technicalRiderSummary || '').trim(),
+    payoutAccountType: params.payoutAccountType || 'mercadopago',
+    payoutCbuOrAlias: String(params.payoutCbuOrAlias || '').trim(),
+    payoutHolderName: String(params.payoutHolderName || fallbackName).trim(),
+    ...(rawCuil ? { payoutCuil: rawCuil } : {}),
+    trustAccepted,
+    ...pickMusicianOptionalFields({
+      ...params,
+      adultAndMediaConsentAccepted:
+        params.adultAndMediaConsentAccepted ?? (trustAccepted ? true : undefined),
+    }),
+    updatedAt: nowIso,
+  };
+
+  return applyMusicianProfileImmutableLocks(candidate, params.existing || undefined);
 }
 
 export function validateBarManualInvoice(
