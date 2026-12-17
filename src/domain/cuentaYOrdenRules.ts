@@ -22,6 +22,7 @@ export type BarInvoiceType = 'A' | 'B' | 'C';
 export type PostShowOutcome = 'completed_ok' | 'had_issues';
 
 export type PayoutAccountType = 'mercadopago' | 'banco';
+export type PayoutBankAccountType = 'caja_ahorro' | 'cuenta_corriente';
 export type JurisdictionBA = 'caba' | 'pba';
 export type VenueSpaceType =
   | 'local_comercial'
@@ -48,6 +49,8 @@ export interface VenueFiscalProfile {
   ivaCondition?: IvaCondition;
   puntoVenta?: string;
   payoutAccountType?: PayoutAccountType;
+  payoutBankName?: string;
+  payoutBankAccountType?: PayoutBankAccountType;
   payoutCbuOrAlias: string;
   payoutHolderName: string;
   defaultCancellationPolicy: AirbnbCancellationTier;
@@ -85,6 +88,8 @@ export interface MusicianTrustProfile {
   streamingOrSocialUrl: string;
   technicalRiderSummary: string;
   payoutAccountType: PayoutAccountType;
+  payoutBankName?: string;
+  payoutBankAccountType?: PayoutBankAccountType;
   payoutCbuOrAlias: string;
   payoutHolderName: string;
   payoutCuil?: string;
@@ -356,6 +361,23 @@ const VALID_MUSICIAN_FISCAL: MusicianFiscalCondition[] = [
   'particular',
 ];
 
+const VALID_BANK_ACCOUNT_TYPES: PayoutBankAccountType[] = ['caja_ahorro', 'cuenta_corriente'];
+
+function pickBankPayoutDetails(
+  accountType: PayoutAccountType,
+  draft: { payoutBankName?: string; payoutBankAccountType?: PayoutBankAccountType }
+): { payoutBankName?: string; payoutBankAccountType?: PayoutBankAccountType } {
+  if (accountType !== 'banco') {
+    return { payoutBankName: undefined, payoutBankAccountType: undefined };
+  }
+  const payoutBankName = String(draft.payoutBankName || '').trim().slice(0, 100) || undefined;
+  const payoutBankAccountType =
+    draft.payoutBankAccountType && VALID_BANK_ACCOUNT_TYPES.includes(draft.payoutBankAccountType)
+      ? draft.payoutBankAccountType
+      : undefined;
+  return { payoutBankName, payoutBankAccountType };
+}
+
 export interface VenueComplianceSummary {
   status: 'verificado' | 'en_revision' | 'pendiente';
   completedCount: number;
@@ -389,38 +411,8 @@ export function getVenueComplianceSummary(
     {
       ok: Boolean(data.tenureType && VALID_TENURE_TYPES.includes(data.tenureType)),
       label: 'tenencia',
-    },
-    {
-      ok: Boolean(String(data.licenseNumber || '').trim()),
-      label: 'número de habilitación',
-    },
-    {
-      ok:
-        Boolean(String(data.insuranceProvider || '').trim()) &&
-        Boolean(String(data.insurancePolicyNumber || '').trim()) &&
-        ISO_DATE_REGEX.test(String(data.insuranceExpiresAt || '').trim()),
-      label: 'seguro de responsabilidad civil',
     }
   );
-
-  if (data.spaceType === 'edificio_consorcio') {
-    checks.push({
-      ok: data.consortiumApprovalDeclared === true,
-      label: 'permiso del consorcio',
-    });
-  }
-
-  if (data.tenureType === 'inquilino') {
-    checks.push({
-      ok: data.ownerAuthorizationDeclared === true,
-      label: 'autorización del propietario',
-    });
-  }
-
-  checks.push({
-    ok: data.complianceDeclarationAccepted === true,
-    label: 'declaración jurada de normativa y seguridad',
-  });
 
   const missing = checks.filter((c) => !c.ok).map((c) => c.label);
   const completedCount = checks.length - missing.length;
@@ -440,6 +432,8 @@ export function pickVenueComplianceAndPayoutFields(
 ): Pick<
   VenueFiscalProfile,
   | 'payoutAccountType'
+  | 'payoutBankName'
+  | 'payoutBankAccountType'
   | 'jurisdiction'
   | 'municipality'
   | 'spaceType'
@@ -486,8 +480,16 @@ export function pickVenueComplianceAndPayoutFields(
       ).slice(0, 60)
     : undefined;
 
+  const payoutAccountType: PayoutAccountType =
+    draft.payoutAccountType === 'banco' ? 'banco' : 'mercadopago';
+  const bankDetails = pickBankPayoutDetails(payoutAccountType, draft);
+
   return {
-    payoutAccountType: draft.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+    payoutAccountType,
+    ...(bankDetails.payoutBankName ? { payoutBankName: bankDetails.payoutBankName } : { payoutBankName: undefined }),
+    ...(bankDetails.payoutBankAccountType
+      ? { payoutBankAccountType: bankDetails.payoutBankAccountType }
+      : { payoutBankAccountType: undefined }),
     jurisdiction,
     municipality,
     spaceType,
@@ -604,9 +606,15 @@ export function applyMusicianProfileImmutableLocks(
 ): MusicianTrustProfile {
   const { trustLocked } = getMusicianProfileLockState(existing);
   const picked = pickMusicianOptionalFields(incoming);
+  const payoutAccountType: PayoutAccountType =
+    incoming.payoutAccountType === 'banco' ? 'banco' : 'mercadopago';
+  const bankDetails = pickBankPayoutDetails(payoutAccountType, incoming);
   const result: MusicianTrustProfile = {
     ...incoming,
     ...picked,
+    payoutAccountType,
+    payoutBankName: bankDetails.payoutBankName,
+    payoutBankAccountType: bankDetails.payoutBankAccountType,
   };
 
   if (trustLocked && existing) {
@@ -652,11 +660,18 @@ export function validateVenueAirbnbOnboarding(
   if (rawPuntoVenta && !/^\d{1,5}$/.test(rawPuntoVenta)) {
     errors.push('Punto de venta inválido (1 a 5 dígitos, ej: 0001).');
   }
+  if (input.payoutAccountType === 'banco' && !String(input.payoutBankName || '').trim()) {
+    errors.push('Ingresá el nombre del banco o entidad bancaria del bar.');
+  }
   if (!isValidCbuOrAlias(input.payoutCbuOrAlias)) {
-    errors.push('Falta CBU/CVU (22 dígitos) o Alias válido del bar para liquidaciones.');
+    errors.push(
+      input.payoutAccountType === 'banco'
+        ? 'Falta CBU (22 dígitos) o Alias bancario válido del bar para liquidaciones.'
+        : 'Falta CVU (22 dígitos) o Alias de Mercado Pago válido del bar para liquidaciones.'
+    );
   }
   if (!String(input.payoutHolderName || '').trim()) {
-    errors.push('Falta titular de la cuenta bancaria/Mercado Pago del bar.');
+    errors.push('Falta titular de la cuenta del bar.');
   }
   if (!input.defaultCancellationPolicy) {
     errors.push('Seleccioná una política de cancelación para las entradas.');
@@ -728,8 +743,15 @@ export function validateMusicianTrustProfile(
   if (!input.payoutAccountType) {
     errors.push('Elegí el tipo de cuenta de cobro (Mercado Pago o Banco).');
   }
+  if (input.payoutAccountType === 'banco' && !String(input.payoutBankName || '').trim()) {
+    errors.push('Ingresá el nombre del banco o entidad bancaria receptora.');
+  }
   if (!isValidCbuOrAlias(input.payoutCbuOrAlias)) {
-    errors.push('Ingresá un CBU/CVU (22 dígitos) o Alias válido para recibir tu liquidación.');
+    errors.push(
+      input.payoutAccountType === 'banco'
+        ? 'Ingresá un CBU (22 dígitos) o Alias bancario válido para recibir tu liquidación.'
+        : 'Ingresá un CVU (22 dígitos) o Alias de Mercado Pago válido para recibir tu liquidación.'
+    );
   }
   if (!String(input.payoutHolderName || '').trim()) {
     errors.push('Ingresá el titular de la cuenta receptora del músico.');
@@ -813,7 +835,11 @@ export function createLightweightMusicianRegistration(
     photoUrl: resolveEventPhotoUrl(params.photoUrl ?? params.existing?.photoUrl, DEFAULT_MUSICIAN_PHOTO),
     streamingOrSocialUrl: String(params.streamingOrSocialUrl || '').trim(),
     technicalRiderSummary: String(params.technicalRiderSummary || '').trim(),
-    payoutAccountType: params.payoutAccountType || 'mercadopago',
+    payoutAccountType: params.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+    ...pickBankPayoutDetails(
+      params.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+      params
+    ),
     payoutCbuOrAlias: String(params.payoutCbuOrAlias || '').trim(),
     payoutHolderName: String(params.payoutHolderName || fallbackName).trim(),
     ...(rawCuil ? { payoutCuil: rawCuil } : {}),

@@ -111,9 +111,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       }) => void)
     | undefined;
   let firebaseUser: { email?: string | null } | null = null;
-  let cloudSyncStatus: 'local_only' | 'syncing' | 'connected' | 'error' = 'local_only';
+  let cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error' = 'local_only';
   let cloudSyncError: string | null = null;
   let connectCloudWithGoogle: (() => Promise<boolean>) | undefined;
+  let retryCloudSync: (() => Promise<boolean>) | undefined;
   try {
     const app = useApp();
     setUserDisplayName = app.setUserDisplayName;
@@ -123,6 +124,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     cloudSyncStatus = app.cloudSyncStatus;
     cloudSyncError = app.cloudSyncError;
     connectCloudWithGoogle = app.connectCloudWithGoogle;
+    retryCloudSync = app.retryCloudSync;
   } catch {
     // Safe fallback if mounted without AppProvider in isolated unit tests
   }
@@ -386,11 +388,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   type="button"
                   onClick={handleInstallAction}
                   aria-label="Instalar aplicación"
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95"
+                  className="flex items-center justify-center gap-1 w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95"
                   title="Instalar DeGira en tu celular o computadora"
                 >
                   <Download className="w-3.5 h-3.5 stroke-[2.3] text-amber-400" />
-                  <span>Instalar</span>
+                  <span className="hidden sm:inline">Instalar</span>
                 </button>
               )}
 
@@ -399,11 +401,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   type="button"
                   onClick={onOpenShare}
                   aria-label="Compartir app"
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95"
+                  className="flex items-center justify-center gap-1 w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95"
                   title="Compartir DeGira con amigos o músicos"
                 >
                   <Share2 className="w-3 h-3 stroke-[2.2] text-amber-400" />
-                  <span>Compartir</span>
+                  <span className="hidden sm:inline">Compartir</span>
                 </button>
               )}
 
@@ -425,10 +427,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   data-testid="onboarding-github-push-btn"
                   onClick={onOpenGithubPush}
                   aria-label="Push a GitHub"
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95"
+                  className="flex items-center justify-center gap-1 h-8 px-2.5 sm:h-auto sm:py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0"
                   title="Subir cambios a GitHub (pedirá tu token)"
                 >
-                  <GitBranch className="w-3 h-3 stroke-[2.2] text-amber-400" />
+                  <GitBranch className="w-3 h-3 stroke-[2.2] text-amber-400 shrink-0" />
                   <span>Push</span>
                 </button>
               )}
@@ -468,29 +470,35 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <div
               data-testid="onboarding-cloud-sync-bar"
               className={`mt-2.5 px-3 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${
-                firebaseUser
+                firebaseUser && cloudSyncStatus === 'connected'
                   ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                  : cloudSyncStatus === 'error'
+                  ? 'bg-rose-950/30 border-rose-500/30 text-rose-200'
                   : 'bg-slate-950/70 border-slate-800 text-slate-300'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
-                {cloudSyncStatus === 'syncing' ? (
+                {cloudSyncStatus === 'checking' || cloudSyncStatus === 'syncing' ? (
                   <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin shrink-0" />
-                ) : firebaseUser ? (
+                ) : firebaseUser && cloudSyncStatus === 'connected' ? (
                   <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 ) : (
-                  <CloudOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <CloudOff className={`w-3.5 h-3.5 shrink-0 ${cloudSyncStatus === 'error' ? 'text-amber-400' : 'text-slate-400'}`} />
                 )}
                 <span className="truncate font-medium">
-                  {cloudSyncStatus === 'syncing'
+                  {cloudSyncStatus === 'checking'
+                    ? 'Verificando sesión…'
+                    : cloudSyncStatus === 'syncing'
                     ? 'Sincronizando nube compartida…'
-                    : firebaseUser
+                    : firebaseUser && cloudSyncStatus === 'connected'
                     ? `Nube sincronizada • ${firebaseUser.email || 'Google'}`
+                    : firebaseUser && cloudSyncStatus === 'error'
+                    ? 'Sin conexión con la nube • Modo local activo'
                     : 'Modo local • Conectá Google para sincronizar entre celulares'}
                 </span>
               </div>
 
-              {!firebaseUser && (
+              {cloudSyncStatus === 'checking' ? null : !firebaseUser ? (
                 <button
                   type="button"
                   onClick={() => void connectCloudWithGoogle?.()}
@@ -499,7 +507,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 >
                   Conectar Nube
                 </button>
-              )}
+              ) : cloudSyncStatus === 'error' && retryCloudSync ? (
+                <button
+                  type="button"
+                  onClick={() => void retryCloudSync?.()}
+                  className="px-3 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0 transition-all"
+                >
+                  Reintentar
+                </button>
+              ) : null}
             </div>
           )}
           {cloudSyncError && (
@@ -555,18 +571,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <div className="space-y-3">
               {/* Option 1: Anfitrión de Bar */}
               <button
+                type="button"
                 onClick={() => handleSelectRole('bar')}
-                className="w-full group text-left p-4 rounded-2xl border border-slate-800 bg-slate-950/60 hover:border-rose-500/50 hover:bg-slate-800/70 transition-all duration-200 flex items-start gap-4"
+                className="w-full group text-left p-3.5 sm:p-4 rounded-2xl border border-slate-800 bg-slate-950/60 hover:border-rose-500/50 hover:bg-slate-800/70 transition-all duration-200 flex items-start gap-3 sm:gap-4"
               >
-                <div className="w-12 h-12 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 font-black shrink-0 group-hover:scale-105 transition-transform">
-                  <Wine className="w-6 h-6 stroke-[2.2]" />
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 font-black shrink-0 group-hover:scale-105 transition-transform">
+                  <Wine className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-white group-hover:text-rose-300 transition-colors">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-rose-300 transition-colors leading-snug">
                       Soy Anfitrión de Bar
                     </h2>
-                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
                       Locales
                     </span>
                   </div>
@@ -574,23 +591,24 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     Tengo un bar, restaurante o sala en Buenos Aires y quiero programar bandas en vivo, publicar convocatorias y gestionar pagos protegidos.
                   </p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-rose-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 group-hover:text-rose-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
               </button>
 
               {/* Option 2: Músico o Banda */}
               <button
+                type="button"
                 onClick={() => handleSelectRole('musico')}
-                className="w-full group text-left p-4 rounded-2xl border border-slate-800 bg-slate-950/60 hover:border-amber-500/50 hover:bg-slate-800/70 transition-all duration-200 flex items-start gap-4"
+                className="w-full group text-left p-3.5 sm:p-4 rounded-2xl border border-slate-800 bg-slate-950/60 hover:border-amber-500/50 hover:bg-slate-800/70 transition-all duration-200 flex items-start gap-3 sm:gap-4"
               >
-                <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-black shrink-0 group-hover:scale-105 transition-transform">
-                  <Music className="w-6 h-6 stroke-[2.2]" />
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-black shrink-0 group-hover:scale-105 transition-transform">
+                  <Music className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-white group-hover:text-amber-300 transition-colors">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-amber-300 transition-colors leading-snug">
                       Soy Músico o Banda
                     </h2>
-                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
                       Artistas
                     </span>
                   </div>
@@ -598,23 +616,24 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     Quiero encontrar fechas para tocar, postularme a convocatorias con cachet garantizado, ofrecer mi disponibilidad y cobrar seguro.
                   </p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-amber-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 group-hover:text-amber-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
               </button>
 
               {/* Option 3: Público General */}
               <button
+                type="button"
                 onClick={() => handleSelectRole('espectador')}
-                className="w-full group text-left p-4 rounded-2xl border border-slate-800 bg-slate-950/60 hover:border-cyan-500/50 hover:bg-slate-800/70 transition-all duration-200 flex items-start gap-4"
+                className="w-full group text-left p-3.5 sm:p-4 rounded-2xl border border-slate-800 bg-slate-950/60 hover:border-cyan-500/50 hover:bg-slate-800/70 transition-all duration-200 flex items-start gap-3 sm:gap-4"
               >
-                <div className="w-12 h-12 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-black shrink-0 group-hover:scale-105 transition-transform">
-                  <Ticket className="w-6 h-6 stroke-[2.2]" />
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-black shrink-0 group-hover:scale-105 transition-transform">
+                  <Ticket className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-white group-hover:text-cyan-300 transition-colors">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-cyan-300 transition-colors leading-snug">
                       Soy Público General
                     </h2>
-                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
                       Espectadores
                     </span>
                   </div>
@@ -622,7 +641,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     Quiero descubrir los mejores recitales en vivo en la Ciudad de Buenos Aires, filtrar por barrio y género, y reservar mesas.
                   </p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
               </button>
             </div>
 
@@ -889,34 +908,44 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             {connectCloudWithGoogle && (
               <div
                 className={`p-3 rounded-2xl border text-xs space-y-2 ${
-                  firebaseUser
+                  firebaseUser && cloudSyncStatus === 'connected'
                     ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                    : cloudSyncStatus === 'error'
+                    ? 'bg-rose-950/30 border-rose-500/30 text-rose-200'
                     : 'bg-slate-950/70 border-slate-800 text-slate-300'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    {cloudSyncStatus === 'syncing' ? (
+                    {cloudSyncStatus === 'checking' || cloudSyncStatus === 'syncing' ? (
                       <Loader2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />
-                    ) : firebaseUser ? (
+                    ) : firebaseUser && cloudSyncStatus === 'connected' ? (
                       <Cloud className="w-4 h-4 text-emerald-400 shrink-0" />
                     ) : (
-                      <CloudOff className="w-4 h-4 text-slate-400 shrink-0" />
+                      <CloudOff className={`w-4 h-4 shrink-0 ${cloudSyncStatus === 'error' ? 'text-amber-400' : 'text-slate-400'}`} />
                     )}
                     <div className="min-w-0">
                       <div className="font-bold text-[11px] leading-tight text-white">
-                        {firebaseUser
+                        {cloudSyncStatus === 'checking'
+                          ? 'Verificando sesión…'
+                          : firebaseUser && cloudSyncStatus === 'connected'
                           ? 'Nube compartida conectada'
+                          : firebaseUser && cloudSyncStatus === 'error'
+                          ? 'Sin conexión con la nube'
                           : 'Sincronizá eventos entre celulares'}
                       </div>
                       <div className="text-[10px] text-slate-400 truncate">
-                        {firebaseUser
+                        {cloudSyncStatus === 'checking'
+                          ? 'Comprobando tu conexión con Google'
+                          : firebaseUser && cloudSyncStatus === 'connected'
                           ? `${firebaseUser.email || 'Cuenta Google'} • Bares y músicos ven los mismos datos`
+                          : firebaseUser && cloudSyncStatus === 'error'
+                          ? `${firebaseUser.email || 'Cuenta Google'} • Modo local activo hasta recuperar red`
                           : 'Conectá Google para compartir eventos y postulaciones con otros dispositivos'}
                       </div>
                     </div>
                   </div>
-                  {!firebaseUser && (
+                  {cloudSyncStatus === 'checking' ? null : !firebaseUser ? (
                     <button
                       type="button"
                       onClick={() => void connectCloudWithGoogle?.()}
@@ -925,7 +954,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     >
                       Conectar Nube
                     </button>
-                  )}
+                  ) : cloudSyncStatus === 'error' && retryCloudSync ? (
+                    <button
+                      type="button"
+                      onClick={() => void retryCloudSync?.()}
+                      className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 transition-all"
+                    >
+                      Reintentar
+                    </button>
+                  ) : null}
                 </div>
                 {cloudSyncError && (
                   <p className="text-[10px] text-rose-400 leading-snug">{cloudSyncError}</p>
@@ -953,7 +990,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <div
                     key={acc.id}
                     data-testid={`test-account-row-${acc.id}`}
-                    className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2 text-left transition-colors"
+                    className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <img
@@ -962,9 +999,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         referrerPolicy="no-referrer"
                         className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-700"
                       />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <strong className="text-xs text-white font-bold truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-xs text-white font-bold break-words">
                             {acc.displayName}
                           </strong>
                           <span
@@ -979,14 +1016,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                             {acc.role === 'bar' ? 'Bar' : acc.role === 'musico' ? 'Músico' : 'Público'}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono truncate">
+                        <div className="text-[10px] text-slate-400 font-mono break-all sm:truncate">
                           <span className="text-slate-300">{acc.email}</span> • Pass:{' '}
                           <span className="text-amber-300 font-bold">{acc.password}</span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center justify-end gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleApplyTestAccount(acc, false)}

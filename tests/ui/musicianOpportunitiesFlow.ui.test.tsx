@@ -321,9 +321,16 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     fireEvent.click(screen.getByTestId('nav-cartelera'));
     assert.ok(screen.getByText('Noche Experimental en Baires'));
 
-    fireEvent.click(screen.getByTestId('nav-perfil'));
-    fireEvent.click(screen.getByRole('button', { name: /Borderaux & Balance/i }));
-    assert.ok(screen.getByText('Noche Experimental en Baires'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('nav-perfil'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('profile-bar-events-tab'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Borderaux & Balance/i }));
+    });
+    assert.ok(screen.getAllByText('Noche Experimental en Baires').length >= 1);
     assert.ok(screen.getByText(/Origen: Músico \(Oportunidad • v2\)/i));
   });
 

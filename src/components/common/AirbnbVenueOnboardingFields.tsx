@@ -1,8 +1,7 @@
 import React from 'react';
-import { Building2, ShieldCheck, Landmark, CheckCircle2, ClipboardCheck, Lock } from 'lucide-react';
+import { Building2, ShieldCheck, CheckCircle2, ClipboardCheck, Lock } from 'lucide-react';
 import {
   AIRBNB_POLICY_DETAILS,
-  getVenueComplianceSummary,
   type AirbnbCancellationTier,
   type JurisdictionBA,
   type VenueFiscalProfile,
@@ -12,6 +11,7 @@ import {
 import { DEFAULT_CANCELLATION_POLICY, PLATFORM_COMMISSION_PERCENT } from '../../config/platformConfig';
 import { DEFAULT_BAR_PHOTO } from '../../utils/eventPhoto';
 import { EventPhotoEditor } from './EventPhotoEditor';
+import { PayoutAccountFields } from './PayoutAccountFields';
 
 interface AirbnbVenueOnboardingFieldsProps {
   value: Partial<VenueFiscalProfile>;
@@ -97,7 +97,6 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
 
   const selectedPolicy: AirbnbCancellationTier =
     value.defaultCancellationPolicy || DEFAULT_CANCELLATION_POLICY;
-  const complianceSummary = getVenueComplianceSummary(value);
 
   return (
     <div
@@ -112,7 +111,7 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
         </div>
         <div className="min-w-0">
           <h4 className="text-xs sm:text-sm font-bold text-white leading-snug">
-            Alta liviana de Anfitrión
+            Datos del Anfitrión
           </h4>
           <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
             Solo pedimos tus datos básicos y la cuenta donde recibís las liquidaciones. En entradas pagas, DeGira retiene {PLATFORM_COMMISSION_PERCENT}% de comisión y liquida tras confirmar el show.
@@ -179,100 +178,42 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
       </div>
 
       {/* Cuenta receptora del bar */}
-      <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
-            <Landmark className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Cuenta del Bar para Liquidaciones</span>
-          </div>
-          <div className="flex gap-1.5">
-            {(['mercadopago', 'banco'] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                data-testid={`${testIdPrefix}-account-${type}`}
-                onClick={() => patch({ payoutAccountType: type })}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${
-                  (value.payoutAccountType || 'mercadopago') === type
-                    ? 'bg-amber-500 border-amber-500 text-slate-950'
-                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-600'
-                }`}
-              >
-                {type === 'mercadopago' ? 'Mercado Pago' : 'Cuenta Bancaria'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              CBU / CVU / Alias del Bar *
-            </label>
-            <input
-              type="text"
-              data-testid={`${testIdPrefix}-cbu`}
-              placeholder="alias.bar.mp o 22 dígitos"
-              value={value.payoutCbuOrAlias || ''}
-              onChange={(e) => patch({ payoutCbuOrAlias: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 outline-none font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              Titular de la cuenta *
-            </label>
-            <input
-              type="text"
-              data-testid={`${testIdPrefix}-holder-name`}
-              placeholder="Nombre y apellido del titular"
-              value={value.payoutHolderName || ''}
-              onChange={(e) => patch({ payoutHolderName: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 outline-none"
-            />
-          </div>
-        </div>
-      </div>
+      <PayoutAccountFields
+        title="Cuenta del Bar para Liquidaciones"
+        accountType={value.payoutAccountType === 'banco' ? 'banco' : 'mercadopago'}
+        bankName={value.payoutBankName}
+        bankAccountType={value.payoutBankAccountType}
+        cbuOrAlias={value.payoutCbuOrAlias}
+        holderName={value.payoutHolderName}
+        onChange={(p) => patch(p)}
+        testIdPrefix={testIdPrefix}
+        mpPlaceholder="alias.bar.mp o 22 dígitos"
+        bankPlaceholder="alias.bancario o 22 dígitos"
+        holderPlaceholder="Nombre y apellido del titular"
+      />
 
-      {/* Normativa y Seguridad (bloque liviano, opcional por ahora) */}
+      {/* Datos del Espacio (opcionales) */}
       <div
         data-testid={`${testIdPrefix}-compliance-section`}
         className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200 uppercase tracking-wider">
-            <ClipboardCheck className="w-3.5 h-3.5 text-amber-400" />
-            <span>Normativa y Seguridad del Espacio</span>
+            <ClipboardCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Datos del Espacio</span>
             {!complianceLocked && (
               <span className="text-[10px] font-normal normal-case text-slate-400">(opcional)</span>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {complianceLocked && (
-              <span
-                data-testid={`${testIdPrefix}-compliance-locked-badge`}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-300"
-              >
-                <Lock className="w-3 h-3 text-amber-400" />
-                DDJJ firmada{complianceDate ? ` (${complianceDate})` : ''} · Bloqueada
-              </span>
-            )}
+          {complianceLocked && (
             <span
-              data-testid={`${testIdPrefix}-compliance-status`}
-              className={`text-[10px] font-bold ${
-                complianceSummary.status === 'verificado'
-                  ? 'text-emerald-400'
-                  : complianceSummary.status === 'en_revision'
-                  ? 'text-cyan-300'
-                  : 'text-amber-300'
-              }`}
+              data-testid={`${testIdPrefix}-compliance-locked-badge`}
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-300"
             >
-              {complianceSummary.status === 'verificado'
-                ? 'Verificado'
-                : complianceSummary.status === 'en_revision'
-                ? 'Pendiente de revisión'
-                : `Pendiente (${complianceSummary.completedCount}/${complianceSummary.totalCount})`}
+              <Lock className="w-3 h-3 text-amber-400" />
+              Confirmados{complianceDate ? ` (${complianceDate})` : ''} · Bloqueados
             </span>
-          </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -299,7 +240,7 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
             </select>
           </div>
 
-          {value.jurisdiction === 'pba' ? (
+          {value.jurisdiction === 'pba' && (
             <div>
               <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                 Municipio (PBA)
@@ -313,42 +254,6 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
                 disabled={complianceLocked}
                 onChange={(e) => patch({ municipality: e.target.value })}
                 className={`w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none ${DISABLED_FIELD_CLASS}`}
-              />
-            </div>
-          ) : (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                {value.jurisdiction === 'caba'
-                  ? 'N.º de habilitación GCBA / AGC'
-                  : 'N.º de habilitación / registro'}
-              </label>
-              <input
-                type="text"
-                data-testid={`${testIdPrefix}-license-number`}
-                maxLength={80}
-                placeholder="Ej: EXP-2025-123456"
-                value={value.licenseNumber || ''}
-                disabled={complianceLocked}
-                onChange={(e) => patch({ licenseNumber: e.target.value })}
-                className={`w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none font-mono ${DISABLED_FIELD_CLASS}`}
-              />
-            </div>
-          )}
-
-          {value.jurisdiction === 'pba' && (
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                N.º de habilitación municipal
-              </label>
-              <input
-                type="text"
-                data-testid={`${testIdPrefix}-license-number`}
-                maxLength={80}
-                placeholder="Ej: HAB-MUN-4589"
-                value={value.licenseNumber || ''}
-                disabled={complianceLocked}
-                onChange={(e) => patch({ licenseNumber: e.target.value })}
-                className={`w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none font-mono ${DISABLED_FIELD_CLASS}`}
               />
             </div>
           )}
@@ -408,129 +313,12 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
           </div>
         </div>
 
-        {/* Seguro de responsabilidad civil */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              Seguro RC (aseguradora)
-            </label>
-            <input
-              type="text"
-              data-testid={`${testIdPrefix}-insurance-provider`}
-              maxLength={120}
-              placeholder="Ej: La Caja, Sancor"
-              value={value.insuranceProvider || ''}
-              disabled={complianceLocked}
-              onChange={(e) => patch({ insuranceProvider: e.target.value })}
-              className={`w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none ${DISABLED_FIELD_CLASS}`}
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              N.º de póliza
-            </label>
-            <input
-              type="text"
-              data-testid={`${testIdPrefix}-insurance-policy`}
-              maxLength={80}
-              placeholder="Ej: 001-998877"
-              value={value.insurancePolicyNumber || ''}
-              disabled={complianceLocked}
-              onChange={(e) => patch({ insurancePolicyNumber: e.target.value })}
-              className={`w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none font-mono ${DISABLED_FIELD_CLASS}`}
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              Vencimiento póliza
-            </label>
-            <input
-              type="date"
-              data-testid={`${testIdPrefix}-insurance-expires`}
-              value={value.insuranceExpiresAt || ''}
-              disabled={complianceLocked}
-              onChange={(e) => patch({ insuranceExpiresAt: e.target.value })}
-              className={`w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none [color-scheme:dark] ${DISABLED_FIELD_CLASS}`}
-            />
-          </div>
-        </div>
-
-        {/* Checkboxes condicionales */}
-        {value.spaceType === 'edificio_consorcio' && (
-          <label
-            className={`flex items-start gap-2 text-[11px] text-slate-300 select-none pt-0.5 ${
-              complianceLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
-            }`}
-          >
-            <input
-              type="checkbox"
-              data-testid={`${testIdPrefix}-consortium-checkbox`}
-              checked={Boolean(value.consortiumApprovalDeclared)}
-              disabled={complianceLocked}
-              onChange={(e) => patch({ consortiumApprovalDeclared: e.target.checked })}
-              className="mt-0.5 w-3.5 h-3.5 rounded border-slate-700 bg-slate-900 accent-amber-500 shrink-0 disabled:cursor-not-allowed"
-            />
-            <span>Cuento con permiso / notificación al consorcio y cumplimiento del reglamento de copropiedad.</span>
-          </label>
-        )}
-
-        {value.tenureType === 'inquilino' && (
-          <label
-            className={`flex items-start gap-2 text-[11px] text-slate-300 select-none pt-0.5 ${
-              complianceLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
-            }`}
-          >
-            <input
-              type="checkbox"
-              data-testid={`${testIdPrefix}-owner-auth-checkbox`}
-              checked={Boolean(value.ownerAuthorizationDeclared)}
-              disabled={complianceLocked}
-              onChange={(e) => patch({ ownerAuthorizationDeclared: e.target.checked })}
-              className="mt-0.5 w-3.5 h-3.5 rounded border-slate-700 bg-slate-900 accent-amber-500 shrink-0 disabled:cursor-not-allowed"
-            />
-            <span>Cuento con autorización del propietario / contrato vigente para realizar eventos en el espacio.</span>
-          </label>
-        )}
-
-        <label
-          className={`flex items-start gap-2 text-[11px] text-slate-300 select-none pt-1 border-t border-slate-800/80 ${
-            complianceLocked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
-          }`}
-        >
-          <input
-            type="checkbox"
-            data-testid={`${testIdPrefix}-compliance-checkbox`}
-            checked={Boolean(value.complianceDeclarationAccepted)}
-            disabled={complianceLocked}
-            onChange={(e) =>
-              patch({
-                complianceDeclarationAccepted: e.target.checked,
-                complianceDeclarationAcceptedAt: e.target.checked
-                  ? new Date().toISOString()
-                  : undefined,
-              })
-            }
-            className="mt-0.5 w-3.5 h-3.5 rounded border-slate-700 bg-slate-900 accent-amber-500 shrink-0 disabled:cursor-not-allowed"
-          />
-          <span className="leading-relaxed">
-            <strong className="text-slate-100">
-              Declaración jurada de seguridad y normativa:
-              {complianceLocked && <Lock className="w-3 h-3 text-amber-400 inline ml-1" aria-label="Bloqueado" />}
-            </strong>{' '}
-            Declaro que el espacio cumple las normas locales vigentes y que las habilitaciones del lugar son responsabilidad exclusiva del anfitrión.
-          </span>
-        </label>
-
-        {complianceLocked ? (
+        {complianceLocked && (
           <p className="text-[10px] text-slate-400 flex items-center gap-1.5">
             <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-            <span>Declaración jurada firmada y bloqueada. Para modificar estos datos, contactá a soporte.</span>
+            <span>Datos del espacio bloqueados por una declaración previa. Para modificarlos, contactá a soporte.</span>
           </p>
-        ) : showLockNotice ? (
-          <p className="text-[10px] text-slate-400">
-            Una vez guardada y aceptada, la declaración jurada y sus datos asociados quedarán bloqueados para edición.
-          </p>
-        ) : null}
+        )}
       </div>
 
       {/* Detalles opcionales estilo Airbnb cuando se registra sala */}

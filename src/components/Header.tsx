@@ -133,9 +133,10 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenGithubPush}
               aria-label="Push a GitHub"
               title="Subir cambios a GitHub (pedirá tu token)"
-              className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-400 transition-colors shrink-0"
+              className="flex items-center justify-center gap-1 w-8 h-8 sm:w-auto sm:h-9 sm:px-2.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-400 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
-              <GitBranch className="w-4 h-4 stroke-[2]" />
+              <GitBranch className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2] shrink-0" />
+              <span className="hidden sm:inline text-slate-100">Push</span>
             </button>
           )}
 

@@ -299,12 +299,12 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
     screen.getByText('Menú de Actividades');
     screen.getByText('Modo Bar');
     screen.getByText('Mis Eventos & Estados');
-    screen.getByText('Mi Bar & Control de Puerta');
+    screen.getByText('Mi Cuenta');
     assert.strictEqual(screen.queryByText('Postulaciones de Músicos'), null);
     assert.strictEqual(screen.queryByText('Cambiar Rol'), null);
 
     // Click on an activity card
-    fireEvent.click(screen.getByText('Mi Bar & Control de Puerta'));
+    fireEvent.click(screen.getByText('Mi Cuenta'));
     assert.strictEqual(selected, 'perfil');
 
     // Test actions

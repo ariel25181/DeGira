@@ -551,17 +551,24 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     const profGorraCard = screen.getByTestId('profile-bar-event-ev-free-gorra');
     within(profGorraCard).getByTestId('profile-bar-event-ev-free-gorra-bid-status-pendientes');
 
-    // ProfileView: Borderaux accuracy for free $0 event with $65.000 fixed slot cachet
+    // ProfileView: per-event Borderaux accuracy for free $0 event with $65.000 fixed slot cachet
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Borderaux & Balance/i }));
+      fireEvent.click(screen.getByTestId('profile-bar-borderaux-ev-free-paid-cachet'));
     });
     const freeFixedCard = screen.getByTestId('borderaux-event-ev-free-paid-cachet');
     within(freeFixedCard).getByText('Gratis ($ 0)');
     within(freeFixedCard).getByText('$ 65.000');
     within(freeFixedCard).getByText('$ -65.000');
 
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar borderaux' }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('profile-bar-borderaux-ev-free-gorra'));
+    });
     const freeGorraCard = screen.getByTestId('borderaux-event-ev-free-gorra');
-    within(freeGorraCard).getByText('🎩 A la gorra');
+    within(freeGorraCard).getByText('A la gorra');
   });
 
   it('Spectator only sees published Cartelera events (incl. Últimos 10) and sees Mis Reservas grouped by Event -> Status + A calificar', async () => {

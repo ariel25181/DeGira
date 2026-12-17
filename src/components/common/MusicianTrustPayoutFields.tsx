@@ -1,11 +1,12 @@
 import React from 'react';
-import { Music2, ShieldCheck, Landmark, Lock } from 'lucide-react';
+import { Music2, ShieldCheck, Lock } from 'lucide-react';
 import type {
   JurisdictionBA,
   MusicianTrustProfile,
 } from '../../domain/cuentaYOrdenRules';
 import { DEFAULT_MUSICIAN_PHOTO } from '../../utils/eventPhoto';
 import { EventPhotoEditor } from './EventPhotoEditor';
+import { PayoutAccountFields } from './PayoutAccountFields';
 
 interface MusicianTrustPayoutFieldsProps {
   value: Partial<MusicianTrustProfile>;
@@ -58,7 +59,7 @@ export const MusicianTrustPayoutFields: React.FC<MusicianTrustPayoutFieldsProps>
         </div>
         <div className="min-w-0">
           <h4 className="text-xs sm:text-sm font-bold text-white leading-snug">
-            Alta liviana de Músico o Banda
+            Datos del Músico o Banda
           </h4>
           <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
             Esta información presenta tu proyecto ante los bares y define dónde recibirás tu cachet tras confirmar el show. Los músicos solo publican fechas gratuitas o a la gorra ($ 0).
@@ -154,79 +155,40 @@ export const MusicianTrustPayoutFields: React.FC<MusicianTrustPayoutFieldsProps>
       </div>
 
       {/* Cuenta receptora Mercado Pago o Banco */}
-      <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
-            <Landmark className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Cuenta para Liquidación de Cachet</span>
-          </div>
-          <div className="flex gap-1.5">
-            {(['mercadopago', 'banco'] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                data-testid={`${testIdPrefix}-account-${type}`}
-                onClick={() => patch({ payoutAccountType: type })}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${
-                  (value.payoutAccountType || 'mercadopago') === type
-                    ? 'bg-amber-500 border-amber-500 text-slate-950'
-                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-600'
-                }`}
-              >
-                {type === 'mercadopago' ? 'Mercado Pago' : 'Cuenta Bancaria'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
+      <PayoutAccountFields
+        title="Cuenta para Liquidación de Cachet"
+        accountType={value.payoutAccountType === 'banco' ? 'banco' : 'mercadopago'}
+        bankName={value.payoutBankName}
+        bankAccountType={value.payoutBankAccountType}
+        cbuOrAlias={value.payoutCbuOrAlias}
+        holderName={value.payoutHolderName}
+        onChange={(p) => patch(p)}
+        testIdPrefix={testIdPrefix}
+        mpPlaceholder="alias.banda.mp o 22 dígitos"
+        bankPlaceholder="alias.bancario o 22 dígitos"
+        holderPlaceholder="Nombre completo del titular"
+        footer={
+          <div className="pt-2 border-t border-slate-800/80">
             <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              CBU / CVU / Alias *
+              Zona base <span className="text-[10px] font-normal text-slate-400">(opcional)</span>
             </label>
-            <input
-              type="text"
-              data-testid={`${testIdPrefix}-cbu`}
-              placeholder="banda.mp o 22 dígitos"
-              value={value.payoutCbuOrAlias || ''}
-              onChange={(e) => patch({ payoutCbuOrAlias: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 outline-none font-mono"
-            />
+            <select
+              data-testid={`${testIdPrefix}-base-zone`}
+              value={value.baseZone || ''}
+              onChange={(e) =>
+                patch({
+                  baseZone: (e.target.value || undefined) as JurisdictionBA | undefined,
+                })
+              }
+              className="w-full sm:max-w-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-emerald-500 outline-none"
+            >
+              <option value="">Sin especificar</option>
+              <option value="caba">CABA (Ciudad de Buenos Aires)</option>
+              <option value="pba">Provincia de Buenos Aires (GBA)</option>
+            </select>
           </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              Titular de la cuenta *
-            </label>
-            <input
-              type="text"
-              data-testid={`${testIdPrefix}-holder-name`}
-              placeholder="Nombre completo del titular"
-              value={value.payoutHolderName || ''}
-              onChange={(e) => patch({ payoutHolderName: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 outline-none"
-            />
-          </div>
-        </div>
-        <div className="pt-2 border-t border-slate-800/80">
-          <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-            Zona base <span className="text-[10px] font-normal text-slate-400">(opcional)</span>
-          </label>
-          <select
-            data-testid={`${testIdPrefix}-base-zone`}
-            value={value.baseZone || ''}
-            onChange={(e) =>
-              patch({
-                baseZone: (e.target.value || undefined) as JurisdictionBA | undefined,
-              })
-            }
-            className="w-full sm:max-w-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-emerald-500 outline-none"
-          >
-            <option value="">Sin especificar</option>
-            <option value="caba">CABA (Ciudad de Buenos Aires)</option>
-            <option value="pba">Provincia de Buenos Aires (GBA)</option>
-          </select>
-        </div>
-      </div>
+        }
+      />
 
       <div className="space-y-1.5">
         <label

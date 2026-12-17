@@ -143,7 +143,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 activeTab === 'perfil' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Mi Banda & Rider</span>
+            <span className="text-[11px] tracking-tight">Mi Cuenta</span>
           </button>
         </div>
       )}
@@ -190,7 +190,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 activeTab === 'perfil' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Mi Bar & Sala</span>
+            <span className="text-[11px] tracking-tight">Mi Cuenta</span>
           </button>
         </div>
       )}

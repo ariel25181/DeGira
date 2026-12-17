@@ -19,6 +19,7 @@ import {
   Share2,
   Wrench,
   LogOut,
+  GitBranch,
 } from 'lucide-react';
 import { UserRole } from '../../types/index.ts';
 
@@ -39,7 +40,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       id: 'convocatorias',
       title: 'Mis Eventos & Estados',
       shortLabel: 'Mis Eventos',
-      description: 'Gestión de fechas, postulaciones y contraofertas dentro de cada evento, estados y publicación en cartelera.',
+      description: 'Gestión de fechas, postulaciones, control de puerta QR, borderaux y publicación dentro de cada evento.',
       emoji: '📢',
       icon: Radio,
       badge: 'Eventos del Bar',
@@ -47,9 +48,9 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
     },
     {
       id: 'perfil',
-      title: 'Mi Bar & Control de Puerta',
-      shortLabel: 'Mi Bar & Sala',
-      description: 'Validación de pases QR de acceso (check-in único), reseñas bilaterales y configuración del local.',
+      title: 'Mi Cuenta',
+      shortLabel: 'Mi Cuenta',
+      description: 'Reseñas bilaterales, backline y sala, y datos de alta y cobro de tu local.',
       emoji: '🍸',
       icon: Wine,
       badge: 'Perfil del Bar',
@@ -79,9 +80,9 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
     },
     {
       id: 'perfil',
-      title: 'Mi Perfil Musical & Rider',
-      shortLabel: 'Mi Banda & Rider',
-      description: 'Ficha de artista, enlaces streaming de música, input list de canales y cuentas test.',
+      title: 'Mi Cuenta',
+      shortLabel: 'Mi Cuenta',
+      description: 'Ficha de artista, rider técnico, enlaces de música, input list y datos de cobro.',
       emoji: '⭐',
       icon: Music,
       badge: 'Perfil Artístico',
@@ -241,6 +242,7 @@ interface RoleIconMenuModalProps {
   onRestartTour: () => void;
   onOpenShare?: () => void;
   onOpenFeedback?: () => void;
+  onOpenGithubPush?: () => void;
   onSignOut?: () => void;
 }
 
@@ -253,6 +255,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
   onRestartTour,
   onOpenShare,
   onOpenFeedback,
+  onOpenGithubPush,
   onSignOut,
 }) => {
   if (!isOpen) return null;
@@ -267,17 +270,17 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto">
-        <div className="p-5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-xl">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-xl shrink-0">
               {role === 'bar' ? '🍸' : role === 'musico' ? '🎸' : '🎟️'}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-extrabold text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-sm sm:text-base font-extrabold text-white leading-tight">
                   ¿Qué querés hacer hoy?
                 </h2>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap shrink-0">
                   {role === 'bar' ? 'Modo Bar' : role === 'musico' ? 'Modo Músico' : 'Público'}
                 </span>
               </div>
@@ -288,9 +291,10 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             aria-label="Cerrar menú"
-            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center text-lg font-bold transition-colors"
+            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center text-lg font-bold transition-colors shrink-0"
           >
             ×
           </button>
@@ -363,14 +367,31 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
             <span>Tour</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenGithubPush && (
+              <button
+                type="button"
+                data-testid="role-menu-github-push-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenGithubPush();
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors whitespace-nowrap"
+                title="Subir cambios a GitHub"
+              >
+                <GitBranch className="w-3.5 h-3.5 text-amber-400" />
+                <span>Push</span>
+              </button>
+            )}
+
             {onOpenShare && (
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onOpenShare();
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors whitespace-nowrap"
                 title="Compartir DeGira"
               >
                 <Share2 className="w-3.5 h-3.5 text-amber-400" />
@@ -380,11 +401,12 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
 
             {onOpenFeedback && (
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onOpenFeedback();
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors whitespace-nowrap"
                 title="Reportar bug o sugerir mejoras"
               >
                 <Wrench className="w-3.5 h-3.5 text-slate-300" />

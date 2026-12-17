@@ -47,6 +47,11 @@ import {
 } from '../utils/eventPhoto.ts';
 import { AIRBNB_POLICY_DETAILS } from '../domain/cuentaYOrdenRules.ts';
 import { DEFAULT_CANCELLATION_POLICY } from '../config/platformConfig.ts';
+import {
+  buildUnifiedReputationSummary,
+  formatReputationCount,
+  formatReputationScore,
+} from '../utils/reputationDisplay.ts';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -91,6 +96,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     eventProposals,
     venues,
     musicians,
+    reviews360,
     role,
     currentVenue,
     currentMusician,
@@ -256,7 +262,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     const eventDemoLinks = sanitizeEventDemoLinks(event.demoLinks);
     const isFav = favoriteEventIds.includes(event.id);
     const venueObj = venues.find((v) => v.id === event.venueId);
-    const venueRating = venueObj?.rating ? venueObj.rating.toFixed(2) : '4.95';
+    const venueRep = buildUnifiedReputationSummary({
+      targetType: 'venue',
+      targetId: venueObj?.id || event.venueId,
+      legacyReviews: venueObj?.reviews,
+      reviews360,
+    });
+    const venueRating = formatReputationScore(venueRep.average, venueRep.count, 2);
 
     return (
       <article
@@ -332,8 +344,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               {event.title}
             </h3>
             <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-200 shrink-0 tabular-nums">
-              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-              <span>{venueRating}</span>
+              <Star
+                className={`w-3.5 h-3.5 ${
+                  venueRep.count > 0 ? 'text-amber-400 fill-amber-400' : 'text-slate-500'
+                }`}
+              />
+              <span className={venueRep.count > 0 ? 'text-slate-200' : 'text-slate-400'}>
+                {venueRating}
+              </span>
             </span>
           </div>
 
@@ -1357,73 +1375,105 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
                 {/* Body */}
                 <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-200">
-                  {reviewModalTab === 'venue_reviews' && (
-                    <div className="space-y-4">
-                      <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 flex items-center justify-between">
-                        <div>
-                          <div className="text-2xl font-extrabold text-white flex items-center gap-1.5 tabular-nums">
-                            <Star className="w-6 h-6 fill-amber-400 text-amber-400" />
-                            <span>{targetVenue?.rating.toFixed(2) || '4.95'}</span>
-                            <span className="text-xs text-slate-400 font-normal">/ 5.0</span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Basado en {targetVenue?.reviewCount || 12} reseñas de músicos y espectadores
-                          </p>
-                        </div>
+                  {reviewModalTab === 'venue_reviews' && (() => {
+                    const targetVenueRep = buildUnifiedReputationSummary({
+                      targetType: 'venue',
+                      targetId: targetVenue?.id || inspectingVenueEvent.venueId,
+                      legacyReviews: targetVenue?.reviews,
+                      reviews360,
+                    });
+                    const soundCat = targetVenueRep.categories.find((c) => c.key === 'soundQuality');
+                    const paymentCat = targetVenueRep.categories.find((c) => c.key === 'paymentReliability');
+                    const hospitalityCat = targetVenueRep.categories.find((c) => c.key === 'hospitality');
 
-                        {targetVenue?.ratingBreakdown && (
+                    return (
+                      <div className="space-y-4">
+                        <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                          <div>
+                            <div className="text-2xl font-extrabold text-white flex items-center gap-1.5 tabular-nums">
+                              <Star
+                                className={`w-6 h-6 ${
+                                  targetVenueRep.count > 0
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-500'
+                                }`}
+                              />
+                              <span>
+                                {formatReputationScore(targetVenueRep.average, targetVenueRep.count, 2)}
+                              </span>
+                              {targetVenueRep.count > 0 && (
+                                <span className="text-xs text-slate-400 font-normal">/ 5.0</span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {targetVenueRep.count > 0
+                                ? `Basado en ${targetVenueRep.count} ${
+                                    targetVenueRep.count === 1 ? 'reseña' : 'reseñas'
+                                  } de músicos y espectadores`
+                                : 'Sin reseñas aún'}
+                            </p>
+                          </div>
+
                           <div className="space-y-1 text-[11px] text-slate-400 text-right tabular-nums">
                             <div>
                               Sonido:{' '}
                               <strong className="text-slate-100">
-                                {(targetVenue.ratingBreakdown.soundQuality ?? 5).toFixed(1)}
+                                {formatReputationScore(soundCat?.average, soundCat?.count ?? 0, 1)}
                               </strong>
                             </div>
                             <div>
                               Pagos:{' '}
                               <strong className="text-slate-100">
-                                {(targetVenue.ratingBreakdown.paymentReliability ?? 5).toFixed(1)}
+                                {formatReputationScore(paymentCat?.average, paymentCat?.count ?? 0, 1)}
                               </strong>
                             </div>
                             <div>
                               Hospitalidad:{' '}
                               <strong className="text-slate-100">
-                                {(targetVenue.ratingBreakdown.hospitality ?? 5).toFixed(1)}
+                                {formatReputationScore(
+                                  hospitalityCat?.average,
+                                  hospitalityCat?.count ?? 0,
+                                  1
+                                )}
                               </strong>
                             </div>
                           </div>
-                        )}
-                      </div>
+                        </div>
 
-                      <div className="space-y-2.5">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                          Opiniones verificadas del bar:
-                        </span>
-                        {!targetVenue || targetVenue.reviews.length === 0 ? (
-                          <p className="text-xs text-slate-400 italic p-4 bg-slate-950/60 rounded-xl border border-slate-800">
-                            Este bar no posee reseñas anteriores registradas.
-                          </p>
-                        ) : (
-                          targetVenue.reviews.map((rev) => (
-                            <div
-                              key={rev.id}
-                              className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1.5"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-white">{rev.authorName}</span>
-                                <div className="flex items-center text-amber-400 text-[11px] font-bold tabular-nums">
-                                  <Star className="w-3 h-3 fill-amber-400 mr-1" />
-                                  <span>{rev.rating.toFixed(1)}</span>
+                        <div className="space-y-2.5">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Opiniones verificadas del bar:
+                          </span>
+                          {targetVenueRep.reviews.length === 0 ? (
+                            <p className="text-xs text-slate-400 italic p-4 bg-slate-950/60 rounded-xl border border-slate-800">
+                              Este bar no posee reseñas anteriores registradas.
+                            </p>
+                          ) : (
+                            targetVenueRep.reviews.map((rev) => (
+                              <div
+                                key={rev.id}
+                                className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-white">{rev.authorName}</span>
+                                  <div className="flex items-center text-amber-400 text-[11px] font-bold tabular-nums">
+                                    <Star className="w-3 h-3 fill-amber-400 mr-1" />
+                                    <span>{rev.rating.toFixed(1)}</span>
+                                  </div>
                                 </div>
+                                {rev.comment && (
+                                  <p className="text-xs text-slate-300 italic">"{rev.comment}"</p>
+                                )}
+                                {rev.date && (
+                                  <div className="text-[10px] text-slate-500">{rev.date}</div>
+                                )}
                               </div>
-                              <p className="text-xs text-slate-300 italic">"{rev.comment}"</p>
-                              <div className="text-[10px] text-slate-500">{rev.createdAt}</div>
-                            </div>
-                          ))
-                        )}
+                            ))
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {reviewModalTab === 'last_10_events' && (
                     <div className="space-y-3">
@@ -1488,38 +1538,53 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                           Aún no hay reseñas registradas para los músicos de estas fechas.
                         </p>
                       ) : (
-                        participatingMusicians.map((m) => (
-                          <div
-                            key={m.id}
-                            className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2"
-                          >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2.5">
-                                <img
-                                  src={m.avatarUrl}
-                                  alt={m.stageName}
-                                  className="w-10 h-10 rounded-xl object-cover border border-slate-700"
-                                />
-                                <div>
-                                  <h4 className="font-bold text-white text-xs">
-                                    {m.stageName}
-                                  </h4>
-                                  <div className="text-[11px] text-slate-400">
-                                    {m.format} · {m.genres.join(', ')}
+                        participatingMusicians.map((m) => {
+                          const mRep = buildUnifiedReputationSummary({
+                            targetType: 'musician',
+                            targetId: m.id,
+                            legacyReviews: m.reviews,
+                            reviews360,
+                          });
+                          return (
+                            <div
+                              key={m.id}
+                              className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <img
+                                    src={m.avatarUrl}
+                                    alt={m.stageName}
+                                    className="w-10 h-10 rounded-xl object-cover border border-slate-700 shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <h4 className="font-bold text-white text-xs truncate">
+                                      {m.stageName}
+                                    </h4>
+                                    <div className="text-[11px] text-slate-400 truncate">
+                                      {m.format} · {m.genres.join(', ')}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
 
-                              <div className="text-right">
-                                <div className="flex items-center text-amber-400 text-xs font-bold tabular-nums">
-                                  <Star className="w-3.5 h-3.5 fill-amber-400 mr-1" />
-                                  <span>{m.rating.toFixed(2)}</span>
+                                <div className="text-right shrink-0">
+                                  <div className="flex items-center justify-end text-xs font-bold tabular-nums">
+                                    <Star
+                                      className={`w-3.5 h-3.5 mr-1 ${
+                                        mRep.count > 0
+                                          ? 'text-amber-400 fill-amber-400'
+                                          : 'text-slate-500'
+                                      }`}
+                                    />
+                                    <span className={mRep.count > 0 ? 'text-amber-400' : 'text-slate-400'}>
+                                      {formatReputationScore(mRep.average, mRep.count, 2)}
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] text-slate-400">
+                                    {formatReputationCount(mRep.count, 'short')}
+                                  </span>
                                 </div>
-                                <span className="text-[10px] text-slate-400">
-                                  {m.reviewCount} reseñas
-                                </span>
                               </div>
-                            </div>
 
                             {m.reviews.length > 0 && (
                               <div className="space-y-1.5 pt-1.5 border-t border-slate-800">
@@ -1539,8 +1604,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                                 ))}
                               </div>
                             )}
-                          </div>
-                        ))
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   )}

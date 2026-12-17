@@ -337,35 +337,25 @@ test('onboarding, trust, and manual invoice validators enforce required fields',
   );
 });
 
-test('getVenueComplianceSummary tracks conditional PBA, consorcio, inquilino, and verification states', () => {
+test('getVenueComplianceSummary tracks space data fields (CABA 3, PBA 4) and verification state', () => {
   const empty = getVenueComplianceSummary({});
   assert.equal(empty.status, 'pendiente');
   assert.equal(empty.completedCount, 0);
-  assert.equal(empty.totalCount, 6);
+  assert.equal(empty.totalCount, 3);
 
   const pbaBase: Partial<VenueFiscalProfile> = {
     jurisdiction: 'pba',
     spaceType: 'edificio_consorcio',
     tenureType: 'inquilino',
-    licenseNumber: 'HAB-1234',
-    insuranceProvider: 'La Caja',
-    insurancePolicyNumber: 'POL-9988',
-    insuranceExpiresAt: '2027-06-30',
-    complianceDeclarationAccepted: true,
   };
   const missingConditional = getVenueComplianceSummary(pbaBase);
   assert.equal(missingConditional.status, 'pendiente');
-  assert.deepEqual(missingConditional.missing, [
-    'municipio de PBA',
-    'permiso del consorcio',
-    'autorización del propietario',
-  ]);
+  assert.equal(missingConditional.totalCount, 4);
+  assert.deepEqual(missingConditional.missing, ['municipio de PBA']);
 
   const completePba: Partial<VenueFiscalProfile> = {
     ...pbaBase,
     municipality: 'San Isidro',
-    consortiumApprovalDeclared: true,
-    ownerAuthorizationDeclared: true,
   };
   const inReview = getVenueComplianceSummary(completePba);
   assert.equal(inReview.status, 'en_revision');
@@ -470,6 +460,70 @@ test('validateVenueAirbnbOnboarding checks optional compliance expiry, PBA decla
     { requireCompliance: true }
   );
   assert.equal(requireComplete.ok, true);
+});
+
+test('bank payout requires payoutBankName and switching to mercadopago clears bank fields', () => {
+  const venueBankMissing = validateVenueAirbnbOnboarding({
+    ...validVenueProfile,
+    payoutAccountType: 'banco',
+    payoutBankName: '',
+  });
+  assert.equal(venueBankMissing.ok, false);
+  assert.ok(venueBankMissing.errors.some((e) => /banco/i.test(e)));
+
+  const venueBankOk = validateVenueAirbnbOnboarding({
+    ...validVenueProfile,
+    payoutAccountType: 'banco',
+    payoutBankName: 'Banco Galicia',
+    payoutBankAccountType: 'caja_ahorro',
+  });
+  assert.equal(venueBankOk.ok, true);
+
+  const venueCleared = pickVenueComplianceAndPayoutFields({
+    payoutAccountType: 'mercadopago',
+    payoutBankName: 'Banco Galicia',
+    payoutBankAccountType: 'caja_ahorro',
+  });
+  assert.equal(venueCleared.payoutBankName, undefined);
+  assert.equal(venueCleared.payoutBankAccountType, undefined);
+
+  const baseMusician: Partial<MusicianTrustProfile> = {
+    responsibleFullName: 'Ana López',
+    dni: '35111222',
+    phone: '1144445555',
+    streamingOrSocialUrl: 'https://instagram.com/analopezmusic',
+    technicalRiderSummary: 'Solista voz y guitarra electroacústica',
+    payoutAccountType: 'banco',
+    payoutCbuOrAlias: 'ana.banco.ok',
+    payoutHolderName: 'Ana López',
+    trustAccepted: true,
+  };
+  const musBankMissing = validateMusicianTrustProfile(baseMusician);
+  assert.equal(musBankMissing.ok, false);
+  assert.ok(musBankMissing.errors.some((e) => /banco/i.test(e)));
+
+  const musBankOk = validateMusicianTrustProfile({
+    ...baseMusician,
+    payoutBankName: 'Banco Santander',
+    payoutBankAccountType: 'cuenta_corriente',
+  });
+  assert.equal(musBankOk.ok, true);
+
+  const musCleared = createLightweightMusicianRegistration({
+    musicianId: 'mus-x',
+    ownerUserId: 'mus-x',
+    responsibleFullName: 'Ana López',
+    dni: '35111222',
+    phone: '1144445555',
+    payoutAccountType: 'mercadopago',
+    payoutBankName: 'Banco Santander',
+    payoutBankAccountType: 'caja_ahorro',
+    payoutCbuOrAlias: 'ana.lopez.mp',
+    payoutHolderName: 'Ana López',
+    trustAccepted: true,
+  });
+  assert.equal(musCleared.payoutBankName, undefined);
+  assert.equal(musCleared.payoutBankAccountType, undefined);
 });
 
 test('getVenueProfileLockState and getMusicianProfileLockState reflect persisted acceptance flags only', () => {

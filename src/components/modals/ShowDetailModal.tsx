@@ -22,6 +22,11 @@ import {
 import { LiveShowConfirmed, SpectatorReservation } from '../../types/index.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { formatARS, formatDateBA } from '../../utils/bookingLogic.ts';
+import {
+  buildUnifiedReputationSummary,
+  formatReputationCount,
+  formatReputationScore,
+} from '../../utils/reputationDisplay.ts';
 
 interface ShowDetailModalProps {
   isOpen: boolean;
@@ -40,7 +45,7 @@ export const ShowDetailModal: React.FC<ShowDetailModalProps> = ({
   onViewMusicianProfile,
   onNavigateToProfile,
 }) => {
-  const { venues, musicians, createReservation, currentPublicUser, userDisplayName } = useApp();
+  const { venues, musicians, reviews360, createReservation, currentPublicUser, userDisplayName } = useApp();
 
   const [partySize, setPartySize] = useState<number>(2);
   const [copied, setCopied] = useState<boolean>(false);
@@ -53,6 +58,18 @@ export const ShowDetailModal: React.FC<ShowDetailModalProps> = ({
 
   const venue = venues.find((v) => v.id === show.venueId);
   const musician = musicians.find((m) => m.id === show.musicianId);
+  const musicianRep = buildUnifiedReputationSummary({
+    targetType: 'musician',
+    targetId: musician?.id || show.musicianId,
+    legacyReviews: musician?.reviews,
+    reviews360,
+  });
+  const venueRep = buildUnifiedReputationSummary({
+    targetType: 'venue',
+    targetId: venue?.id || show.venueId,
+    legacyReviews: venue?.reviews,
+    reviews360,
+  });
 
   const unitPrice = show.ticketPriceARS || 0;
   const totalPrice = unitPrice * partySize;
@@ -231,13 +248,13 @@ export const ShowDetailModal: React.FC<ShowDetailModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-800">
-                    <span className="text-amber-300 font-bold flex items-center">
+                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-800 gap-2">
+                    <span className="text-amber-300 font-bold flex items-center tabular-nums">
                       <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 mr-1" />
-                      {musician ? musician.rating.toFixed(2) : '4.95'}
+                      {formatReputationScore(musicianRep.average, musicianRep.count, 2)}
                     </span>
-                    <span className="text-slate-400">
-                      {musician?.reviewCount || 24} shows
+                    <span className="text-slate-400 text-[11px] truncate">
+                      {formatReputationCount(musicianRep.count, 'short')}
                     </span>
                   </div>
                 </div>
@@ -257,13 +274,13 @@ export const ShowDetailModal: React.FC<ShowDetailModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-800">
-                    <span className="text-amber-300 font-bold flex items-center">
+                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-800 gap-2">
+                    <span className="text-amber-300 font-bold flex items-center tabular-nums">
                       <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 mr-1" />
-                      {venue ? venue.rating.toFixed(2) : '4.92'}
+                      {formatReputationScore(venueRep.average, venueRep.count, 2)}
                     </span>
-                    <span className="text-slate-400">
-                      {venue?.reviewCount || 28} reseñas
+                    <span className="text-slate-400 text-[11px] truncate">
+                      {formatReputationCount(venueRep.count, 'short')}
                     </span>
                   </div>
                 </div>

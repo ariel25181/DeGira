@@ -49,6 +49,7 @@ import {
   isPreVenueBlankSlateDoc,
 } from '../utils/blankSlate.ts';
 import { DEFAULT_MUSICIAN_PHOTO } from '../utils/eventPhoto.ts';
+import { isTransientNetworkError } from '../utils/cloudSyncResilience.ts';
 
 export {
   ACCOUNTS_BLANK_SLATE_CUTOFF_MS,
@@ -188,14 +189,17 @@ function sanitizeVenuePayload(venue: VenueProfile, uid: string): Record<string, 
       ? clampString(venue.acousticCharacteristics, 500)
       : undefined,
     hospitality: venue.hospitality ? clampString(venue.hospitality, 500) : undefined,
-    rating: Number(venue.rating) || 5.0,
+    rating: (Number(venue.reviewCount) || 0) > 0 ? Number(venue.rating) || 0 : 0,
     reviewCount: Number(venue.reviewCount) || 0,
-    ratingBreakdown: venue.ratingBreakdown || {
-      soundQuality: 5,
-      paymentReliability: 5,
-      hospitality: 5,
-      respect: 5,
-    },
+    ratingBreakdown:
+      (Number(venue.reviewCount) || 0) > 0 && venue.ratingBreakdown
+        ? venue.ratingBreakdown
+        : {
+            soundQuality: 0,
+            paymentReliability: 0,
+            hospitality: 0,
+            respect: 0,
+          },
     venueCbuAlias: venue.venueCbuAlias ? clampString(venue.venueCbuAlias, 120) : undefined,
     ownerBarId: venue.ownerBarId ? clampString(venue.ownerBarId, 128) : undefined,
     cancellationPolicy: venue.cancellationPolicy,
@@ -632,6 +636,62 @@ export async function syncVenuePhotoUpdate(
   }
 }
 
+export async function syncVenueDetailsUpdate(
+  venueId: string,
+  updates: {
+    backline?: string[];
+    acousticCharacteristics?: string;
+    hospitality?: string;
+    venueCbuAlias?: string;
+  },
+  fallbackVenue?: VenueProfile,
+  uid?: string
+): Promise<void> {
+  const path = `venues/${venueId}`;
+  try {
+    const ref = doc(db, 'venues', venueId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      if (fallbackVenue && uid) {
+        await setDoc(
+          ref,
+          sanitizeVenuePayload(
+            {
+              ...fallbackVenue,
+              ...(updates.backline !== undefined ? { backline: updates.backline } : {}),
+              ...(updates.acousticCharacteristics !== undefined
+                ? { acousticCharacteristics: updates.acousticCharacteristics }
+                : {}),
+              ...(updates.hospitality !== undefined ? { hospitality: updates.hospitality } : {}),
+              ...(updates.venueCbuAlias !== undefined
+                ? { venueCbuAlias: updates.venueCbuAlias }
+                : {}),
+            },
+            uid
+          )
+        );
+      }
+      return;
+    }
+    const patch = stripUndefined({
+      ...(updates.backline !== undefined ? { backline: clampStringArray(updates.backline, 30, 140) } : {}),
+      ...(updates.acousticCharacteristics !== undefined
+        ? { acousticCharacteristics: clampString(updates.acousticCharacteristics, 500) }
+        : {}),
+      ...(updates.hospitality !== undefined
+        ? { hospitality: clampString(updates.hospitality, 500) }
+        : {}),
+      ...(updates.venueCbuAlias !== undefined
+        ? { venueCbuAlias: clampString(updates.venueCbuAlias, 120) }
+        : {}),
+      updatedAtTimestamp: serverTimestamp(),
+    });
+    await updateDoc(ref, patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function ensureEventProposalInCloud(ev: EventProposal, uid: string): Promise<void> {
   const path = `eventProposals/${ev.id}`;
   try {
@@ -764,6 +824,16 @@ export async function syncVenueFiscalProfile(profile: VenueFiscalProfile, uid: s
         ivaCondition: profile.ivaCondition || undefined,
         puntoVenta: profile.puntoVenta ? clampString(profile.puntoVenta, 10) : undefined,
         payoutAccountType: profile.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+        payoutBankName:
+          profile.payoutAccountType === 'banco' && profile.payoutBankName
+            ? clampString(profile.payoutBankName, 100)
+            : undefined,
+        payoutBankAccountType:
+          profile.payoutAccountType === 'banco' &&
+          (profile.payoutBankAccountType === 'caja_ahorro' ||
+            profile.payoutBankAccountType === 'cuenta_corriente')
+            ? profile.payoutBankAccountType
+            : undefined,
         payoutCbuOrAlias: clampString(profile.payoutCbuOrAlias, 80),
         payoutHolderName: clampString(profile.payoutHolderName, 140),
         defaultCancellationPolicy: profile.defaultCancellationPolicy,
@@ -850,6 +920,16 @@ export async function syncMusicianTrustProfile(profile: MusicianTrustProfile, ui
         streamingOrSocialUrl: clampString(profile.streamingOrSocialUrl, 300),
         technicalRiderSummary: clampString(profile.technicalRiderSummary, 500),
         payoutAccountType: profile.payoutAccountType === 'banco' ? 'banco' : 'mercadopago',
+        payoutBankName:
+          profile.payoutAccountType === 'banco' && profile.payoutBankName
+            ? clampString(profile.payoutBankName, 100)
+            : undefined,
+        payoutBankAccountType:
+          profile.payoutAccountType === 'banco' &&
+          (profile.payoutBankAccountType === 'caja_ahorro' ||
+            profile.payoutBankAccountType === 'cuenta_corriente')
+            ? profile.payoutBankAccountType
+            : undefined,
         payoutCbuOrAlias: clampString(profile.payoutCbuOrAlias, 80),
         payoutHolderName: clampString(profile.payoutHolderName, 140),
         payoutCuil: profile.payoutCuil ? clampString(profile.payoutCuil, 20) : undefined,
@@ -1388,10 +1468,18 @@ export interface CloudSubscriptionsCallbacks {
   onBarOpportunityProposals?: (proposals: BarOpportunityProposal[]) => void;
   onVenueFiscalProfiles?: (profiles: VenueFiscalProfile[]) => void;
   onMusicianTrustProfiles?: (profiles: MusicianTrustProfile[]) => void;
+  onError?: (error: unknown, path: string) => void;
 }
 
 export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): () => void {
   const unsubs: Unsubscribe[] = [];
+  const handleSnapshotError = (error: unknown, path: string) => {
+    if (isTransientNetworkError(error)) {
+      callbacks.onError?.(error, path);
+      return;
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  };
 
   // 1. Venues (visibility == 'public' — preserve registered bars/venues)
   unsubs.push(
@@ -1409,7 +1497,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
           });
         callbacks.onVenues(items);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'venues')
+      (error) => handleSnapshotError(error, 'venues')
     )
   );
 
@@ -1423,7 +1511,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
           .map((d) => d.data() as EventProposal);
         callbacks.onEventProposals(items);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'eventProposals')
+      (error) => handleSnapshotError(error, 'eventProposals')
     )
   );
 
@@ -1437,7 +1525,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
           .map((d) => d.data() as MusicianSlotBid);
         callbacks.onSlotBids(items);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'slotBids')
+      (error) => handleSnapshotError(error, 'slotBids')
     )
   );
 
@@ -1466,7 +1554,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
           });
           emitReservations();
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'publicEventReservations')
+        (error) => handleSnapshotError(error, 'publicEventReservations')
       )
     );
   });
@@ -1481,7 +1569,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
           .map((d) => d.data() as EventReview360);
         callbacks.onReviews360(items);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'reviews360')
+      (error) => handleSnapshotError(error, 'reviews360')
     )
   );
 
@@ -1510,7 +1598,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
             });
             emitOpps();
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'musicianOpportunities')
+          (error) => handleSnapshotError(error, 'musicianOpportunities')
         )
       );
     });
@@ -1527,7 +1615,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
             .map((d) => d.data() as BarOpportunityProposal);
           callbacks.onBarOpportunityProposals?.(items);
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'barOpportunityProposals')
+        (error) => handleSnapshotError(error, 'barOpportunityProposals')
       )
     );
   }
@@ -1543,7 +1631,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
             .map((d) => d.data() as VenueFiscalProfile);
           callbacks.onVenueFiscalProfiles?.(items);
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'venueFiscalProfiles')
+        (error) => handleSnapshotError(error, 'venueFiscalProfiles')
       )
     );
   }
@@ -1558,7 +1646,7 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
             .map((d) => d.data() as MusicianTrustProfile);
           callbacks.onMusicianTrustProfiles?.(items);
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'musicianTrustProfiles')
+        (error) => handleSnapshotError(error, 'musicianTrustProfiles')
       )
     );
   }
@@ -1571,21 +1659,27 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
 async function deleteMatchingDocsFromQuery(
   q: ReturnType<typeof query>,
   shouldDelete: (data: Record<string, any>) => boolean
-): Promise<void> {
+): Promise<boolean> {
   try {
     const snap = await getDocs(q);
+    let ok = true;
     await Promise.all(
       snap.docs
         .filter((d) => shouldDelete(d.data() as Record<string, any>))
-        .map((d) => deleteDoc(d.ref).catch(() => {}))
+        .map((d) =>
+          deleteDoc(d.ref).catch((err) => {
+            if (isTransientNetworkError(err)) ok = false;
+          })
+        )
     );
-  } catch {
-    // ignore query permission / network failure
+    return ok;
+  } catch (err) {
+    return !isTransientNetworkError(err);
   }
 }
 
-export async function purgeLegacyCloudDocs(uid: string): Promise<void> {
-  await Promise.all([
+export async function purgeLegacyCloudDocs(uid: string): Promise<boolean> {
+  const results = await Promise.all([
     deleteMatchingDocsFromQuery(
       query(collection(db, 'venues'), where('visibility', '==', 'public')),
       isPreVenueBlankSlateDoc
@@ -1643,6 +1737,7 @@ export async function purgeLegacyCloudDocs(uid: string): Promise<void> {
       isPreBlankSlateDoc
     ),
   ]);
+  return results.every(Boolean);
 }
 
 export async function clearCloudWorkspace(uid: string): Promise<void> {

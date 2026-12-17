@@ -30,6 +30,7 @@ import {
   Link2,
   Pencil,
   Camera,
+  QrCode,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { CachetMode, EventProposal, EventSlot, MusicianSlotBid } from '../types/index.ts';
@@ -65,6 +66,8 @@ import { CreateEventProposalModal } from './modals/CreateEventProposalModal.tsx'
 import { CreateDirectMusicianEventModal } from './modals/CreateDirectMusicianEventModal.tsx';
 import { MusicianBidModal } from './modals/MusicianBidModal.tsx';
 import { CreateMusicianOpportunityModal } from './modals/CreateMusicianOpportunityModal.tsx';
+import { BarDoorCheckInModal } from './modals/BarDoorCheckInModal.tsx';
+import { EventBorderauxModal } from './modals/EventBorderauxModal.tsx';
 import { MusicianOpportunitiesSection } from './opportunities/MusicianOpportunitiesSection.tsx';
 import { formatEconomicTermsSummary, formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts';
 import {
@@ -98,12 +101,14 @@ interface OpenCallsViewProps {
   onOpenReview360?: (event: EventProposal) => void;
   onViewVenue: (venueId: string) => void;
   onViewMusician: (musicianId: string) => void;
+  onOpenPostShowConfirmation?: (eventId?: string) => void;
 }
 
 export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   onOpenReview360,
   onViewVenue,
   onViewMusician,
+  onOpenPostShowConfirmation,
 }) => {
   const {
     role,
@@ -140,6 +145,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [prefillOpportunityDraft, setPrefillOpportunityDraft] = useState<OpportunityPrefillDraft | null>(null);
   const [biddingEvent, setBiddingEvent] = useState<EventProposal | null>(null);
   const [biddingSlot, setBiddingSlot] = useState<EventSlot | null>(null);
+  const [doorCheckInEvent, setDoorCheckInEvent] = useState<{ id: string; title: string } | null>(null);
+  const [borderauxEventId, setBorderauxEventId] = useState<string | null>(null);
 
   // Counter offer state inline for bar / musician
   const [counterInputId, setCounterInputId] = useState<string | null>(null);
@@ -1348,76 +1355,102 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           Código de referencia: <span className="font-mono text-amber-400 font-bold">{proposal.eventCode}</span>
                         </div>
 
-                        {!isReadOnly && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            {!proposal.isDirectEvent && effectiveStatus === 'propuesta' && hasAtLeastOneSlotCovered && (
-                              <button
-                                type="button"
-                                onClick={() => handleMoveToParaPublicar(proposal.id)}
-                                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors shadow-sm"
-                              >
-                                Pasar a Lista para Publicar
-                              </button>
-                            )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {effectiveStatus !== 'cancelada' && (
+                            <button
+                              type="button"
+                              data-testid={`open-door-checkin-${proposal.id}`}
+                              onClick={() =>
+                                setDoorCheckInEvent({ id: proposal.id, title: proposal.title })
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors flex items-center gap-1.5"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                              <span>Control de Puerta QR</span>
+                            </button>
+                          )}
 
-                            {(effectiveStatus === 'para_publicar' ||
-                              (effectiveStatus === 'propuesta' && (hasAtLeastOneSlotCovered || proposal.isDirectEvent))) && (
-                              <button
-                                type="button"
-                                onClick={() => handleBarPublish(proposal.id)}
-                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
-                              >
-                                <Send className="w-3.5 h-3.5" />
-                                <span>Publicar en Cartelera (Manual)</span>
-                              </button>
-                            )}
+                          <button
+                            type="button"
+                            data-testid={`open-borderaux-${proposal.id}`}
+                            onClick={() => setBorderauxEventId(proposal.id)}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-colors flex items-center gap-1.5"
+                          >
+                            <DollarSign className="w-3.5 h-3.5" />
+                            <span>Borderaux & Balance</span>
+                          </button>
 
-                            {effectiveStatus === 'publicada' && (
-                              <button
-                                type="button"
-                                onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
-                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
-                              >
-                                Pausar / Volver a Propuesta
-                              </button>
-                            )}
+                          {!isReadOnly && (
+                            <>
+                              {!proposal.isDirectEvent && effectiveStatus === 'propuesta' && hasAtLeastOneSlotCovered && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveToParaPublicar(proposal.id)}
+                                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors shadow-sm"
+                                >
+                                  Pasar a Lista para Publicar
+                                </button>
+                              )}
 
-                            {barCancelPolicy.canCancel ? (
-                              <button
-                                type="button"
-                                data-testid={`bar-cancel-event-${proposal.id}`}
-                                onClick={() => {
-                                  setConfirmCancelEventId(
-                                    confirmCancelEventId === proposal.id ? null : proposal.id
-                                  );
-                                  setUrgencyEventId(null);
-                                  setCancelReason('');
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors flex items-center gap-1"
-                              >
-                                <XCircle className="w-3.5 h-3.5" />
-                                <span>Cancelar Evento</span>
-                              </button>
-                            ) : barCancelPolicy.urgentOnly ? (
-                              <button
-                                type="button"
-                                data-testid={`bar-urgency-btn-${proposal.id}`}
-                                onClick={() => {
-                                  setUrgencyEventId(
-                                    urgencyEventId === proposal.id ? null : proposal.id
-                                  );
-                                  setConfirmCancelEventId(null);
-                                  setUrgencyReason('');
-                                  setUrgencyError(null);
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors flex items-center gap-1"
-                              >
-                                <AlertTriangle className="w-3.5 h-3.5" />
-                                <span>Enviar urgencia al administrador</span>
-                              </button>
-                            ) : null}
-                          </div>
-                        )}
+                              {(effectiveStatus === 'para_publicar' ||
+                                (effectiveStatus === 'propuesta' && (hasAtLeastOneSlotCovered || proposal.isDirectEvent))) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleBarPublish(proposal.id)}
+                                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>Publicar en Cartelera (Manual)</span>
+                                </button>
+                              )}
+
+                              {effectiveStatus === 'publicada' && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
+                                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
+                                >
+                                  Pausar / Volver a Propuesta
+                                </button>
+                              )}
+
+                              {barCancelPolicy.canCancel ? (
+                                <button
+                                  type="button"
+                                  data-testid={`bar-cancel-event-${proposal.id}`}
+                                  onClick={() => {
+                                    setConfirmCancelEventId(
+                                      confirmCancelEventId === proposal.id ? null : proposal.id
+                                    );
+                                    setUrgencyEventId(null);
+                                    setCancelReason('');
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors flex items-center gap-1"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Cancelar Evento</span>
+                                </button>
+                              ) : barCancelPolicy.urgentOnly ? (
+                                <button
+                                  type="button"
+                                  data-testid={`bar-urgency-btn-${proposal.id}`}
+                                  onClick={() => {
+                                    setUrgencyEventId(
+                                      urgencyEventId === proposal.id ? null : proposal.id
+                                    );
+                                    setConfirmCancelEventId(null);
+                                    setUrgencyReason('');
+                                    setUrgencyError(null);
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors flex items-center gap-1"
+                                >
+                                  <AlertTriangle className="w-3.5 h-3.5" />
+                                  <span>Enviar urgencia al administrador</span>
+                                </button>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       {!isReadOnly && barCancelPolicy.canCancel && confirmCancelEventId === proposal.id && (
@@ -1634,56 +1667,71 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             <div className="text-xs text-slate-400">
                               Código: <span className="font-mono text-amber-400 font-bold">{proposal.eventCode}</span>
                             </div>
-                            {!isReadOnly && (
-                              <div className="flex flex-wrap items-center gap-2">
-                                {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') &&
-                                  (proposal.publicEntryMode === 'paga' || Number(proposal.ticketPriceARS || 0) > 0 ? (
-                                    <span
-                                      data-testid={`musician-paid-blocked-${proposal.id}`}
-                                      className="px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] font-semibold text-cyan-300"
-                                    >
-                                      Solo el bar puede publicar eventos pagos en Cartelera ($ &gt; 0)
-                                    </span>
-                                  ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {effectiveStatus !== 'cancelada' && (
+                                <button
+                                  type="button"
+                                  data-testid={`open-door-checkin-${proposal.id}`}
+                                  onClick={() =>
+                                    setDoorCheckInEvent({ id: proposal.id, title: proposal.title })
+                                  }
+                                  className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors flex items-center gap-1.5"
+                                >
+                                  <QrCode className="w-3.5 h-3.5" />
+                                  <span>Control de Puerta QR</span>
+                                </button>
+                              )}
+                              {!isReadOnly && (
+                                <>
+                                  {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') &&
+                                    (proposal.publicEntryMode === 'paga' || Number(proposal.ticketPriceARS || 0) > 0 ? (
+                                      <span
+                                        data-testid={`musician-paid-blocked-${proposal.id}`}
+                                        className="px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] font-semibold text-cyan-300"
+                                      >
+                                        Solo el bar puede publicar eventos pagos en Cartelera ($ &gt; 0)
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        data-testid={`musician-publish-direct-${proposal.id}`}
+                                        onClick={() => handleBarPublish(proposal.id)}
+                                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                                      >
+                                        <Send className="w-3.5 h-3.5" />
+                                        <span>Publicar en Cartelera</span>
+                                      </button>
+                                    ))}
+                                  {effectiveStatus === 'publicada' && (
                                     <button
                                       type="button"
-                                      data-testid={`musician-publish-direct-${proposal.id}`}
-                                      onClick={() => handleBarPublish(proposal.id)}
-                                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5"
+                                      data-testid={`musician-pause-direct-${proposal.id}`}
+                                      onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
+                                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
                                     >
-                                      <Send className="w-3.5 h-3.5" />
-                                      <span>Publicar en Cartelera</span>
+                                      Pausar en Cartelera
                                     </button>
-                                  ))}
-                                {effectiveStatus === 'publicada' && (
-                                  <button
-                                    type="button"
-                                    data-testid={`musician-pause-direct-${proposal.id}`}
-                                    onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
-                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
-                                  >
-                                    Pausar en Cartelera
-                                  </button>
-                                )}
-                                {musCancelPolicy.canCancel && (
-                                  <button
-                                    type="button"
-                                    data-testid={`musician-cancel-direct-${proposal.id}`}
-                                    onClick={() => {
-                                      setConfirmCancelEventId(
-                                        confirmCancelEventId === proposal.id ? null : proposal.id
-                                      );
-                                      setUrgencyEventId(null);
-                                      setCancelReason('');
-                                    }}
-                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors flex items-center gap-1"
-                                  >
-                                    <XCircle className="w-3.5 h-3.5" />
-                                    <span>Cancelar Evento</span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
+                                  )}
+                                  {musCancelPolicy.canCancel && (
+                                    <button
+                                      type="button"
+                                      data-testid={`musician-cancel-direct-${proposal.id}`}
+                                      onClick={() => {
+                                        setConfirmCancelEventId(
+                                          confirmCancelEventId === proposal.id ? null : proposal.id
+                                        );
+                                        setUrgencyEventId(null);
+                                        setCancelReason('');
+                                      }}
+                                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors flex items-center gap-1"
+                                    >
+                                      <XCircle className="w-3.5 h-3.5" />
+                                      <span>Cancelar Evento</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           </div>
                           {!isReadOnly && musCancelPolicy.canCancel && confirmCancelEventId === proposal.id && (
                             <div
@@ -2632,6 +2680,24 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         }}
         event={biddingEvent}
         slot={biddingSlot}
+      />
+
+      <BarDoorCheckInModal
+        isOpen={Boolean(doorCheckInEvent)}
+        onClose={() => setDoorCheckInEvent(null)}
+        eventId={doorCheckInEvent?.id}
+        eventTitle={doorCheckInEvent?.title}
+      />
+
+      <EventBorderauxModal
+        isOpen={Boolean(borderauxEventId)}
+        onClose={() => setBorderauxEventId(null)}
+        event={
+          borderauxEventId
+            ? eventProposals.find((ev) => ev.id === borderauxEventId) || null
+            : null
+        }
+        onOpenPostShowConfirmation={onOpenPostShowConfirmation}
       />
     </div>
   );

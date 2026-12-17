@@ -18,6 +18,7 @@ import {
 import { useApp } from '../context/AppContext.tsx';
 import { MusicianAvailability } from '../types/index.ts';
 import { formatARS, formatDateBA, filterMusicianAvailabilities } from '../utils/bookingLogic.ts';
+import { buildUnifiedReputationSummary, formatReputationScore } from '../utils/reputationDisplay.ts';
 
 interface MusicianAvailabilityViewProps {
   onOpenPublishModal: () => void;
@@ -49,6 +50,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
     currentMusician,
     currentVenue,
     musicians,
+    reviews360,
     acceptDirectOffer,
     rejectDirectOffer,
   } = useApp();
@@ -163,11 +165,27 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                           >
                             {item.musicianName}
                           </h3>
-                          {musician && (
-                            <span className="text-xs text-amber-400 font-bold flex items-center">
-                              ⭐ {musician.rating.toFixed(1)}
-                            </span>
-                          )}
+                          {musician && (() => {
+                            const rep = buildUnifiedReputationSummary({
+                              targetType: 'musician',
+                              targetId: musician.id,
+                              legacyReviews: musician.reviews,
+                              reviews360,
+                            });
+                            if (rep.count <= 0) {
+                              return (
+                                <span className="text-[11px] text-slate-400">
+                                  Sin reseñas aún
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="text-xs text-amber-400 font-bold flex items-center gap-0.5 tabular-nums">
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                <span>{formatReputationScore(rep.average, rep.count, 1)}</span>
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5">
                           {item.musicianFormat} • {item.musicianGenres.join(', ')}

@@ -10,8 +10,14 @@ import {
   getFirestore,
   doc,
   getDocFromServer,
+  disableNetwork,
+  enableNetwork,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  isBrowserOnline,
+  isTransientNetworkError,
+} from '../utils/cloudSyncResilience.ts';
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 
@@ -68,17 +74,46 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (isTransientNetworkError(error)) {
+    console.warn('Firestore transient network error: ', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
+export async function pauseFirestoreNetwork(): Promise<void> {
+  try {
+    await disableNetwork(db);
+  } catch {
+    // Ignore when already disabled or in non-browser test environments
+  }
+}
+
+export async function resumeFirestoreNetwork(): Promise<void> {
+  if (!isBrowserOnline()) return;
+  try {
+    await enableNetwork(db);
+  } catch {
+    // Ignore when already enabled or momentarily unreachable
+  }
+}
+
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (!isBrowserOnline()) return false;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.', error.message);
+    if (isTransientNetworkError(error)) {
+      if (
+        isBrowserOnline() &&
+        error instanceof Error &&
+        error.message.includes('the client is offline') &&
+        !error.message.includes('auth/network-request-failed')
+      ) {
+        console.warn('Please check your Firebase configuration.', error.message);
+      }
       return false;
     }
     return true;

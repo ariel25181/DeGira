@@ -130,9 +130,17 @@ import { ACCOUNTS_BLANK_SLATE_ISO } from '../utils/blankSlate.ts';
 import {
   auth,
   testFirestoreConnection,
+  pauseFirestoreNetwork,
+  resumeFirestoreNetwork,
   connectWithGoogle,
   disconnectFromGoogle,
 } from '../lib/firebase.ts';
+import {
+  ensureFreshAuthToken,
+  getFriendlyCloudSyncError,
+  isBrowserOnline,
+  isTransientNetworkError,
+} from '../utils/cloudSyncResilience.ts';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   subscribeToCloudState,
@@ -142,6 +150,7 @@ import {
   clearCloudWorkspace,
   syncVenueCreate,
   syncVenuePhotoUpdate,
+  syncVenueDetailsUpdate,
   syncVenueRiderUpdate,
   syncEventProposalCreate,
   syncEventProposalSlotsAndStatus,
@@ -297,6 +306,10 @@ interface AppContextType {
   sendAdminUrgency: (params: { eventId: string; bidId?: string; reason: string }) => { ok: boolean; message: string };
   addNewVenue: (venueData: Omit<VenueProfile, 'id' | 'rating' | 'reviewCount' | 'reviews' | 'ratingBreakdown'>) => VenueProfile;
   saveVenueRiderTemplate: (venueId: string, template: EventRider) => void;
+  updateVenueDetails: (
+    venueId: string,
+    updates: { backline?: string[]; acousticCharacteristics?: string; hospitality?: string }
+  ) => void;
   saveVenueFiscalProfile: (profile: VenueFiscalProfile) => void;
   saveMusicianTrustProfile: (profile: MusicianTrustProfile) => void;
   submitPostShowConfirmation: (
@@ -412,9 +425,10 @@ interface AppContextType {
   }) => void;
   logout: () => void;
   firebaseUser: User | null;
-  cloudSyncStatus: 'local_only' | 'syncing' | 'connected' | 'error';
+  cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error';
   cloudSyncError: string | null;
   connectCloudWithGoogle: () => Promise<boolean>;
+  retryCloudSync: () => Promise<boolean>;
   disconnectCloud: () => Promise<void>;
 }
 
@@ -524,6 +538,9 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     capacity: 110,
     photoCount: 1,
     houseRules: 'Prueba de sonido 19:00 hs, apertura de puertas 20:30 hs.',
+    jurisdiction: 'caba',
+    spaceType: 'local_comercial',
+    tenureType: 'titular',
     nowIso: ACCOUNTS_BLANK_SLATE_ISO,
   }),
   'venue-2': createLightweightVenueRegistration({
@@ -534,6 +551,8 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     ownerPhone: '+54 9 11 4000-2222',
     photoUrl: DEFAULT_BAR_PHOTO,
     payoutAccountType: 'banco',
+    payoutBankName: 'Banco Galicia',
+    payoutBankAccountType: 'caja_ahorro',
     payoutCbuOrAlias: 'bar.test2.banco',
     payoutHolderName: 'Responsable Bar Test 2',
     defaultCancellationPolicy: DEFAULT_CANCELLATION_POLICY,
@@ -544,8 +563,40 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     capacity: 85,
     photoCount: 1,
     houseRules: 'Carga por ingreso principal, backline básico incluido.',
+    jurisdiction: 'caba',
+    spaceType: 'local_comercial',
+    tenureType: 'inquilino',
     nowIso: ACCOUNTS_BLANK_SLATE_ISO,
   }),
+};
+
+const TEST_VENUE_DEFAULT_DETAILS: Record<
+  string,
+  { backline: string[]; acousticCharacteristics: string; hospitality: string }
+> = {
+  'venue-1': {
+    backline: [
+      'Consola digital 16 canales + PA estéreo 2x12"',
+      '3 micrófonos dinámicos de voz con pie y cable',
+      '2 monitores de piso activos',
+      'Amplificador de guitarra valvular 40W',
+      'Batería acústica 4 cuerpos (sin platos ni tambor)',
+    ],
+    acousticCharacteristics:
+      'Sala cerrada con tratamiento acústico básico y escenario elevado de 4m x 2.5m. Límite sugerido 95 dB.',
+    hospitality: '2 bebidas de cortesía por integrante + camarín compartido con agua fría.',
+  },
+  'venue-2': {
+    backline: [
+      'Consola 12 canales + 2 bafles potenciados 15"',
+      '2 micrófonos de voz + 2 cajas directas (DI)',
+      'Amplificador de bajo 100W',
+      'Pie de teclado doble',
+    ],
+    acousticCharacteristics:
+      'Salón íntimo estilo bodegón con cortinado acústico, ideal para formatos acústicos, dúos y tríos.',
+    hospitality: 'Consumición de cortesía para la banda y espacio para guardar instrumentos durante la noche.',
+  },
 };
 
 const DEFAULT_SEED_MUSICIAN_TRUST_PROFILES: Record<string, MusicianTrustProfile> = {
@@ -576,6 +627,8 @@ const DEFAULT_SEED_MUSICIAN_TRUST_PROFILES: Record<string, MusicianTrustProfile>
     streamingOrSocialUrl: 'https://open.spotify.com/artist/musicotest2',
     technicalRiderSummary: 'Dúo eléctrico, guitarras + sintetizadores + voz.',
     payoutAccountType: 'banco',
+    payoutBankName: 'Banco Santander',
+    payoutBankAccountType: 'caja_ahorro',
     payoutCbuOrAlias: 'musico2.banco',
     payoutHolderName: 'Músico Test 2',
     baseZone: 'caba',
@@ -584,6 +637,62 @@ const DEFAULT_SEED_MUSICIAN_TRUST_PROFILES: Record<string, MusicianTrustProfile>
     nowIso: ACCOUNTS_BLANK_SLATE_ISO,
   }),
 };
+
+function mergeMissingSeedFields<T extends Record<string, any>>(seed: T, current: T): T {
+  const merged: Record<string, any> = { ...current };
+  for (const [key, seedVal] of Object.entries(seed)) {
+    if (seedVal === undefined || seedVal === '') continue;
+    // Do not backfill bank-only fields if the stored profile explicitly switched to Mercado Pago
+    if (
+      (key === 'payoutBankName' || key === 'payoutBankAccountType') &&
+      current.payoutAccountType &&
+      current.payoutAccountType !== 'banco'
+    ) {
+      continue;
+    }
+    const curVal = current[key];
+    if (curVal === undefined || curVal === null || curVal === '') {
+      merged[key] = seedVal;
+    }
+  }
+  return merged as T;
+}
+
+function reconcileSeedProfiles<T extends Record<string, any>>(
+  seeds: Record<string, T>,
+  stored: Record<string, T>
+): Record<string, T> {
+  const result: Record<string, T> = { ...seeds, ...stored };
+  for (const [id, seed] of Object.entries(seeds)) {
+    if (stored[id]) {
+      result[id] = mergeMissingSeedFields(seed, stored[id]);
+    }
+  }
+  return result;
+}
+
+function hydrateTestVenueDefaults(venue: VenueProfile): VenueProfile {
+  const seedFiscal = DEFAULT_SEED_VENUE_FISCAL_PROFILES[venue.id];
+  const testDetails = TEST_VENUE_DEFAULT_DETAILS[venue.id];
+  let next = venue;
+  if (seedFiscal && !next.venueCbuAlias && seedFiscal.payoutCbuOrAlias) {
+    next = { ...next, venueCbuAlias: seedFiscal.payoutCbuOrAlias };
+  }
+  if (testDetails) {
+    const needsBackline = !Array.isArray(next.backline) || next.backline.length === 0;
+    const needsAcoustics = !String(next.acousticCharacteristics || '').trim();
+    const needsHospitality = !String(next.hospitality || '').trim();
+    if (needsBackline && needsAcoustics && needsHospitality) {
+      next = {
+        ...next,
+        backline: [...testDetails.backline],
+        acousticCharacteristics: testDetails.acousticCharacteristics,
+        hospitality: testDetails.hospitality,
+      };
+    }
+  }
+  return next;
+}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [role, setRole] = useState<UserRole>(() => {
@@ -619,11 +728,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.map(normalizeCloudVenue);
+          return parsed.map((v) => hydrateTestVenueDefaults(normalizeCloudVenue(v)));
         }
       } catch {}
     }
-    return INITIAL_VENUES;
+    return INITIAL_VENUES.map(hydrateTestVenueDefaults);
   });
 
   const [musicians, setMusicians] = useState<MusicianProfile[]>(() => {
@@ -803,7 +912,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_SEED_VENUE_FISCAL_PROFILES, ...parsed };
+          return reconcileSeedProfiles(DEFAULT_SEED_VENUE_FISCAL_PROFILES, parsed);
         }
       } catch {}
     }
@@ -816,7 +925,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_SEED_MUSICIAN_TRUST_PROFILES, ...parsed };
+          return reconcileSeedProfiles(DEFAULT_SEED_MUSICIAN_TRUST_PROFILES, parsed);
         }
       } catch {}
     }
@@ -824,8 +933,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
-  const [cloudSyncStatus, setCloudSyncStatus] = useState<'local_only' | 'syncing' | 'connected' | 'error'>('local_only');
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'checking' | 'local_only' | 'syncing' | 'connected' | 'error'>('checking');
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const retryCloudSyncRef = useRef<(() => Promise<boolean>) | null>(null);
 
   useEffect(() => {
     registerEmailAuthTokenProvider(async () => {
@@ -964,60 +1074,140 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(`${STORAGE_KEY_PREFIX}musicianTrustProfiles`, JSON.stringify(musicianTrustProfiles));
   }, [musicianTrustProfiles]);
 
-  // Firestore startup connectivity check & Auth subscription
+  // Auth-gated, offline-resilient Firestore sync & connectivity check
   useEffect(() => {
-    testFirestoreConnection().catch(() => {});
-
+    let unmounted = false;
+    let runCounter = 0;
     let unsubCloud: (() => void) | null = null;
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
+    let firestoreActivated = false;
+    let firestorePaused = false;
+    let hasTestedConnection = false;
+    let activeUser: User | null = null;
+
+    const detachCloud = () => {
       if (unsubCloud) {
         unsubCloud();
         unsubCloud = null;
       }
+    };
 
-      if (!user) {
-        setFirebaseUser(null);
-        setCloudSyncStatus('local_only');
-        return;
-      }
+    const isStale = (runId: number, uid: string) =>
+      unmounted || runId !== runCounter || activeUser?.uid !== uid;
 
+    const startCloudSyncForUser = async (user: User): Promise<boolean> => {
+      const runId = ++runCounter;
+      detachCloud();
+      activeUser = user;
+
+      if (unmounted) return false;
       setFirebaseUser(user);
       setCloudSyncStatus('syncing');
       setCloudSyncError(null);
 
-      const runCloudBootstrap = async () => {
-        try {
-          if (typeof localStorage !== 'undefined' && !localStorage.getItem(CLOUD_PURGED_VERSION_KEY)) {
-            await purgeLegacyCloudDocs(user.uid);
+      // Verify connectivity and refresh expired ID token BEFORE invoking Firestore,
+      // preventing Firestore's internal CredentialsProvider from logging auth/network-request-failed.
+      const tokenRes = await ensureFreshAuthToken({
+        getIdToken: (forceRefresh) => user.getIdToken(forceRefresh),
+      });
+      if (isStale(runId, user.uid)) return false;
+
+      if (!tokenRes.ok) {
+        if (tokenRes.kind === 'expired') {
+          setCloudSyncStatus('local_only');
+          setCloudSyncError('Tu sesión de Google venció. Volvé a conectarla para sincronizar.');
+          void disconnectFromGoogle().catch(() => {});
+          return false;
+        }
+        if (!firestorePaused) {
+          firestorePaused = true;
+          void pauseFirestoreNetwork();
+        }
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          getFriendlyCloudSyncError(
+            tokenRes.error ??
+              Object.assign(new Error('auth/network-request-failed'), {
+                code: 'auth/network-request-failed',
+              })
+          )
+        );
+        return false;
+      }
+
+      if (firestorePaused) {
+        await resumeFirestoreNetwork();
+        firestorePaused = false;
+        if (isStale(runId, user.uid)) return false;
+      }
+
+      firestoreActivated = true;
+      if (!hasTestedConnection) {
+        const reachable = await testFirestoreConnection();
+        if (isStale(runId, user.uid)) return false;
+        if (!reachable) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(
+            'Sin conexión con la nube. Seguís en modo local y se reconectará al volver la red.'
+          );
+          return false;
+        }
+        hasTestedConnection = true;
+      }
+
+      try {
+        if (typeof localStorage !== 'undefined' && !localStorage.getItem(CLOUD_PURGED_VERSION_KEY)) {
+          const purged = await purgeLegacyCloudDocs(user.uid);
+          if (isStale(runId, user.uid)) return false;
+          if (purged) {
             localStorage.setItem(CLOUD_PURGED_VERSION_KEY, '1');
           }
-        } catch {
-          // ignore
         }
-        try {
-          await pushLocalCustomItemsToCloud({
-            uid: user.uid,
-            venues: venuesRef.current,
-            eventProposals: eventProposalsRef.current,
-            slotBids: slotBidsRef.current,
-            reviews360: reviews360Ref.current,
-            publicEventReservations: publicEventReservationsRef.current,
-            musicianOpportunities: musicianOpportunitiesRef.current,
-            barOpportunityProposals: barOpportunityProposalsRef.current,
-          });
-        } catch (err) {
-          console.error('Error subiendo borradores locales a la nube:', err);
-        }
-      };
+      } catch {
+        // Ignore and retry on next sync
+      }
 
-      runCloudBootstrap().finally(() => {
-        try {
-          unsubCloud = subscribeToCloudState({
-            uid: user.uid,
-            onVenues: (cloudVenues) => {
-              const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
-              setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
-            },
+      try {
+        await pushLocalCustomItemsToCloud({
+          uid: user.uid,
+          venues: venuesRef.current,
+          eventProposals: eventProposalsRef.current,
+          slotBids: slotBidsRef.current,
+          reviews360: reviews360Ref.current,
+          publicEventReservations: publicEventReservationsRef.current,
+          musicianOpportunities: musicianOpportunitiesRef.current,
+          barOpportunityProposals: barOpportunityProposalsRef.current,
+        });
+      } catch (err) {
+        if (isStale(runId, user.uid)) return false;
+        if (isTransientNetworkError(err)) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(getFriendlyCloudSyncError(err));
+          return false;
+        }
+        console.warn('Error subiendo borradores locales a la nube:', err);
+      }
+
+      if (isStale(runId, user.uid)) return false;
+
+      try {
+        unsubCloud = subscribeToCloudState({
+          uid: user.uid,
+          onError: (err) => {
+            if (unmounted || activeUser?.uid !== user.uid) return;
+            if (!isBrowserOnline() && firestoreActivated && !firestorePaused) {
+              firestorePaused = true;
+              void pauseFirestoreNetwork();
+            }
+            setCloudSyncStatus('error');
+            setCloudSyncError(getFriendlyCloudSyncError(err));
+          },
+          onVenues: (cloudVenues) => {
+            const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
+            setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
+            if (isBrowserOnline()) {
+              setCloudSyncError(null);
+            }
+          },
             onEventProposals: (cloudEvents) => {
               const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
               clearPendingCapacityOverrideIfMatched(normalizedCloud);
@@ -1046,7 +1236,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   ).catch(() => {});
                 });
               }
-              setCloudSyncStatus('connected');
+              if (isBrowserOnline()) {
+                setCloudSyncStatus('connected');
+                setCloudSyncError(null);
+              }
             },
             onSlotBids: (cloudBids) => {
               const nextBids = mergeSlotBidsMonotonic(slotBidsRef.current, cloudBids);
@@ -1129,20 +1322,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
             onVenueFiscalProfiles: (cloudProfiles) => {
               if (cloudProfiles.length === 0) return;
+              const aliasByVenue = new Map<string, string>();
               setVenueFiscalProfiles((prev) => {
                 const next = { ...prev };
                 cloudProfiles.forEach((p) => {
-                  if (p?.venueId) next[p.venueId] = p;
+                  if (!p?.venueId) return;
+                  const seed = DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId];
+                  const merged = seed ? mergeMissingSeedFields(seed, p) : p;
+                  next[p.venueId] = merged;
+                  if (merged.payoutCbuOrAlias) {
+                    aliasByVenue.set(p.venueId, merged.payoutCbuOrAlias);
+                  }
                 });
                 return next;
               });
+              if (aliasByVenue.size > 0) {
+                setVenues((prev) =>
+                  prev.map((v) => {
+                    const alias = aliasByVenue.get(v.id);
+                    if (!alias || v.venueCbuAlias === alias) return v;
+                    return { ...v, venueCbuAlias: alias };
+                  })
+                );
+              }
             },
             onMusicianTrustProfiles: (cloudProfiles) => {
               if (cloudProfiles.length === 0) return;
               setMusicianTrustProfiles((prev) => {
                 const next = { ...prev };
                 cloudProfiles.forEach((p) => {
-                  if (p?.musicianId) next[p.musicianId] = p;
+                  if (!p?.musicianId) return;
+                  const seed = DEFAULT_SEED_MUSICIAN_TRUST_PROFILES[p.musicianId];
+                  next[p.musicianId] = seed ? mergeMissingSeedFields(seed, p) : p;
                 });
                 return next;
               });
@@ -1167,17 +1378,75 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               }
             },
           });
-          setCloudSyncStatus('connected');
-        } catch (err) {
+        setCloudSyncStatus('connected');
+        setCloudSyncError(null);
+        return true;
+      } catch (err) {
+        if (!isStale(runId, user.uid)) {
           setCloudSyncStatus('error');
-          setCloudSyncError(err instanceof Error ? err.message : 'Error de sincronización');
+          setCloudSyncError(getFriendlyCloudSyncError(err));
         }
-      });
+        return false;
+      }
+    };
+
+    retryCloudSyncRef.current = async () => {
+      const targetUser = auth.currentUser || activeUser;
+      if (!targetUser) return false;
+      return startCloudSyncForUser(targetUser);
+    };
+
+    const handleOffline = () => {
+      if (unmounted) return;
+      if (firestoreActivated && !firestorePaused) {
+        firestorePaused = true;
+        void pauseFirestoreNetwork();
+      }
+      if (auth.currentUser || activeUser) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          'Sin conexión con la nube. Seguís en modo local y se reconectará al volver la red.'
+        );
+      }
+    };
+
+    const handleOnline = () => {
+      if (unmounted) return;
+      const targetUser = auth.currentUser || activeUser;
+      if (!targetUser) return;
+      if (!unsubCloud || firestorePaused) {
+        void startCloudSyncForUser(targetUser);
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', handleOffline);
+      window.addEventListener('online', handleOnline);
+    }
+
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        runCounter += 1;
+        detachCloud();
+        activeUser = null;
+        hasTestedConnection = false;
+        setFirebaseUser(null);
+        setCloudSyncStatus('local_only');
+        return;
+      }
+      void startCloudSyncForUser(user);
     });
 
     return () => {
+      unmounted = true;
+      runCounter += 1;
+      retryCloudSyncRef.current = null;
       unsubAuth();
-      if (unsubCloud) unsubCloud();
+      detachCloud();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('offline', handleOffline);
+        window.removeEventListener('online', handleOnline);
+      }
     };
   }, []);
 
@@ -1189,29 +1458,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return true;
     } catch (err: any) {
       setCloudSyncStatus(firebaseUser ? 'connected' : 'local_only');
-      const code = typeof err?.code === 'string' ? err.code : '';
-      let friendly = 'No se pudo completar el acceso con Google.';
-      if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'degira.onrender.com';
-        friendly = `Falta autorizar "${host}" en Firebase Console → Authentication → Settings → Authorized domains.`;
-      } else if (code === 'auth/popup-blocked') {
-        friendly = 'El navegador bloqueó la ventana emergente de Google. Permití popups e intentá de nuevo.';
-      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        friendly = 'Cerraste el inicio de sesión con Google antes de completarlo.';
-      } else if (code === 'auth/network-request-failed') {
-        friendly = 'Sin conexión a internet para conectar con la nube.';
-      } else if (err instanceof Error && err.message) {
-        friendly = err.message;
-      }
-      setCloudSyncError(friendly);
+      setCloudSyncError(getFriendlyCloudSyncError(err, { isSignInAttempt: true }));
       return false;
     }
+  };
+
+  const retryCloudSync = async (): Promise<boolean> => {
+    if (!retryCloudSyncRef.current) return false;
+    return retryCloudSyncRef.current();
   };
 
   const disconnectCloud = async (): Promise<void> => {
     try {
       await disconnectFromGoogle();
       setCloudSyncStatus('local_only');
+      setCloudSyncError(null);
     } catch (err) {
       console.error('Error al desconectar Google:', err);
     }
@@ -2561,6 +2822,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           () => setCloudSyncStatus('error')
         );
       }
+      if (
+        normalized.payoutCbuOrAlias &&
+        existingVenue &&
+        existingVenue.venueCbuAlias !== normalized.payoutCbuOrAlias
+      ) {
+        syncVenueDetailsUpdate(
+          normalized.venueId,
+          { venueCbuAlias: normalized.payoutCbuOrAlias },
+          existingVenue,
+          firebaseUser.uid
+        ).catch(() => setCloudSyncStatus('error'));
+      }
     }
     setNotifications((prev) => [
       {
@@ -2575,6 +2848,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...prev,
     ]);
+  };
+
+  const updateVenueDetails = (
+    venueId: string,
+    updates: { backline?: string[]; acousticCharacteristics?: string; hospitality?: string }
+  ) => {
+    const cleaned: { backline?: string[]; acousticCharacteristics?: string; hospitality?: string } = {};
+    if (updates.backline !== undefined) {
+      cleaned.backline = updates.backline.map((item) => String(item || '').trim()).filter(Boolean);
+    }
+    if (updates.acousticCharacteristics !== undefined) {
+      cleaned.acousticCharacteristics = String(updates.acousticCharacteristics || '').trim();
+    }
+    if (updates.hospitality !== undefined) {
+      cleaned.hospitality = String(updates.hospitality || '').trim();
+    }
+    const existingVenue = venuesRef.current.find((v) => v.id === venueId);
+    setVenues((prev) =>
+      prev.map((v) => (v.id === venueId ? { ...v, ...cleaned } : v))
+    );
+    if (firebaseUser && existingVenue) {
+      syncVenueDetailsUpdate(venueId, cleaned, existingVenue, firebaseUser.uid).catch(() =>
+        setCloudSyncStatus('error')
+      );
+    }
   };
 
   const saveMusicianTrustProfile = (profile: MusicianTrustProfile) => {
@@ -3769,14 +4067,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...venueData,
       id: `venue-${Date.now()}`,
       ownerBarId: venueData.ownerBarId || resolvedBarOwnerId,
-      rating: 5.0,
+      rating: 0,
       reviewCount: 0,
       reviews: [],
       ratingBreakdown: {
-        soundQuality: 5,
-        paymentReliability: 5,
-        hospitality: 5,
-        respect: 5,
+        soundQuality: 0,
+        paymentReliability: 0,
+        hospitality: 0,
+        respect: 0,
       },
     };
 
@@ -5404,9 +5702,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         venueFiscalProfiles[account.entityId]?.photoUrl || seedForVenue?.photoUrl || account.avatarUrl,
         DEFAULT_BAR_PHOTO
       );
+      const resolvedAlias =
+        venueFiscalProfiles[account.entityId]?.payoutCbuOrAlias ||
+        seedForVenue?.payoutCbuOrAlias;
+      const testDetails = TEST_VENUE_DEFAULT_DETAILS[account.entityId];
       setVenues((prev) => {
         const exists = prev.some((v) => v.id === account.entityId);
-        if (exists) return prev;
+        if (exists) {
+          return prev.map((v) => {
+            if (v.id !== account.entityId) return v;
+            const patched = hydrateTestVenueDefaults(v);
+            if (!patched.venueCbuAlias && resolvedAlias) {
+              return { ...patched, venueCbuAlias: resolvedAlias };
+            }
+            return patched;
+          });
+        }
         const fallback = buildFallbackVenueProfile(
           account.entityId,
           account.entityId,
@@ -5422,12 +5733,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ? { neighborhood: seedForVenue.neighborhood as NeighborhoodBA }
               : {}),
             ...(seedForVenue?.capacity ? { capacity: seedForVenue.capacity } : {}),
-            ...(seedForVenue?.payoutCbuOrAlias ? { venueCbuAlias: seedForVenue.payoutCbuOrAlias } : {}),
+            ...(resolvedAlias ? { venueCbuAlias: resolvedAlias } : {}),
+            ...(testDetails
+              ? {
+                  backline: [...testDetails.backline],
+                  acousticCharacteristics: testDetails.acousticCharacteristics,
+                  hospitality: testDetails.hospitality,
+                }
+              : {}),
           },
         ];
       });
       setVenueFiscalProfiles((prev) => {
-        if (prev[account.entityId]) return prev;
+        if (prev[account.entityId]) {
+          const seed = DEFAULT_SEED_VENUE_FISCAL_PROFILES[account.entityId];
+          if (!seed) return prev;
+          return {
+            ...prev,
+            [account.entityId]: mergeMissingSeedFields(seed, prev[account.entityId]),
+          };
+        }
         return {
           ...prev,
           [account.entityId]: createLightweightVenueRegistration({
@@ -5459,7 +5784,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ];
       });
       setMusicianTrustProfiles((prev) => {
-        if (prev[account.entityId]) return prev;
+        if (prev[account.entityId]) {
+          const seed = DEFAULT_SEED_MUSICIAN_TRUST_PROFILES[account.entityId];
+          if (!seed) return prev;
+          return {
+            ...prev,
+            [account.entityId]: mergeMissingSeedFields(seed, prev[account.entityId]),
+          };
+        }
         return {
           ...prev,
           [account.entityId]: createLightweightMusicianRegistration({
@@ -6198,6 +6530,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sendAdminUrgency,
         addNewVenue,
         saveVenueRiderTemplate,
+        updateVenueDetails,
         saveVenueFiscalProfile,
         saveMusicianTrustProfile,
         submitPostShowConfirmation,
@@ -6239,6 +6572,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cloudSyncStatus,
         cloudSyncError,
         connectCloudWithGoogle,
+        retryCloudSync,
         disconnectCloud,
       }}
     >

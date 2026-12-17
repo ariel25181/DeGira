@@ -115,7 +115,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'venueId', 'ownerUserId', 'ownerFullName', 'ownerDni', 'ownerPhone',
           'photoUrl', 'cuit', 'razonSocial', 'ivaCondition', 'puntoVenta',
-          'payoutAccountType', 'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
+          'payoutAccountType', 'payoutBankName', 'payoutBankAccountType', 'payoutCbuOrAlias', 'payoutHolderName', 'defaultCancellationPolicy',
           'mandateAccepted', 'mandateAcceptedAt', 'address', 'neighborhood',
           'capacity', 'photoCount', 'houseRules', 'backlineSummary',
           'jurisdiction', 'municipality', 'spaceType', 'tenureType', 'licenseNumber',
@@ -136,6 +136,8 @@ service cloud.firestore {
         && (!('ivaCondition' in data) || data.ivaCondition in ['responsable_inscripto', 'monotributo', 'exento', 'consumidor_final'])
         && isOptionalBoundedString(data, 'puntoVenta', 10)
         && (!('payoutAccountType' in data) || data.payoutAccountType in ['mercadopago', 'banco'])
+        && isOptionalBoundedString(data, 'payoutBankName', 100)
+        && (!('payoutBankAccountType' in data) || data.payoutBankAccountType in ['caja_ahorro', 'cuenta_corriente'])
         && data.payoutCbuOrAlias is string && data.payoutCbuOrAlias.size() >= 1 && data.payoutCbuOrAlias.size() <= 80
         && data.payoutHolderName is string && data.payoutHolderName.size() >= 1 && data.payoutHolderName.size() <= 140
         && data.defaultCancellationPolicy in ['flexible', 'moderada', 'estricta']
@@ -175,7 +177,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'musicianId', 'ownerUserId', 'responsibleFullName', 'dni', 'phone',
           'photoUrl', 'streamingOrSocialUrl', 'technicalRiderSummary', 'payoutAccountType',
-          'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil',
+          'payoutBankName', 'payoutBankAccountType', 'payoutCbuOrAlias', 'payoutHolderName', 'payoutCuil',
           'fiscalCondition', 'baseZone', 'adultAndMediaConsentAccepted', 'trustAccepted',
           'updatedAt', 'ownerUid', 'updatedAtTimestamp'
         ])
@@ -188,6 +190,8 @@ service cloud.firestore {
         && data.streamingOrSocialUrl is string && data.streamingOrSocialUrl.size() <= 300
         && data.technicalRiderSummary is string && data.technicalRiderSummary.size() <= 500
         && data.payoutAccountType in ['mercadopago', 'banco']
+        && isOptionalBoundedString(data, 'payoutBankName', 100)
+        && (!('payoutBankAccountType' in data) || data.payoutBankAccountType in ['caja_ahorro', 'cuenta_corriente'])
         && data.payoutCbuOrAlias is string && data.payoutCbuOrAlias.size() >= 1 && data.payoutCbuOrAlias.size() <= 80
         && data.payoutHolderName is string && data.payoutHolderName.size() >= 1 && data.payoutHolderName.size() <= 140
         && isOptionalBoundedString(data, 'payoutCuil', 20)

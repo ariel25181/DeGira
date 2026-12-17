@@ -44,12 +44,14 @@ export function calculateNewBreakdown(
   const keys = Object.keys(currentBreakdown);
 
   for (const key of keys) {
-    const currentVal = currentBreakdown[key] ?? 5;
-    const newVal = newCriteria[key] ?? currentVal;
+    const currentVal = currentCount <= 0 ? 0 : (currentBreakdown[key] ?? 0);
+    const hasNew = typeof newCriteria[key] === 'number' && Number.isFinite(newCriteria[key]);
     if (currentCount <= 0) {
-      result[key] = Number(newVal.toFixed(1));
+      result[key] = hasNew ? Number(newCriteria[key].toFixed(1)) : 0;
+    } else if (!hasNew) {
+      result[key] = Number(currentVal.toFixed(1));
     } else {
-      const avg = (currentVal * currentCount + newVal) / (currentCount + 1);
+      const avg = (currentVal * currentCount + newCriteria[key]) / (currentCount + 1);
       result[key] = Number(avg.toFixed(1));
     }
   }

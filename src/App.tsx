@@ -62,6 +62,7 @@ function MainApp() {
     cloudSyncStatus,
     cloudSyncError,
     connectCloudWithGoogle,
+    retryCloudSync,
     disconnectCloud,
   } = useApp();
   const { signOut } = useSession();
@@ -598,7 +599,7 @@ function MainApp() {
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {cloudSyncStatus === 'syncing' ? (
+            {cloudSyncStatus === 'checking' || cloudSyncStatus === 'syncing' ? (
               <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin shrink-0" />
             ) : cloudSyncStatus === 'connected' && firebaseUser ? (
               <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -606,7 +607,9 @@ function MainApp() {
               <CloudOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             )}
             <span className="truncate font-medium">
-              {cloudSyncStatus === 'syncing'
+              {cloudSyncStatus === 'checking'
+                ? 'Verificando sesión…'
+                : cloudSyncStatus === 'syncing'
                 ? 'Sincronizando nube compartida…'
                 : cloudSyncStatus === 'connected' && firebaseUser
                 ? `Nube sincronizada · ${firebaseUser.email || 'Google'}`
@@ -616,15 +619,27 @@ function MainApp() {
             </span>
           </div>
 
-          <div className="shrink-0">
-            {firebaseUser ? (
-              <button
-                type="button"
-                onClick={() => void disconnectCloud()}
-                className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold text-[10px] transition-colors whitespace-nowrap shrink-0"
-              >
-                Desconectar
-              </button>
+          <div className="shrink-0 flex items-center gap-1.5">
+            {cloudSyncStatus === 'checking' ? null : firebaseUser ? (
+              <>
+                {cloudSyncStatus === 'error' && (
+                  <button
+                    type="button"
+                    data-testid="cloud-sync-retry-btn"
+                    onClick={() => void retryCloudSync()}
+                    className="px-2.5 py-0.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Reintentar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void disconnectCloud()}
+                  className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold text-[10px] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Desconectar
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -747,6 +762,10 @@ function MainApp() {
               onOpenReview360={handleOpenReview360}
               onViewVenue={handleViewVenueProfile}
               onViewMusician={handleViewMusicianProfile}
+              onOpenPostShowConfirmation={(eventId?: string) => {
+                setPostShowSelectedEventId(eventId || pendingPostShowEvents[0]?.id || null);
+                setIsPostShowModalOpen(true);
+              }}
             />
           )}
 
@@ -898,6 +917,7 @@ function MainApp() {
         onRestartTour={handleRestartTour}
         onOpenShare={() => setIsShareOpen(true)}
         onOpenFeedback={handleOpenFeedback}
+        onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
         onSignOut={requestSignOut}
       />
 

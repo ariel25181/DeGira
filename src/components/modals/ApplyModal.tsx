@@ -3,6 +3,11 @@ import { X, Send, Music2, CheckCircle, DollarSign, Disc3 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { VenueOpenCall } from '../../types/index.ts';
 import { formatARS, formatDateBA, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
+import {
+  buildUnifiedReputationSummary,
+  formatReputationCount,
+  formatReputationScore,
+} from '../../utils/reputationDisplay.ts';
 
 interface ApplyModalProps {
   isOpen: boolean;
@@ -11,7 +16,7 @@ interface ApplyModalProps {
 }
 
 export const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, openCall }) => {
-  const { currentMusician, applyToOpenCall } = useApp();
+  const { currentMusician, reviews360, applyToOpenCall } = useApp();
 
   const [proposedCachetText, setProposedCachetText] = useState<string>(
     String(openCall?.cachetAmountARS || currentMusician?.minCachetDefault || 120000)
@@ -109,7 +114,17 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, openCal
               <div className="text-xs text-slate-400">Postulando como:</div>
               <div className="font-bold text-white truncate">{currentMusician.stageName}</div>
               <div className="text-xs text-slate-300 font-medium">
-                ⭐ {currentMusician.rating.toFixed(1)} ({currentMusician.reviewCount} shows) • {currentMusician.format}
+                {(() => {
+                  const rep = buildUnifiedReputationSummary({
+                    targetType: 'musician',
+                    targetId: currentMusician.id,
+                    legacyReviews: currentMusician.reviews,
+                    reviews360,
+                  });
+                  return rep.count > 0
+                    ? `⭐ ${formatReputationScore(rep.average, rep.count, 1)} (${formatReputationCount(rep.count, 'short')}) • ${currentMusician.format}`
+                    : `Sin reseñas aún • ${currentMusician.format}`;
+                })()}
               </div>
             </div>
           </div>

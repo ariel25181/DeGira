@@ -157,10 +157,10 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     assert.ok(screen.getAllByText(/\/ 80 pers\./i).length >= 1);
     assert.ok(screen.getAllByText('45').length >= 1);
 
-    // Borderaux & Balance tab shows Cupo Disponible: 45 / 80 pers.
-    const borderauxTab = screen.getByRole('button', { name: /Borderaux & Balance/i });
+    // Per-event Borderaux & Balance modal shows Cupo Disponible: 45 / 80 pers.
+    const borderauxBtn = screen.getByTestId('open-borderaux-ev-1');
     await act(async () => {
-      fireEvent.click(borderauxTab);
+      fireEvent.click(borderauxBtn);
     });
     screen.getByText(/45 \/ 80 pers\./i);
   });

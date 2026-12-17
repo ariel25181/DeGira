@@ -172,12 +172,15 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
     assert.strictEqual(screen.queryByTestId('post-show-confirmation-modal'), null);
     screen.getByTestId('post-show-confirmation-banner');
 
-    // Navigate to Mi Bar & Sala -> Borderaux & Balance -> Verify hard lock
+    // Navigate to Mi Cuenta -> Mis Eventos -> Borderaux & Balance -> Verify hard lock
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Mi Bar & Sala/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Mi Cuenta/i }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Borderaux & Balance/i }));
+      fireEvent.click(screen.getByTestId('profile-bar-events-tab'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('profile-bar-borderaux-ev-postshow-1'));
     });
     screen.getByTestId('borderaux-postshow-lock-ev-postshow-1');
 
