@@ -64,6 +64,9 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
     assert.strictEqual(screen.queryByText(/Nube compartida/i), null);
     assert.strictEqual(screen.queryByText(/demostración/i), null);
     assert.strictEqual(screen.queryByText(/Modo Bar/i), null);
+    assert.strictEqual(screen.queryByText(/Ingreso rápido/i), null);
+    assert.strictEqual(screen.queryByText(/Paso \d de 3/i), null);
+    assert.strictEqual(screen.queryByRole('button', { name: /Cerrar ventana/i }), null);
     screen.getByText('Ya tengo cuenta');
     screen.getByText('Crear nueva cuenta');
 
@@ -138,9 +141,9 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText('Soy Músico o Banda'));
     });
 
-    // Use fast demo access to proceed to Tour
+    // Enter using the first matching test account to proceed to Tour
     await act(async () => {
-      fireEvent.click(screen.getByText(/Ingreso rápido \(/));
+      fireEvent.click(screen.getAllByRole('button', { name: /Entrar/i })[0]);
     });
 
     // Guided Tour is displayed with screen-by-screen video & Spanish voice controls
@@ -186,7 +189,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText('Soy Músico o Banda'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByText(/Ingreso rápido \(/));
+      fireEvent.click(screen.getAllByRole('button', { name: /Entrar/i })[0]);
     });
 
     const hideCheckbox = screen.getByTestId('tour-hide-checkbox') as HTMLInputElement;
@@ -219,7 +222,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText('Soy Anfitrión'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByText(/Ingreso rápido \(/));
+      fireEvent.click(screen.getAllByRole('button', { name: /Entrar/i })[0]);
     });
 
     assert.strictEqual(completedRole, 'bar');

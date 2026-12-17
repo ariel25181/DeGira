@@ -19,7 +19,6 @@ import {
   Zap,
   Share2,
   Wrench,
-  X,
   Key,
   Copy,
   Check,
@@ -372,9 +371,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         } max-h-[92vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
       >
 
-        {/* Top Progress indicator bar with quick actions */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-slate-800 bg-slate-950/60">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-2.5 gap-1.5">
+        {/* Top header with quick actions */}
+        <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800 bg-slate-950/60">
+          <div className="flex items-center justify-between text-xs text-slate-400 gap-1.5">
             <span className="font-bold text-amber-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
               <Sparkles className="w-3.5 h-3.5" />
               <span>DeGira</span>
@@ -435,34 +434,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 </button>
               )}
 
-              {onClose && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Cerrar ventana"
-                  className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 transition-colors ml-0.5"
-                  title="Cerrar y continuar"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <div className="flex gap-1.5 h-1.5 flex-1 bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 rounded-full bg-amber-500 ${
-                  step === 'profile_select' ? 'w-1/3' :
-                  step === 'auth' ? 'w-2/3' : 'w-full'
-                }`}
-              />
-            </div>
-            <span className="text-[11px] font-medium text-slate-400 shrink-0 whitespace-nowrap">
-              {step === 'profile_select' && 'Paso 1 de 3'}
-              {step === 'auth' && 'Paso 2 de 3'}
-              {step === 'tour' && `Paso 3 de 3 (${tourIndex + 1}/${tourSteps.length})`}
-            </span>
           </div>
 
           {/* Visible Cloud Sync strip on every Onboarding step */}
@@ -883,9 +855,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </button>
             </form>
 
-            {/* Quick Demo Access / Continue as Guest */}
-            <div className="pt-2 border-t border-slate-800 text-center space-y-2">
-              {selectedRole === 'espectador' ? (
+            {/* Continue as Guest (Espectador only) */}
+            {selectedRole === 'espectador' && (
+              <div className="pt-2 border-t border-slate-800 text-center space-y-2">
                 <button
                   type="button"
                   onClick={handleGuestOrDemoAccess}
@@ -893,16 +865,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 >
                   Continuar como Espectador Invitado (Sin contraseña)
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleGuestOrDemoAccess}
-                  className="text-xs text-amber-400 hover:text-amber-300 font-semibold transition-colors"
-                >
-                  ⚡ Ingreso rápido ({selectedRole === 'bar' ? 'Anfitrión' : 'Músico'})
-                </button>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* DIRECTORY OF TEST ACCOUNTS FILTERED BY SELECTED ROLE */}
             <div className="pt-3 border-t border-slate-800 space-y-2.5">
