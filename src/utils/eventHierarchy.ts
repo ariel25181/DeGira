@@ -83,8 +83,8 @@ export const MUSICIAN_BID_BUCKET_ORDER: MusicianBidHierarchyBucket[] = [
 ];
 
 export const MUSICIAN_BID_BUCKET_LABELS: Record<MusicianBidHierarchyBucket, string> = {
-  contraoferta: 'Contraoferta del Bar (Tu turno)',
-  pendientes: 'Pendientes de respuesta del Bar',
+  contraoferta: 'Contraoferta del Anfitrión (Tu turno)',
+  pendientes: 'Pendientes de respuesta del Anfitrión',
   acordadas: 'Acordadas / Horario Confirmado',
   cerradas_archivadas: 'Cerradas / Retractadas / Archivadas',
 };
@@ -497,7 +497,7 @@ function resolveVenueMetadata(params: {
   const resolvedId = matched?.id || venueId || `venue-${(fallbackName || 'local').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   return {
     venueId: resolvedId,
-    venueName: matched?.name || fallbackName || 'Local / Bar',
+    venueName: matched?.name || fallbackName || 'Anfitrión',
     venueNeighborhood: matched?.neighborhood || fallbackNeighborhood || 'Buenos Aires',
   };
 }
@@ -1475,7 +1475,7 @@ export function buildMusicianInteractionsCascade(params: {
     },
     ...eventsInVenueAndState.map((ev) => ({
       value: ev.eventId,
-      label: `${ev.event?.title || (ev.legacyApplications[0]?.callDate ? `Convocatoria ${ev.legacyApplications[0].callDate}` : 'Convocatoria del Bar')} (${ev.totalInteractions})`,
+      label: `${ev.event?.title || (ev.legacyApplications[0]?.callDate ? `Convocatoria ${ev.legacyApplications[0].callDate}` : 'Convocatoria del Anfitrión')} (${ev.totalInteractions})`,
       count: ev.totalInteractions,
     })),
   ];
@@ -1522,7 +1522,7 @@ export function buildMusicianInteractionsCascade(params: {
   const bidStatusOptions: DropdownOption[] = [
     { value: 'todas', label: `Todas (${countInBidStatus('todas')})`, count: countInBidStatus('todas'), testId: `${testIdPrefix}-status-filter-todas` },
     { value: 'pendientes', label: `Pendientes (${countInBidStatus('pendientes')})`, count: countInBidStatus('pendientes'), testId: `${testIdPrefix}-status-filter-pendientes` },
-    { value: 'contraoferta', label: `Contraoferta Bar (${countInBidStatus('contraoferta')})`, count: countInBidStatus('contraoferta'), testId: `${testIdPrefix}-status-filter-contraoferta` },
+    { value: 'contraoferta', label: `Contraoferta Anfitrión (${countInBidStatus('contraoferta')})`, count: countInBidStatus('contraoferta'), testId: `${testIdPrefix}-status-filter-contraoferta` },
     { value: 'acordadas', label: `Acordadas (${countInBidStatus('acordadas')})`, count: countInBidStatus('acordadas'), testId: `${testIdPrefix}-status-filter-acordadas` },
     { value: 'a_calificar', label: `A calificar (${countInBidStatus('a_calificar')})`, count: countInBidStatus('a_calificar'), testId: `${testIdPrefix}-status-filter-a_calificar` },
     { value: 'cerradas_archivadas', label: `Cerradas / Archivadas (${countInBidStatus('cerradas_archivadas')})`, count: countInBidStatus('cerradas_archivadas'), testId: `${testIdPrefix}-status-filter-cerradas_archivadas` },

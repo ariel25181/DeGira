@@ -85,7 +85,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
                 Publicar Fecha Disponible
               </h3>
               <p className="text-xs text-slate-400">
-                {currentMusician.stageName} • Para que te contacten bares
+                {currentMusician.stageName} • Para que te contacten anfitriones
               </p>
             </div>
           </div>
@@ -180,7 +180,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
           {/* Pitch Message */}
           <div>
             <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
-              Mensaje o propuesta para los bares
+              Mensaje o propuesta para los anfitriones
             </label>
             <textarea
               rows={3}

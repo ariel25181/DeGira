@@ -41,7 +41,7 @@ export const PendingReviewsReminderModal: React.FC<PendingReviewsReminderModalPr
   }
 
   const roleLabel =
-    role === 'bar' ? 'Anfitrión de Bar' : role === 'musico' ? 'Músico / Banda' : 'Público General';
+    role === 'bar' ? 'Anfitrión' : role === 'musico' ? 'Músico / Banda' : 'Público General';
 
   const totalPending = availableNow.length + waitingWindow.length;
 

@@ -579,7 +579,7 @@ export const ShowDetailModal: React.FC<ShowDetailModalProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                  <span className="text-slate-400">Llegada al Bar:</span>
+                  <span className="text-slate-400">Llegada al Espacio:</span>
                   <span className="text-white">
                     {formatDateBA(confirmedReservation.showDate)} a las {confirmedReservation.showTime}
                   </span>

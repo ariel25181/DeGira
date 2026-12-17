@@ -200,7 +200,7 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
                             ? ` • v${extBorderaux.acceptedEconomicVersion}`
                             : ''
                         })`
-                      : 'Origen: Evento de Bar'}
+                      : 'Origen: Evento de Anfitrión'}
                   </span>
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -267,7 +267,7 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
                 )}
               </div>
               <div className="p-2.5 bg-slate-950/70 rounded-lg border border-slate-800 col-span-2 sm:col-span-1">
-                <span className="text-[10px] text-slate-400 block">Margen Neto Bar</span>
+                <span className="text-[10px] text-slate-400 block">Margen Neto Anfitrión</span>
                 <strong
                   className={`font-bold tabular-nums ${
                     netMargin >= 0 ? 'text-cyan-400' : 'text-rose-400'
@@ -331,7 +331,7 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
                         </span>
                       </div>
                       <p className="text-slate-300">
-                        Detalle del bar: &ldquo;{p.postShowConfirmation?.description}&rdquo;
+                        Detalle del anfitrión: &ldquo;{p.postShowConfirmation?.description}&rdquo;
                       </p>
                     </div>
 
@@ -377,7 +377,7 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-bold text-white min-w-0 break-words">
-                                {instr.recipientRole === 'musico' ? 'Músico' : 'Bar vendedor'}:{' '}
+                                {instr.recipientRole === 'musico' ? 'Músico' : 'Anfitrión'}:{' '}
                                 {instr.recipientName}
                               </span>
                               <strong className="text-emerald-400 tabular-nums shrink-0">
@@ -402,7 +402,7 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
                         <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
                           <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                           <span>
-                            Facturas del Bar por Venta de Entradas ({p.barInvoices?.length || 0})
+                            Facturas del Anfitrión por Venta de Entradas ({p.barInvoices?.length || 0})
                           </span>
                         </span>
                         {!readOnly && (
@@ -423,7 +423,7 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
                             }}
                             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-bold"
                           >
-                            {isInvoiceFormOpen ? 'Cerrar carga' : '+ Cargar Factura del Bar'}
+                            {isInvoiceFormOpen ? 'Cerrar carga' : '+ Cargar Factura del Anfitrión'}
                           </button>
                         )}
                       </div>

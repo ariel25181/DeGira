@@ -429,7 +429,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             </span>
             <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display">
               {role === 'bar'
-                ? 'Fechas y Convocatorias del Bar'
+                ? 'Fechas y Convocatorias del Anfitrión'
                 : role === 'musico'
                 ? 'Propuestas y Fechas para Tocar'
                 : 'Cartelera de Fechas'}
@@ -438,7 +438,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               {role === 'bar'
                 ? 'Creá fechas con horarios y caché, revisá postulaciones de músicos y publicá cuando esté confirmado.'
                 : role === 'musico'
-                ? 'Postulate a fechas de bares, creá oportunidades para que te inviten o publicá un evento gratuito.'
+                ? 'Postulate a fechas de anfitriones, creá oportunidades para que te inviten o publicá un evento gratuito.'
                 : 'Los recitales confirmados están publicados en la Cartelera general.'}
             </p>
           </div>
@@ -536,7 +536,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                 className="min-h-[44px] py-2 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-2 whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span>Crear oportunidad para bares</span>
+                <span>Crear oportunidad para anfitriones</span>
               </button>
             </div>
           </div>
@@ -544,7 +544,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
         {role !== 'bar' && role !== 'musico' && (
           <p className="text-xs text-slate-400">
-            Para postularte a convocatorias o publicar fechas debés ingresar con una cuenta de Músico o Bar.
+            Para postularte a convocatorias o publicar fechas debés ingresar con una cuenta de Músico o Anfitrión.
           </p>
         )}
       </div>
@@ -568,7 +568,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <span>{role === 'bar' ? 'Mis Eventos (Bar → Músicos)' : 'Convocatorias de Bares'}</span>
+            <span>{role === 'bar' ? 'Mis Eventos (Anfitrión → Músicos)' : 'Convocatorias de Anfitriones'}</span>
             <span
               className={`tabular-nums text-[11px] font-mono px-2 py-0.5 rounded-full ${
                 viewMode === 'bar_calls'
@@ -666,7 +666,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             {
               id: 'musician-calls-venue-select',
               testId: 'musician-calls-venue-select',
-              label: '1. Local / Bar',
+              label: '1. Anfitrión / Espacio',
               value: musicianVenueFilter,
               onChange: (nextVenueId) => {
                 const nextCascade = buildOpenCallsMusicianCascade({
@@ -1042,7 +1042,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       <span>
                         {isArchived
                           ? 'Evento finalizado y archivado — visible en modo solo lectura para todos los perfiles.'
-                          : 'Evento cancelado por el bar — visible en modo solo lectura.'}
+                          : 'Evento cancelado por el anfitrión — visible en modo solo lectura.'}
                       </span>
                     </div>
                   )}
@@ -1052,7 +1052,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs space-y-1">
                       <div className="flex items-center gap-1.5 text-slate-300 font-bold">
                         <Speaker className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Equipamiento provisto por el Bar:</span>
+                        <span>Equipamiento provisto por el Anfitrión:</span>
                       </div>
                       <p className="text-[11px] text-slate-400">
                         Escenario {proposal.rider?.stageSize || 'Estándar'} • Sonido: {proposal.rider?.soundSystem || 'PA de sala'} • Luces: {proposal.rider?.lighting || 'Iluminación básica'}
@@ -1260,14 +1260,14 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                           economicTerms: slot.agreedEconomicTerms || proposal.agreedEconomicTerms,
                                           amountARS: slotState.agreedCachetARS ?? proposal.baseCachetARS,
                                           cachetType: slotState.agreedCachetType ?? proposal.cachetType,
-                                        })}) • Músico y bar ya acordaron este horario`
+                                        })}) • Músico y anfitrión ya acordaron este horario`
                                       : slotState.isLockedByViewer
                                       ? `Acordado con: ${slotState.assignedMusicianName || 'Tu banda'} (${formatEventOrBidRemuneration({
                                           economicTerms: slot.agreedEconomicTerms || proposal.agreedEconomicTerms,
                                           amountARS: slotState.agreedCachetARS ?? proposal.baseCachetARS,
                                           cachetType: slotState.agreedCachetType ?? proposal.cachetType,
-                                        })}) • Ya acordaste este horario con el bar`
-                                      : `Horario reservado • El bar y ${slotState.assignedMusicianName || 'un músico'} ya acordaron este horario`}
+                                        })}) • Ya acordaste este horario con el anfitrión`
+                                      : `Horario reservado • El anfitrión y ${slotState.assignedMusicianName || 'un músico'} ya acordaron este horario`}
                                   </span>
                                 </div>
                               ) : slotState.availability === 'bloqueado' ? (
@@ -1282,7 +1282,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         : `Propuesta de ${slotState.activeBid?.musicianName || 'músico'} pendiente de tu revisión (ver abajo)`
                                       : slotState.isLockedByViewer
                                       ? slotState.activeBid?.status === 'contraoferta_bar'
-                                        ? 'Contraoferta del bar recibida • Respondé abajo o en Mis Postulaciones'
+                                        ? 'Contraoferta del anfitrión recibida • Respondé abajo o en Mis Postulaciones'
                                         : 'Ya te postulaste • Horario bloqueado mientras se revisa tu propuesta'
                                       : 'Horario bloqueado • Propuesta de otro músico en revisión'}
                                   </span>
@@ -1591,7 +1591,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               <p className="font-bold text-amber-300">
                                 {role === 'bar'
                                   ? '¿Necesitás convocar músicos o bandas bajo propuestas?'
-                                  : '¿Necesitás convocar bares bajo propuestas y negociación?'}
+                                  : '¿Necesitás convocar anfitriones bajo propuestas y negociación?'}
                               </p>
                               <p className="text-[11px] text-slate-400">
                                 {conversionCheck.allowed
@@ -1638,7 +1638,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 }}
                                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-xs transition-colors shrink-0"
                               >
-                                Convocar bares (Propuestas)
+                                Convocar anfitriones (Propuestas)
                               </button>
                             )}
                           </div>
@@ -1689,7 +1689,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                         data-testid={`musician-paid-blocked-${proposal.id}`}
                                         className="px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] font-semibold text-cyan-300"
                                       >
-                                        Solo el bar puede publicar eventos pagos en Cartelera ($ &gt; 0)
+                                        Solo el anfitrión puede publicar eventos pagos en Cartelera ($ &gt; 0)
                                       </span>
                                     ) : (
                                       <button
@@ -1800,7 +1800,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 data-testid={`musician-paid-blocked-${proposal.id}`}
                                 className="px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] font-semibold text-cyan-300"
                               >
-                                Solo el bar puede publicar eventos pagos en Cartelera ($ &gt; 0)
+                                Solo el anfitrión puede publicar eventos pagos en Cartelera ($ &gt; 0)
                               </span>
                             ) : (
                               <button
@@ -1972,7 +1972,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                     : hasAcceptedOtherInSlot || bidSlot?.status === 'confirmado'
                                     ? 'Cerrada (Horario acordado)'
                                     : bid.status === 'contraoferta_bar'
-                                    ? 'Contraoferta del Bar'
+                                    ? 'Contraoferta del Anfitrión'
                                     : bid.status === 'contraoferta_musico'
                                     ? 'Contraoferta del Músico'
                                     : 'Pendiente de Revisión'}
@@ -1993,7 +1993,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 Lleva: <strong className="text-slate-200">{bid.equipmentProvided}</strong>
                               </div>
                               <div className="text-[11px] text-slate-400 break-words">
-                                Pide al bar: <strong className="text-slate-200">{bid.equipmentNeeded}</strong>
+                                Pide al anfitrión: <strong className="text-slate-200">{bid.equipmentNeeded}</strong>
                               </div>
 
                               {/* Music Streaming Links (Listen in 1 click) */}
@@ -2108,7 +2108,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                             bid.id,
                                             'accept',
                                             bid.proposedCachetARS,
-                                            'Propuesta aceptada por el bar.'
+                                            'Propuesta aceptada por el anfitrión.'
                                           );
                                           if (!res.ok) {
                                             setNegError(res.message || 'No se pudo aceptar la propuesta.');
@@ -2266,7 +2266,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   <span className="w-full py-1.5 px-3 bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold rounded-lg text-[11px] flex items-center gap-1.5">
                                     <Clock className="w-3.5 h-3.5 shrink-0" />
                                     <span>
-                                      Esperando respuesta del bar • Podés enviar recordatorio o retractarte en Mis Postulaciones
+                                      Esperando respuesta del anfitrión • Podés enviar recordatorio o retractarte en Mis Postulaciones
                                     </span>
                                   </span>
                                 </div>
@@ -2298,7 +2298,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                     className="flex-1 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1"
                                   >
                                     <Check className="w-3.5 h-3.5 stroke-[3]" />
-                                    <span>Aceptar Contraoferta del Bar ({formatEventOrBidRemuneration({
+                                    <span>Aceptar Contraoferta del Anfitrión ({formatEventOrBidRemuneration({
                                       economicTerms: bidSlot?.agreedEconomicTerms || proposal.agreedEconomicTerms,
                                       amountARS: bid.proposedCachetARS,
                                       cachetType: bid.cachetType,
@@ -2410,7 +2410,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
                                     <input
                                       type="text"
-                                      placeholder="Nota de contrapropuesta para el bar..."
+                                      placeholder="Nota de contrapropuesta para el anfitrión..."
                                       value={counterNote}
                                       onChange={(e) => setCounterNote(e.target.value)}
                                       className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder-slate-500"
@@ -2439,7 +2439,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       }}
                                       className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs"
                                     >
-                                      Enviar Contraoferta al Bar
+                                      Enviar Contraoferta al Anfitrión
                                     </button>
                                     {negError && (
                                       <p className="text-[11px] text-rose-400 font-semibold">{negError}</p>
@@ -2475,7 +2475,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       ? musicianCascade?.effectiveStatus === 'abiertas'
                         ? 'No hay convocatorias abiertas en este filtro. Las fechas publicadas donde acordaste pasan a "Publicadas / Completas".'
                         : musicianCascade?.effectiveStatus === 'a_calificar'
-                        ? 'Aquí aparecerán los eventos que finalizaste con el bar y tienen calificación pendiente.'
+                        ? 'Aquí aparecerán los eventos que finalizaste con el anfitrión y tienen calificación pendiente.'
                         : 'Todavía no tenés eventos publicados o completos en los que hayas acordado.'
                       : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
                       ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`

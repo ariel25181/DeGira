@@ -367,7 +367,7 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
                     type === 'bug'
                       ? 'Describí qué estabas haciendo, qué botón presionaste y qué error apareció...'
                       : type === 'feature'
-                      ? 'Contanos cómo te imaginas esta nueva función y por qué sería útil para músicos o bares...'
+                      ? 'Contanos cómo te imaginas esta nueva función y por qué sería útil para músicos o anfitriones...'
                       : 'Dejanos tus comentarios sobre DeGira...'
                   }
                   value={description}

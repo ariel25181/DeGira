@@ -1638,7 +1638,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? (currentPublicUser?.name || 'Usuario Público 1')
       : role === 'musico'
       ? (currentMusician?.stageName || 'Músico Test 1')
-      : (currentVenue?.name || 'Anfitrión de Bar')
+      : (currentVenue?.name || 'Anfitrión')
   );
 
   const publishOpenCall = (callData: Omit<VenueOpenCall, 'id' | 'applications' | 'createdAt' | 'status'>) => {
@@ -1691,7 +1691,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       {
         id: `notif-${Date.now()}`,
         title: '¡Postulación enviada!',
-        message: `Te postulaste a la fecha en ${applicationData.musicianName}. El bar revisará tu propuesta.`,
+        message: `Te postulaste a la fecha en ${applicationData.musicianName}. El anfitrión revisará tu propuesta.`,
         timestamp: 'Recién',
         read: false,
         type: 'application',
@@ -1817,7 +1817,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       {
         id: `notif-${Date.now()}`,
         title: 'Disponibilidad publicada',
-        message: `Bares y restaurantes de CABA ya pueden ver tu fecha libre del ${newAvail.date}.`,
+        message: `Anfitriones y espacios de CABA ya pueden ver tu fecha libre del ${newAvail.date}.`,
         timestamp: 'Recién',
         read: false,
         type: 'offer',
@@ -2048,7 +2048,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       {
         id: `notif-${Date.now()}`,
         title: '⭐ ¡Reseña bilateral publicada!',
-        message: `Calificaste a ${reviewData.targetType === 'venue' ? 'el bar' : 'el músico'} con ${reviewData.rating} estrellas. Su reputación fue actualizada.`,
+        message: `Calificaste al ${reviewData.targetType === 'venue' ? 'anfitrión' : 'músico'} con ${reviewData.rating} estrellas. Su reputación fue actualizada.`,
         timestamp: 'Recién',
         read: false,
         type: 'review',
@@ -2127,7 +2127,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       {
         id: `notif-${Date.now()}`,
         title: '💳 ¡Pago recibido por Mercado Pago!',
-        message: `Se confirmó el pago con Mercado Pago (ID: ${paymentId}). Mostrá tu código de reserva en el bar.`,
+        message: `Se confirmó el pago con Mercado Pago (ID: ${paymentId}). Mostrá tu código de reserva en el ingreso.`,
         timestamp: 'Recién',
         read: false,
         type: 'confirmed',
@@ -2489,7 +2489,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       annulledCount > 0
         ? ` Se anularon ${annulledCount} ${
             annulledCount === 1 ? 'negociación no acordada' : 'negociaciones no acordadas'
-          } y se envió correo a músicos y bar.`
+          } y se envió correo a músicos y anfitrión.`
         : '';
 
     setNotifications((prev) => [
@@ -2694,7 +2694,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) {
       return {
         ok: false,
-        message: 'Solo el creador o el bar del evento puede modificar la foto.',
+        message: 'Solo el creador o el anfitrión del evento puede modificar la foto.',
       };
     }
 
@@ -2937,7 +2937,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     params: { outcome: PostShowOutcome; description: string }
   ): { ok: boolean; message?: string } => {
     if (role !== 'bar') {
-      return { ok: false, message: 'Solo el bar anfitrión puede confirmar la realización del show.' };
+      return { ok: false, message: 'Solo el anfitrión puede confirmar la realización del show.' };
     }
     const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
     if (!target) {
@@ -3017,8 +3017,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: makeUniqueId('notif-postshow-mus'),
       title:
         params.outcome === 'completed_ok'
-          ? '✅ El bar confirmó la realización del show'
-          : '⚠️ El bar registró observaciones post-show',
+          ? '✅ El anfitrión confirmó la realización del show'
+          : '⚠️ El anfitrión registró observaciones post-show',
       message: `${target.venueName} confirmó "${target.title}": "${cleanDescription}". Se habilitó el cálculo de liquidación.`,
       timestamp: 'Recién',
       read: false,
@@ -3089,7 +3089,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     invoiceInput: Omit<BarManualInvoice, 'id' | 'createdAt' | 'createdByUserId'>
   ): { ok: boolean; message?: string; invoice?: BarManualInvoice } => {
     if (role !== 'bar') {
-      return { ok: false, message: 'Solo el bar vendedor puede registrar su factura.' };
+      return { ok: false, message: 'Solo el anfitrión puede registrar su factura.' };
     }
     const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
     if (!target) {
@@ -3174,7 +3174,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const cachetPaidAt = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
     const nowIso = new Date().toISOString();
-    const actorName = currentVenue?.name || target?.venueName || 'Bar';
+    const actorName = currentVenue?.name || target?.venueName || 'Anfitrión';
     const lastActionSummary = 'Cachet liquidado a los músicos';
     const nextEvents = eventProposalsRef.current.map((ev) =>
       ev.id === proposalId
@@ -3342,7 +3342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     sendProposalReceivedEmailToBar({
       barEmail,
-      venueName: targetEvent?.venueName || 'Bar DeGira',
+      venueName: targetEvent?.venueName || 'Anfitrión DeGira',
       musicianName: mus.stageName,
       eventTitle: targetEvent?.title || 'Show en Vivo',
       slotTime: targetSlot ? `${targetSlot.startTime} - ${targetSlot.endTime}` : '21:00',
@@ -3356,8 +3356,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-mus'),
-        title: '🎵 Propuesta enviada al bar',
-        message: `Tu propuesta para "${targetEvent?.title || 'el evento'}" fue enviada a ${targetEvent?.venueName || 'el bar'}.`,
+        title: '🎵 Propuesta enviada al anfitrión',
+        message: `Tu propuesta para "${targetEvent?.title || 'el evento'}" fue enviada a ${targetEvent?.venueName || 'el anfitrión'}.`,
         timestamp: 'Recién',
         read: false,
         type: 'application',
@@ -3405,8 +3405,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-mus'),
-        title: '🔔 Recordatorio enviado al Bar',
-        message: `Le enviaste un recordatorio a ${event?.venueName || 'el bar'} para que revise tu propuesta para "${event?.title || 'el evento'}".`,
+        title: '🔔 Recordatorio enviado al Anfitrión',
+        message: `Le enviaste un recordatorio a ${event?.venueName || 'el anfitrión'} para que revise tu propuesta para "${event?.title || 'el evento'}".`,
         timestamp: 'Recién',
         read: false,
         type: 'system',
@@ -3432,7 +3432,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetRole: 'bar',
     });
 
-    return { success: true, message: `Recordatorio enviado a ${event?.venueName || 'el bar'} con éxito.` };
+    return { success: true, message: `Recordatorio enviado a ${event?.venueName || 'el anfitrión'} con éxito.` };
   };
 
   const retractMusicianSlotBid = (bidId: string): { success: boolean; message: string } => {
@@ -3681,10 +3681,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } else {
       if (role !== 'bar') {
-        return { ok: false, message: 'Solo el bar anfitrión puede cancelar este evento.' };
+        return { ok: false, message: 'Solo el anfitrión puede cancelar este evento.' };
       }
       if (currentVenue && target.venueId !== currentVenue.id) {
-        return { ok: false, message: 'No podés cancelar un evento de otro bar.' };
+        return { ok: false, message: 'No podés cancelar un evento de otro anfitrión.' };
       }
     }
 
@@ -3710,7 +3710,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setEventProposals(transition.eventProposals);
 
     const nowIso = new Date().toISOString();
-    const cancelActorLabel = isMusicianDirect ? 'la banda/músico' : 'el bar';
+    const cancelActorLabel = isMusicianDirect ? 'la banda/músico' : 'el anfitrión';
     const cancellationReason = reason?.trim()
       ? `Evento cancelado por ${cancelActorLabel}: ${reason.trim()}`
       : `Evento cancelado por ${cancelActorLabel}`;
@@ -3738,7 +3738,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             paymentId: r.mpPaymentId,
             reservationId: r.id,
             amountARS: refundAmount,
-            reason: `Cancelación del evento por el bar: ${cancellationReason}`,
+            reason: `Cancelación del evento por el anfitrión: ${cancellationReason}`,
           }).catch(() => {});
         }
       }
@@ -3853,7 +3853,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...affectedMusicianIds.map((mId) => ({
         id: makeUniqueId('notif-cancel-mus'),
-        title: '🚫 Evento Cancelado por el Bar',
+        title: '🚫 Evento Cancelado por el Anfitrión',
         message: `${target.venueName} canceló "${target.title}" (${target.date}). Tu horario quedó liberado.${reason?.trim() ? ` Motivo: ${reason.trim()}` : ''}`,
         timestamp: 'Recién',
         read: false,
@@ -3863,7 +3863,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })),
       ...affectedReservations.map((r) => ({
         id: makeUniqueId('notif-cancel-esp'),
-        title: isMusicianDirect ? '🚫 Show Cancelado' : '🚫 Show Cancelado por el Bar',
+        title: isMusicianDirect ? '🚫 Show Cancelado' : '🚫 Show Cancelado por el Anfitrión',
         message: `${target.venueName} canceló "${target.title}" (${target.date}). Tu reserva (${r.eventCode}) fue cancelada.${reason?.trim() ? ` Motivo: ${reason.trim()}` : ''}`,
         timestamp: 'Recién',
         read: false,
@@ -3902,7 +3902,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (role !== 'bar' || target.directCreatorRole === 'musico') {
       return {
         ok: false,
-        message: 'Para eventos de músicos usá la opción de crear oportunidad para bares.',
+        message: 'Para eventos de músicos usá la opción de crear oportunidad para anfitriones.',
       };
     }
 
@@ -3971,7 +3971,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reason: string;
   }): { ok: boolean; message: string } => {
     if (role !== 'bar' && role !== 'musico') {
-      return { ok: false, message: 'Solo bares o músicos pueden enviar una urgencia al administrador.' };
+      return { ok: false, message: 'Solo anfitriones o músicos pueden enviar una urgencia al administrador.' };
     }
     const trimmedReason = params.reason.trim();
     if (!trimmedReason) {
@@ -4241,7 +4241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         userEmail: resolvedEmail,
         userName: resolvedName,
         eventTitle: event?.title || 'Show en Vivo',
-        venueName: event?.venueName || 'Bar DeGira',
+        venueName: event?.venueName || 'Anfitrión DeGira',
         partySize,
         totalARS,
         eventCode: newReservation.eventCode,
@@ -4275,7 +4275,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...targetRes,
       receiptImage: imageDataUrl,
       receiptUploadTime: new Date().toISOString(),
-      receiptOcrNotes: ocrNotes || 'Comprobante recibido. Aguarda confirmación del bar.',
+      receiptOcrNotes: ocrNotes || 'Comprobante recibido. Aguarda confirmación del anfitrión.',
       status: 'comprobante_subido',
     };
 
@@ -4659,7 +4659,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       {
         id: `notif-${Date.now()}`,
         title: '⚠️ Comprobante de Pago Rechazado',
-        message: `El bar no aceptó el comprobante: "${reason}".`,
+        message: `El anfitrión no aceptó el comprobante: "${reason}".`,
         timestamp: 'Recién',
         read: false,
         type: 'system',
@@ -4694,7 +4694,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (res.status !== 'confirmada') {
       return {
         success: false,
-        message: `La reserva está en estado "${res.status}" (pago no confirmado por el bar).`,
+        message: `La reserva está en estado "${res.status}" (pago no confirmado por el anfitrión).`,
         reservation: res,
       };
     }
@@ -4911,10 +4911,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-opp-create'),
-        title: createdOpp.status === 'publicada' ? '🎤 Oportunidad publicada para bares' : '📝 Borrador de oportunidad guardado',
+        title: createdOpp.status === 'publicada' ? '🎤 Oportunidad publicada para anfitriones' : '📝 Borrador de oportunidad guardado',
         message:
           createdOpp.status === 'publicada'
-            ? `"${createdOpp.title}" (${createdOpp.desiredDate}) ya puede recibir propuestas de bares habilitados. No aparece en Cartelera.`
+            ? `"${createdOpp.title}" (${createdOpp.desiredDate}) ya puede recibir propuestas de anfitriones habilitados. No aparece en Cartelera.`
             : `"${createdOpp.title}" se guardó como borrador privado.`,
         timestamp: 'Recién',
         read: false,
@@ -4928,7 +4928,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (createdOpp.status === 'publicada') {
       sendPushNotification({
         title: '🎤 Nueva oportunidad musical disponible',
-        body: `${currentMusician.stageName} busca bar para "${createdOpp.title}" (${createdOpp.desiredDate}).`,
+        body: `${currentMusician.stageName} busca anfitrión para "${createdOpp.title}" (${createdOpp.desiredDate}).`,
         targetRole: 'bar',
         url: '/#convocatorias',
       });
@@ -4975,8 +4975,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-opp-pub'),
-        title: '📣 Oportunidad publicada para bares',
-        message: `"${updatedOpp.title}" ya está visible para bares. Aún no es un evento confirmado ni figura en Cartelera.`,
+        title: '📣 Oportunidad publicada para anfitriones',
+        message: `"${updatedOpp.title}" ya está visible para anfitriones. Aún no es un evento confirmado ni figura en Cartelera.`,
         timestamp: 'Recién',
         read: false,
         type: 'application',
@@ -5134,7 +5134,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     barDecision?: 'aceptar_todo' | 'contraofertar_pago';
   }): { ok: boolean; proposal?: BarOpportunityProposal; message?: string } => {
     if (role !== 'bar') {
-      return { ok: false, message: 'Solo una cuenta de Bar puede enviar propuestas.' };
+      return { ok: false, message: 'Solo una cuenta de Anfitrión puede enviar propuestas.' };
     }
     const opp = musicianOpportunitiesRef.current.find((o) => o.id === params.opportunityId);
     if (!opp) return { ok: false, message: 'Oportunidad no encontrada.' };
@@ -5213,7 +5213,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-bprop-mus'),
-        title: '🏢 ¡Propuesta de bar recibida!',
+        title: '🏢 ¡Propuesta de anfitrión recibida!',
         message: `${targetVenue.name} envió una propuesta (${createdProposal.proposedDate} · ${econSummary}) para tu oportunidad "${opp.title}".`,
         timestamp: 'Recién',
         read: false,
@@ -5235,7 +5235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ]);
 
     sendPushNotification({
-      title: '🏢 Nueva propuesta de bar',
+      title: '🏢 Nueva propuesta de anfitrión',
       body: `${targetVenue.name} quiere organizar "${opp.title}" (${econSummary}).`,
       targetRole: 'musico',
       url: '/#convocatorias',
@@ -5262,7 +5262,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!opp) return { ok: false, message: 'Oportunidad asociada no encontrada.' };
 
     if (role !== 'bar' && role !== 'musico') {
-      return { ok: false, message: 'Solo músicos o bares pueden contraofertar.' };
+      return { ok: false, message: 'Solo músicos o anfitriones pueden contraofertar.' };
     }
     const actor: 'bar' | 'musico' = role;
     const actorId = actor === 'musico' ? currentMusician?.id || '' : resolvedBarOwnerId;
@@ -5422,7 +5422,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reason?: string
   ): { ok: boolean; message?: string } => {
     if (role !== 'bar') {
-      return { ok: false, message: 'Solo el bar emisor puede retirar su propuesta.' };
+      return { ok: false, message: 'Solo el anfitrión emisor puede retirar su propuesta.' };
     }
     const proposal = barOpportunityProposalsRef.current.find((p) => p.id === proposalId);
     if (!proposal) return { ok: false, message: 'Propuesta no encontrada.' };
@@ -5461,7 +5461,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: makeUniqueId('notif-wd-prop'),
-        title: '↩️ Propuesta retirada por el bar',
+        title: '↩️ Propuesta retirada por el anfitrión',
         message: `${proposal.venueName} retiró su propuesta para "${opp.title}".`,
         timestamp: 'Recién',
         read: false,
@@ -5484,7 +5484,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const opp = musicianOpportunitiesRef.current.find((o) => o.id === proposal.opportunityId);
     if (!opp) return { ok: false, message: 'Oportunidad asociada no encontrada.' };
     if (role !== 'bar' && role !== 'musico') {
-      return { ok: false, message: 'Solo el músico o el bar pueden aceptar condiciones.' };
+      return { ok: false, message: 'Solo el músico o el anfitrión pueden aceptar condiciones.' };
     }
 
     const actor: 'bar' | 'musico' = role;
@@ -5850,7 +5850,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const fallbackName =
       explicitName ||
       cleanEmail.split('@')[0] ||
-      (params.role === 'bar' ? 'Bar DeGira' : params.role === 'musico' ? 'Músico DeGira' : 'Usuario Público');
+      (params.role === 'bar' ? 'Anfitrión DeGira' : params.role === 'musico' ? 'Músico DeGira' : 'Usuario Público');
     const entityId = resolveCustomAccountEntityId(params.role, cleanEmail, fallbackName);
 
     let resolvedDisplayName = fallbackName;
@@ -6225,7 +6225,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const attendeeNotifications: NotificationItem[] = confirmedAttendees.map((att) => ({
       id: makeUniqueId('notif-fb-pub'),
       title: `⭐ ¿Cómo estuvo la noche en ${ev.venueName}?`,
-      message: `Ya pasaron 2 horas desde que finalizó "${ev.title}". Calificá al bar y a los músicos (${reviewRef}).`,
+      message: `Ya pasaron 2 horas desde que finalizó "${ev.title}". Calificá al anfitrión y a los músicos (${reviewRef}).`,
       timestamp: 'Recién',
       read: false,
       type: 'review',
@@ -6314,7 +6314,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
           if (barPolicy.canCancel) {
             pushDeduplicatedAlert(`bar:${ev.id}:d${barPolicy.daysRemainingCeil}`, {
-              title: '⏳ Plazo de cancelación del Bar',
+              title: '⏳ Plazo de cancelación del Anfitrión',
               message: `Quedan ${barPolicy.remainingLabel} para poder cancelar "${ev.title}" (límite ${barPolicy.deadlineFormatted}).`,
               timestamp: 'Recién',
               read: false,

@@ -288,7 +288,7 @@ test('buildDirectPaymentSummary and buildPrefilledOpportunityDraftFromDirectEven
     publicEntryMode: 'paga',
     ticketPriceARS: 10000,
   });
-  assert.match(summaryPctBar, /25% de entradas para el bar/);
+  assert.match(summaryPctBar, /25% de entradas para el anfitrión/);
   assert.doesNotMatch(summaryPctBar, /75%\s*músico/i);
 
   const ev = makeDirectEvent();

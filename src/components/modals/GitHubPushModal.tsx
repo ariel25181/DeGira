@@ -253,7 +253,7 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
                   data-testid="github-commit-input"
                   type="text"
                   maxLength={160}
-                  placeholder="Ej: fix: edge cases 2 bares x 2 músicos y reglas Firestore"
+                  placeholder="Ej: fix: edge cases 2 anfitriones x 2 músicos y reglas Firestore"
                   value={commitMessage}
                   onChange={(e) => setCommitMessage(e.target.value)}
                   disabled={isPushing}

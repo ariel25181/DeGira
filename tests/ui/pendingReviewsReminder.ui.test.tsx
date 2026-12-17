@@ -132,7 +132,7 @@ describe('2-Hour Post-Event Review Window & On-Screen Login Reminder', () => {
 
     // Step 1: Choose Bar profile
     await act(async () => {
-      fireEvent.click(screen.getByText('Soy Anfitrión de Bar'));
+      fireEvent.click(screen.getByText('Soy Anfitrión'));
     });
 
     // Step 2: 1-tap login with Bar Test 1 (first test account row)
@@ -267,7 +267,7 @@ describe('2-Hour Post-Event Review Window & On-Screen Login Reminder', () => {
     // Reminder appears automatically for Músico Test 1
     const dialog = screen.getByRole('dialog');
     within(dialog).getByText('Sesión Blues & Jazz Nocturna');
-    assert.ok(within(dialog).getAllByText(/Bar anfitrión: Bar Test 1/i).length >= 1);
+    assert.ok(within(dialog).getAllByText(/Anfitrión: Bar Test 1/i).length >= 1);
 
     await act(async () => {
       fireEvent.click(within(dialog).getAllByRole('button', { name: /Calificar ahora/i })[0]);

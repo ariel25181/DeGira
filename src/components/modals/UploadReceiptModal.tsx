@@ -146,7 +146,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
         detectedDate: new Date().toLocaleDateString('es-AR'),
         senderName: reservation.userName,
         status: 'valido',
-        notes: 'Comprobante recibido correctamente. Queda a revisión del bar.',
+        notes: 'Comprobante recibido correctamente. Queda a revisión del anfitrión.',
       });
     } finally {
       setIsAnalyzing(false);
@@ -211,7 +211,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="text-[10px] uppercase font-bold text-amber-400 block tracking-wider">
-                  Alias Oficial del Bar
+                  Alias Oficial del Anfitrión
                 </span>
                 <span className="font-mono text-sm font-black text-white">degira.bar1.mp</span>
               </div>
@@ -352,7 +352,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
                 ) : (
                   <>
                     <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>Revisión por el bar requerida</span>
+                    <span>Revisión por el anfitrión requerida</span>
                   </>
                 )}
               </div>
@@ -379,7 +379,7 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
             onClick={handleSubmit}
             className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
           >
-            <span>Enviar al Bar</span>
+            <span>Enviar al Anfitrión</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

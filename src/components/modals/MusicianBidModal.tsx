@@ -239,7 +239,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
         : cachetAgreement === 'agree'
         ? isBarEventPercentage
           ? `De acuerdo con la condición propuesta: ${barOfferLabel}.`
-          : 'De acuerdo con el caché propuesto por el bar.'
+          : 'De acuerdo con el caché propuesto por el anfitrión.'
         : `Contrapropuesta de caché: ${formatARS(finalProposedCachet)}`;
 
     let parsedCancelDays: number | undefined;
@@ -316,7 +316,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                 <Check className="w-6 h-6 stroke-[3]" />
               </div>
               <h4 className="text-base font-bold text-white">
-                ¡Propuesta enviada al bar!
+                ¡Propuesta enviada al anfitrión!
               </h4>
               <p className="text-xs text-slate-400">
                 El anfitrión de {event.venueName} recibirá tu propuesta ({musiciansCount}{' '}
@@ -337,7 +337,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                 </div>
                 <div className="flex justify-between items-start gap-2">
                   <span className="text-slate-400 shrink-0">
-                    {isBarEventPercentage ? 'Condición propuesta por el bar:' : 'Caché propuesto por el bar:'}
+                    {isBarEventPercentage ? 'Condición propuesta por el anfitrión:' : 'Caché propuesto por el anfitrión:'}
                   </span>
                   <strong className="text-emerald-400 font-bold text-right">{barOfferLabel}</strong>
                 </div>
@@ -384,7 +384,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                         : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-600'
                     }`}
                   >
-                    <div>✓ Acepto Propuesta del Bar</div>
+                    <div>✓ Acepto Propuesta del Anfitrión</div>
                     <div className="text-[11px] text-emerald-400 font-mono mt-0.5">
                       {barOfferLabel}
                     </div>
@@ -448,7 +448,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
 
                 {cachetAgreement === 'a_la_gorra' && (
                   <div className="p-3 bg-cyan-950/40 rounded-xl border border-cyan-500/30 text-[11px] text-cyan-300 animate-in fade-in">
-                    Tu propuesta se enviará como <strong className="text-white">Caché A la gorra</strong> ($ 0 fijo del bar, recaudación por gorra del público).
+                    Tu propuesta se enviará como <strong className="text-white">Caché A la gorra</strong> ($ 0 fijo del anfitrión, recaudación por gorra del público).
                   </div>
                 )}
               </div>
@@ -471,7 +471,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
               {/* Equipment Needed from Bar */}
               <div className="space-y-1">
                 <label className="font-bold text-slate-200 block">
-                  Equipamiento que se pide al bar proveer:
+                  Equipamiento que se pide al anfitrión proveer:
                 </label>
                 <input
                   type="text"
@@ -490,7 +490,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                   <span>Enlaces de Escucha Rápida (Spotify / YouTube / Bandcamp)</span>
                 </span>
                 <p className="text-[11px] text-slate-400">
-                  Para que el anfitrión del bar escuche cómo suena tu proyecto en 1 clic antes de responder.
+                  Para que el anfitrión escuche cómo suena tu proyecto en 1 clic antes de responder.
                 </p>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -643,7 +643,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                     ))}
                   </div>
                   <p className="text-[10px] text-slate-400 leading-normal">
-                    La app te avisa para evitar superposiciones accidentales, pero tenés la libertad de proponer en distintos bares u horarios y decidir cuál aceptar.
+                    La app te avisa para evitar superposiciones accidentales, pero tenés la libertad de proponer en distintos espacios u horarios y decidir cuál aceptar.
                   </p>
                   <label className="flex items-center gap-2 text-[11px] text-white font-bold cursor-pointer pt-1">
                     <input
@@ -684,7 +684,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
                 <span>
                   {detectedClashes.length > 0 && !clashConfirmedByUser
                     ? 'Confirmar y Enviar a Pesar del Clash'
-                    : 'Enviar Propuesta al Bar'}
+                    : 'Enviar Propuesta al Anfitrión'}
                 </span>
                 <ArrowRight className="w-4 h-4" />
               </button>

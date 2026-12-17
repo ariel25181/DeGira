@@ -322,7 +322,7 @@ export function getBidLastActionInfo(bid: MusicianSlotBid, parentEvent?: EventPr
   if (latestHistory) {
     const actorLabel =
       latestHistory.actorName ||
-      (latestHistory.actor === 'bar' ? parentEvent?.venueName || 'Bar' : bid.musicianName);
+      (latestHistory.actor === 'bar' ? parentEvent?.venueName || 'Anfitrión' : bid.musicianName);
     return {
       timestamp: latestHistory.createdAt || bid.createdAt,
       formattedTime: formatActionTimestamp(latestHistory.createdAt || bid.createdAt),
@@ -346,7 +346,7 @@ export function getBidLastActionInfo(bid: MusicianSlotBid, parentEvent?: EventPr
       timestamp: bid.reminderSentAt,
       formattedTime: formatActionTimestamp(bid.reminderSentAt),
       actorLabel: bid.musicianName,
-      summary: 'Envió recordatorio al bar',
+      summary: 'Envió recordatorio al anfitrión',
     };
   }
 
@@ -356,10 +356,10 @@ export function getBidLastActionInfo(bid: MusicianSlotBid, parentEvent?: EventPr
       : bid.status === 'rechazada'
       ? 'Propuesta cerrada'
       : bid.status === 'contraoferta_bar'
-      ? 'Contrapropuesta enviada por el bar'
+      ? 'Contrapropuesta enviada por el anfitrión'
       : bid.status === 'contraoferta_musico'
       ? 'Contrapropuesta enviada por el músico'
-      : 'Postulación enviada al bar';
+      : 'Postulación enviada al anfitrión';
 
   return {
     timestamp: bid.createdAt,
@@ -414,7 +414,7 @@ export function getEventLastActionInfo(
     effective === 'archivado'
       ? 'Evento archivado tras finalizar su horario'
       : effective === 'cancelada'
-      ? 'Evento cancelado por el bar'
+      ? 'Evento cancelado por el anfitrión'
       : effective === 'agotada'
       ? 'Entradas agotadas en cartelera'
       : effective === 'publicada'
@@ -994,7 +994,7 @@ export function validateRespondToSlotBid(params: {
   if (actorRole === 'bar' && actorEntityId && event.venueId !== actorEntityId) {
     return {
       allowed: false,
-      reason: 'No podés operar sobre una propuesta que pertenece a otro bar.',
+      reason: 'No podés operar sobre una propuesta que pertenece a otro anfitrión.',
     };
   }
 
@@ -1075,7 +1075,7 @@ export function validateRespondToSlotBid(params: {
       if (bid.status !== 'pendiente_bar' && bid.status !== 'contraoferta_musico') {
         return {
           allowed: false,
-          reason: 'El estado actual de la propuesta no permite aceptación directa del bar.',
+          reason: 'El estado actual de la propuesta no permite aceptación directa del anfitrión.',
         };
       }
     }
@@ -1083,7 +1083,7 @@ export function validateRespondToSlotBid(params: {
     if (actorRole === 'musico' && bid.status !== 'contraoferta_bar') {
       return {
         allowed: false,
-        reason: 'Solo podés aceptar cuando el bar haya enviado una contraoferta.',
+        reason: 'Solo podés aceptar cuando el anfitrión haya enviado una contraoferta.',
       };
     }
   }
@@ -1122,7 +1122,7 @@ export function validateRespondToSlotBid(params: {
     if (actorRole === 'musico' && bid.status !== 'contraoferta_bar') {
       return {
         allowed: false,
-        reason: 'Solo podés enviar una contraoferta luego de recibir una contraoferta del bar.',
+        reason: 'Solo podés enviar una contraoferta luego de recibir una contraoferta del anfitrión.',
       };
     }
 
@@ -1429,7 +1429,7 @@ export function applyBidResponseTransition(params: {
         ? `Rechazada postulación de ${bid.musicianName} (${slotHours})`
         : `${bid.musicianName} rechazó contraoferta (${slotHours})`
       : actorRole === 'bar'
-      ? `Contraoferta del bar a ${bid.musicianName} (${slotHours})`
+      ? `Contraoferta del anfitrión a ${bid.musicianName} (${slotHours})`
       : `Contraoferta de ${bid.musicianName} (${slotHours})`;
 
   let updatedEvent: EventProposal | undefined;
@@ -1628,7 +1628,7 @@ export function applyPublishEventTransition(params: {
             actorName: target.venueName,
             cachetARS: b.proposedCachetARS,
             ...(b.cachetType ? { cachetType: b.cachetType } : {}),
-            note: 'Negociación anulada automáticamente porque el bar publicó el evento en cartelera.',
+            note: 'Negociación anulada automáticamente porque el anfitrión publicó el evento en cartelera.',
             createdAt: nowIso,
           },
         ],
@@ -1720,7 +1720,7 @@ export function applyCancelEventTransition(params: {
       return { ok: false, message: 'Solo el músico creador puede cancelar este evento directo.' };
     }
   } else if (actorVenueId && target.venueId !== actorVenueId) {
-    return { ok: false, message: 'No podés cancelar un evento de otro bar.' };
+    return { ok: false, message: 'No podés cancelar un evento de otro anfitrión.' };
   }
   if (isEventArchived(target, nowMs)) {
     return { ok: false, message: 'Los eventos archivados no se pueden modificar ni cancelar.' };
@@ -1751,10 +1751,10 @@ export function applyCancelEventTransition(params: {
             note: reason?.trim()
               ? isMusicianDirect
                 ? `El músico canceló el evento: ${reason.trim()}`
-                : `El bar canceló el evento: ${reason.trim()}`
+                : `El anfitrión canceló el evento: ${reason.trim()}`
               : isMusicianDirect
               ? 'El músico canceló este evento.'
-              : 'El bar canceló este evento.',
+              : 'El anfitrión canceló este evento.',
             createdAt: nowIso,
           },
         ],
@@ -1779,7 +1779,7 @@ export function applyCancelEventTransition(params: {
       ? `Evento cancelado: ${reason.trim()}`
       : isMusicianDirect
       ? 'La banda/músico canceló el evento'
-      : 'El bar canceló el evento',
+      : 'El anfitrión canceló el evento',
   };
 
   const nextEvents = eventProposals.map((ev) => (ev.id === eventId ? updatedEvent : ev));

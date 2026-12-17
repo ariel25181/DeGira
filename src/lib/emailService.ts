@@ -284,7 +284,7 @@ Detalles de tu reserva:
 - Personas: ${params.partySize}
 - Código de Acceso: ${params.qrTicketCode}
 
-Presentá el código QR adjunto en la puerta del bar para ingresar.
+Presentá el código QR adjunto en la puerta del espacio para ingresar.
 ¡Que disfrutes del show!
 
 Equipo DeGira`,
@@ -383,9 +383,9 @@ export function sendReviewReminderEmail(params: {
 }) {
   const roleText =
     params.role === 'espectador'
-      ? 'Contanos qué te pareció el recital, el bar y los artistas.'
+      ? 'Contanos qué te pareció el recital, el anfitrión y los artistas.'
       : params.role === 'musico'
-      ? 'Calificá la atención, sonido y coordinación técnica del bar.'
+      ? 'Calificá la atención, sonido y coordinación técnica del anfitrión.'
       : 'Calificá el profesionalismo y puntualidad de los músicos.';
 
   return saveEmailRecord({
@@ -443,7 +443,7 @@ Detalles:
 - Horario solicitado: ${params.slotTime}
 - Caché propuesto: ${cachetLabel}
 
-Entrá al Panel del Bar en "Mis Eventos" para aceptar, enviar contraoferta o rechazar.
+Entrá al Panel del Anfitrión en "Mis Eventos" para aceptar, enviar contraoferta o rechazar.
 
 Equipo DeGira`,
     type: 'proposal_to_bar',
@@ -591,8 +591,8 @@ export function sendEventCancelledEmail(params: {
     params.targetRole === 'musico'
       ? `Tu horario y compromiso para "${params.eventTitle}" quedaron liberados automáticamente.`
       : params.hadPaidTicket
-      ? `Tu reserva/entrada para "${params.eventTitle}" fue cancelada por el bar. Contactate con el local o administración para gestionar la devolución.`
-      : `Tu reserva gratuita para "${params.eventTitle}" fue cancelada por el bar.`;
+      ? `Tu reserva/entrada para "${params.eventTitle}" fue cancelada por el anfitrión. Contactate con el local o administración para gestionar la devolución.`
+      : `Tu reserva gratuita para "${params.eventTitle}" fue cancelada por el anfitrión.`;
 
   return saveEmailRecord({
     to: params.toEmail,
@@ -633,10 +633,10 @@ export function sendAdminUrgencyEmail(params: {
     senderRole: params.senderRole,
     senderEntityId: params.senderEntityId,
     fromEmail: params.senderEmail,
-    subject: `🚨 Urgencia de ${params.senderRole === 'bar' ? 'Bar' : 'Músico'} (${params.senderName}) — ${params.eventTitle}`,
+    subject: `🚨 Urgencia de ${params.senderRole === 'bar' ? 'Anfitrión' : 'Músico'} (${params.senderName}) — ${params.eventTitle}`,
     bodyText: `Solicitud urgente de cancelación / asistencia para el administrador de DeGira:
 
-- Perfil solicitante: ${params.senderRole === 'bar' ? 'Bar' : 'Músico'} — ${params.senderName}${
+- Perfil solicitante: ${params.senderRole === 'bar' ? 'Anfitrión' : 'Músico'} — ${params.senderName}${
       params.senderEmail ? ` (${params.senderEmail})` : ''
     }
 - Evento: ${params.eventTitle}
@@ -771,8 +771,8 @@ export function sendPostShowConfirmationEmails(params: {
 
 ${params.venueName} confirmó la realización de "${params.eventTitle}" (${params.eventDate}) una hora después de finalizado el show.
 
-- Estado informado por el bar: ${outcomeLabel}
-- Descripción / detalle del bar: "${params.description}"
+- Estado informado por el anfitrión: ${outcomeLabel}
+- Descripción / detalle del anfitrión: "${params.description}"
 - Monto estimado a liquidar al músico: $${musicianPayoutARS.toLocaleString('es-AR')}
 
 La liquidación por cuenta y orden ya quedó habilitada para transferencia desde DeGira.
@@ -782,20 +782,20 @@ Equipo DeGira`,
     })
   );
 
-  const adminBody = `Confirmación post-show enviada por el bar ${params.venueName}${
+  const adminBody = `Confirmación post-show enviada por el anfitrión ${params.venueName}${
     params.barCuit ? ` (CUIT ${params.barCuit})` : ''
   }:
 
 - Evento: ${params.eventTitle} (${params.eventDate})
 - Resultado informado: ${outcomeLabel}
-- Descripción obligatoria del bar: "${params.description}"
+- Descripción obligatoria del anfitrión: "${params.description}"
 
 Resumen de Custodia y Liquidación (Cuenta y Orden):
 - Recaudación bruta MP en custodia: $${grossCollectedARS.toLocaleString('es-AR')}
 - Devoluciones aplicadas: -$${refundsARS.toLocaleString('es-AR')}
 - Comisión DeGira (${PLATFORM_COMMISSION_PERCENT}%): $${commissionARS.toLocaleString('es-AR')}
 - A transferir a músico(s): $${musicianPayoutARS.toLocaleString('es-AR')}
-- A transferir al bar vendedor: $${barPayoutARS.toLocaleString('es-AR')}
+- A transferir al anfitrión vendedor: $${barPayoutARS.toLocaleString('es-AR')}
 
 Músicos participantes: ${params.musicians.map((m) => m.name).join(', ') || 'Sin banda asignada'}`;
 

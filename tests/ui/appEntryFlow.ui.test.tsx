@@ -39,7 +39,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
     screen.getByText('¿Cómo vas a ingresar a DeGira?');
 
     // Verify 3 options
-    screen.getByText('Soy Anfitrión de Bar');
+    screen.getByText('Soy Anfitrión');
     screen.getByText('Soy Músico o Banda');
     screen.getByText('Soy Público General');
   });
@@ -53,14 +53,17 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       );
     });
 
-    // Click "Soy Anfitrión de Bar"
+    // Click "Soy Anfitrión"
     await act(async () => {
-      fireEvent.click(screen.getByText('Soy Anfitrión de Bar'));
+      fireEvent.click(screen.getByText('Soy Anfitrión'));
     });
 
     // Should now be on Auth screen
     screen.getByText('Iniciar Sesión en DeGira');
-    screen.getByText('Anfitrión de Bar');
+    assert.ok(screen.getAllByText('Anfitrión').length >= 1);
+    assert.strictEqual(screen.queryByText(/Nube compartida/i), null);
+    assert.strictEqual(screen.queryByText(/demostración/i), null);
+    assert.strictEqual(screen.queryByText(/Modo Bar/i), null);
     screen.getByText('Ya tengo cuenta');
     screen.getByText('Crear nueva cuenta');
 
@@ -69,7 +72,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText('Crear nueva cuenta'));
     });
     screen.getByText('Crear tu Cuenta en DeGira');
-    screen.getByText('Nombre del Bar o Sala');
+    screen.getByText('Nombre del Espacio o Anfitrión');
 
     // Test back button returns to Role Selection
     await act(async () => {
@@ -88,7 +91,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
     });
 
     const roleChecks: Array<{ role: UserRole; buttonLabel: string }> = [
-      { role: 'bar', buttonLabel: 'Soy Anfitrión de Bar' },
+      { role: 'bar', buttonLabel: 'Soy Anfitrión' },
       { role: 'musico', buttonLabel: 'Soy Músico o Banda' },
       { role: 'espectador', buttonLabel: 'Soy Público General' },
     ];
@@ -137,28 +140,28 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
 
     // Use fast demo access to proceed to Tour
     await act(async () => {
-      fireEvent.click(screen.getByText(/Ingreso rápido de demostración/));
+      fireEvent.click(screen.getByText(/Ingreso rápido \(/));
     });
 
     // Guided Tour is displayed with screen-by-screen video & Spanish voice controls
     screen.getByText(/Tour Guiado: Músico o Banda/);
     screen.getByTestId('tour-video-player');
     screen.getByTestId('tour-voice-toggle');
-    screen.getByText(/Postulate a fechas de bares/, { selector: 'h3' });
+    screen.getByText(/Postulate a fechas de anfitriones/, { selector: 'h3' });
 
     // Step through the tour
     const nextBtn = screen.getByText('Siguiente paso');
     await act(async () => {
       fireEvent.click(nextBtn);
     });
-    screen.getByText(/Creá tu oportunidad para bares/, { selector: 'h3' });
+    screen.getByText(/Creá tu oportunidad para anfitriones/, { selector: 'h3' });
 
     // Test going backward in tour
     const prevBtn = screen.getByText('Anterior');
     await act(async () => {
       fireEvent.click(prevBtn);
     });
-    screen.getByText(/Postulate a fechas de bares/, { selector: 'h3' });
+    screen.getByText(/Postulate a fechas de anfitriones/, { selector: 'h3' });
 
     // Skip to finish or finish tour
     await act(async () => {
@@ -183,7 +186,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
       fireEvent.click(screen.getByText('Soy Músico o Banda'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByText(/Ingreso rápido de demostración/));
+      fireEvent.click(screen.getByText(/Ingreso rápido \(/));
     });
 
     const hideCheckbox = screen.getByTestId('tour-hide-checkbox') as HTMLInputElement;
@@ -213,10 +216,10 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByText('Soy Anfitrión de Bar'));
+      fireEvent.click(screen.getByText('Soy Anfitrión'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByText(/Ingreso rápido de demostración/));
+      fireEvent.click(screen.getByText(/Ingreso rápido \(/));
     });
 
     assert.strictEqual(completedRole, 'bar');
@@ -232,7 +235,7 @@ describe('OnboardingFlow Step-by-Step Flow', () => {
         </SessionProvider>
       );
     });
-    screen.getByText(/Tour Guiado: Anfitrión de Bar/);
+    screen.getByText(/Tour Guiado: Anfitrión/);
   });
 });
 
@@ -297,7 +300,7 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
 
     // Check modal contents (2 focused activities for Bar; Postulaciones is integrated in Mis Eventos)
     screen.getByText('Menú de Actividades');
-    screen.getByText('Modo Bar');
+    screen.getByText('Modo Anfitrión');
     screen.getByText('Mis Eventos & Estados');
     screen.getByText('Mi Cuenta');
     assert.strictEqual(screen.queryByText('Postulaciones de Músicos'), null);
@@ -332,7 +335,7 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
     });
 
     // Verify share elements are visible on Step 1
-    screen.getByText('¿Querés invitar a tu banda, colegas o un bar?');
+    screen.getByText('¿Querés invitar a tu banda, colegas o un anfitrión?');
     const shareBtns = screen.getAllByRole('button', { name: /Compartir/i });
     assert.ok(shareBtns.length >= 2, 'Should have header and card share buttons');
 

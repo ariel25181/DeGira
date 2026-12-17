@@ -293,7 +293,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
           >
             <span>
-              Bar {barAcceptedCurrent ? `✓ conforme con v${prop.currentVersion}` : 'pendiente de respuesta'}
+              Anfitrión {barAcceptedCurrent ? `✓ conforme con v${prop.currentVersion}` : 'pendiente de respuesta'}
             </span>
             <span className="text-slate-500" aria-hidden="true">·</span>
             <span>
@@ -325,7 +325,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             {prop.versions.map((ver) => (
               <div key={ver.version} className="text-slate-300 flex flex-wrap items-baseline gap-x-2">
                 <strong className="text-amber-400 font-mono">v{ver.version}</strong>
-                <span className="text-slate-400">({ver.actor === 'musico' ? 'Músico' : 'Bar'})</span>
+                <span className="text-slate-400">({ver.actor === 'musico' ? 'Músico' : 'Anfitrión'})</span>
                 <span>
                   {formatDateBA(ver.proposedDate)} {ver.proposedStartTime}–{ver.proposedEndTime}
                 </span>
@@ -389,7 +389,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
             {actorIsMusician && !isMusicianTurn && (
               <span className="min-h-[40px] px-3 py-1.5 rounded-lg bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Esperando respuesta del bar</span>
+                <span>Esperando respuesta del anfitrión</span>
               </span>
             )}
 
@@ -522,7 +522,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
           </p>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
             {mode === 'convocatorias_musico'
-              ? 'Usá el botón superior "Crear oportunidad para bares" para publicar fechas, horarios, demos y modalidad de pago.'
+              ? 'Usá el botón superior "Crear oportunidad para anfitriones" para publicar fechas, horarios, demos y modalidad de pago.'
               : mode === 'convocatorias_bar'
               ? 'Cuando los músicos publiquen oportunidades, aparecerán aquí para que elijas fecha, horario y modalidad de pago.'
               : 'Las propuestas y contraofertas de oportunidades aparecerán aquí.'}
@@ -743,7 +743,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                       <div>
                         Evento confirmado:{' '}
                         <strong className="text-white">{confirmedEvent?.title || opp.title}</strong> (
-                        {confirmedEvent?.venueName || 'Bar confirmado'}) · Estado:{' '}
+                        {confirmedEvent?.venueName || 'Anfitrión confirmado'}) · Estado:{' '}
                         <strong className="text-emerald-300">
                           {confirmedEvent?.status === 'publicada'
                             ? 'Publicada en Cartelera'
@@ -762,7 +762,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                         data-testid={`opp-confirmed-paid-bar-only-${opp.id}`}
                         className="px-3 py-1.5 rounded-lg bg-cyan-950/50 border border-cyan-500/30 text-[11px] text-cyan-200 font-semibold"
                       >
-                        Solo el bar puede publicar eventos pagos en Cartelera bajo Cuenta y Orden.
+                        Solo el anfitrión puede publicar eventos pagos en Cartelera bajo Cuenta y Orden.
                       </div>
                     )}
 
@@ -819,14 +819,14 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                           handleFeedback(
                             res.ok,
                             res.ok
-                              ? `"${opp.title}" quedó publicada para bares habilitados.`
+                              ? `"${opp.title}" quedó publicada para anfitriones habilitados.`
                               : res.message || 'No se pudo publicar.'
                           );
                         }}
                         className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        <span>Publicar para bares</span>
+                        <span>Publicar para anfitriones</span>
                       </button>
                     )}
 
@@ -953,7 +953,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                 {oppProposals.length > 0 && (
                   <div className="pt-3 border-t border-slate-800 space-y-2.5">
                     <div className="text-xs font-bold text-slate-200">
-                      Propuestas de bares ({oppProposals.length})
+                      Propuestas de anfitriones ({oppProposals.length})
                     </div>
                     <div className="space-y-2.5">
                       {oppProposals.map((p) => renderProposalRow(opp, p))}

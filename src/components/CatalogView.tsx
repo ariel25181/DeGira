@@ -158,7 +158,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     reservation?: PublicEventReservation;
   } | null>(null);
 
-  // Modal para consultar reseñas del bar, últimos 10 eventos y músicos
+  // Modal para consultar reseñas del anfitrión, últimos 10 eventos y músicos
   const [inspectingVenueEvent, setInspectingVenueEvent] = useState<EventProposal | null>(null);
   const [reviewModalTab, setReviewModalTab] = useState<
     'venue_reviews' | 'last_10_events' | 'musician_reviews'
@@ -662,7 +662,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 setReviewModalTab('venue_reviews');
               }}
               className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
-              title="Consultar reseñas del bar, últimos 10 eventos y músicos que participaron"
+              title="Consultar reseñas del anfitrión, últimos 10 eventos y músicos que participaron"
             >
               <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
               <span>Reseñas & Info</span>
@@ -726,7 +726,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {
               id: 'catalog-venue-select',
               testId: 'catalog-venue-select',
-              label: 'Local / Bar',
+              label: 'Anfitrión / Espacio',
               value: catalogCascade.effectiveVenueId,
               onChange: (val) => {
                 setSelectedVenueId(val);
@@ -755,7 +755,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 Todavía no hay eventos publicados en cartelera.
               </p>
               <p className="text-xs text-slate-400">
-                Cuando un bar publique una fecha confirmada va a aparecer acá.
+                Cuando un anfitrión publique una fecha confirmada va a aparecer acá.
               </p>
             </>
           ) : (
@@ -989,7 +989,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   }}
                   className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs transition-colors"
                 >
-                  Reseñas del Bar
+                  Reseñas del Anfitrión
                 </button>
                 {!isAgotada && (
                   <button
@@ -1154,7 +1154,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       <strong className="text-white text-right">{reservingEvent.title}</strong>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Horario del Bar:</span>
+                      <span className="text-slate-400">Horario del Anfitrión:</span>
                       <span className="text-slate-200 font-medium text-right">
                         {formatDateBA(reservingEvent.date)} · {reservingEvent.startTime} a{' '}
                         {reservingEvent.endTime} hs
@@ -1349,7 +1349,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    ⭐ Reseñas del Bar ({targetVenue?.reviews.length || 0})
+                    ⭐ Reseñas del Anfitrión ({targetVenue?.reviews.length || 0})
                   </button>
                   <button
                     onClick={() => setReviewModalTab('last_10_events')}
@@ -1442,11 +1442,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
                         <div className="space-y-2.5">
                           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Opiniones verificadas del bar:
+                            Opiniones verificadas del anfitrión:
                           </span>
                           {targetVenueRep.reviews.length === 0 ? (
                             <p className="text-xs text-slate-400 italic p-4 bg-slate-950/60 rounded-xl border border-slate-800">
-                              Este bar no posee reseñas anteriores registradas.
+                              Este anfitrión no posee reseñas anteriores registradas.
                             </p>
                           ) : (
                             targetVenueRep.reviews.map((rev) => (
@@ -1589,7 +1589,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                             {m.reviews.length > 0 && (
                               <div className="space-y-1.5 pt-1.5 border-t border-slate-800">
                                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                                  Reseñas recientes de bares:
+                                  Reseñas recientes de anfitriones:
                                 </span>
                                 {m.reviews.slice(0, 2).map((r) => (
                                   <div
@@ -1631,7 +1631,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-1.5"
                   >
                     <Ticket className="w-4 h-4" />
-                    <span>Reservar Mesa en este Bar</span>
+                    <span>Reservar en este Espacio</span>
                   </button>
                 </div>
               </div>

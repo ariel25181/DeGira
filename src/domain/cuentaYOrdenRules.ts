@@ -133,7 +133,7 @@ export const AIRBNB_POLICY_DETAILS: Record<
     rules: [
       '100% de reembolso si cancelás al menos 24 horas antes del inicio del show.',
       '0% de reembolso dentro de las últimas 24 horas previas al show.',
-      '100% de reembolso automático si el bar cancela o reprograma el evento.',
+      '100% de reembolso automático si el anfitrión cancela o reprograma el evento.',
     ],
   },
   moderada: {
@@ -144,7 +144,7 @@ export const AIRBNB_POLICY_DETAILS: Record<
       '100% de reembolso hasta 5 días antes del show (o dentro de las 24 h de la compra si faltan +72 h).',
       '50% de reembolso si cancelás entre 5 días y 24 horas antes del show.',
       '0% de reembolso dentro de las últimas 24 horas previas al show.',
-      '100% de reembolso automático si el bar cancela o reprograma el evento.',
+      '100% de reembolso automático si el anfitrión cancela o reprograma el evento.',
     ],
   },
   estricta: {
@@ -155,7 +155,7 @@ export const AIRBNB_POLICY_DETAILS: Record<
       '100% de reembolso hasta 7 días antes del show (o dentro de las 24 h de la compra si faltan +72 h).',
       '50% de reembolso si cancelás entre 7 días y 48 horas antes del show.',
       '0% de reembolso dentro de las últimas 48 horas previas al show.',
-      '100% de reembolso automático si el bar cancela o reprograma el evento.',
+      '100% de reembolso automático si el anfitrión cancela o reprograma el evento.',
     ],
   },
 };
@@ -196,7 +196,7 @@ export function calculateAirbnbTicketRefund(input: RefundCalculationInput): Refu
       refundPercent: 100,
       refundAmountARS: total,
       penaltyAmountARS: 0,
-      ruleApplied: 'Cancelación por el bar: reembolso total 100%',
+      ruleApplied: 'Cancelación por el anfitrión: reembolso total 100%',
     };
   }
 
@@ -278,7 +278,7 @@ export function canMusicianUseEntryMode(
     return {
       ok: false,
       reason:
-        'Solo los bares pueden crear y publicar eventos con entrada paga. Los músicos solo pueden publicar eventos gratuitos o a la gorra ($ 0).',
+        'Solo los anfitriones pueden crear y publicar eventos con entrada paga. Los músicos solo pueden publicar eventos gratuitos o a la gorra ($ 0).',
     };
   }
   if (entryMode && entryMode !== 'a_la_gorra' && entryMode !== 'gratuita') {
@@ -301,11 +301,11 @@ export function canBarPublishEventToCartelera(params: {
   const errors: string[] = [];
 
   if (params.creatorRole === 'musico') {
-    errors.push('Solo los bares pueden publicar eventos pagos en cartelera bajo mandato por cuenta y orden.');
+    errors.push('Solo los anfitriones pueden publicar eventos pagos en cartelera bajo mandato por cuenta y orden.');
   }
 
   if (params.publicEntryMode !== 'paga') {
-    errors.push('El bar solo puede publicar en cartelera propuestas con entrada paga (mayor a $ 0).');
+    errors.push('El anfitrión solo puede publicar en cartelera propuestas con entrada paga (mayor a $ 0).');
   }
 
   if (!Number.isFinite(Number(params.ticketPriceARS)) || Number(params.ticketPriceARS) <= 0) {
@@ -644,13 +644,13 @@ export function validateVenueAirbnbOnboarding(
   const errors: string[] = [];
 
   if (!String(input.ownerFullName || '').trim() || String(input.ownerFullName || '').trim().length < 3) {
-    errors.push('Falta nombre y apellido del titular responsable del bar.');
+    errors.push('Falta nombre y apellido del titular responsable del anfitrión.');
   }
   if (normalizeDigits(input.ownerDni).length < 7) {
-    errors.push('Falta DNI válido del titular responsable del bar (mín. 7 dígitos).');
+    errors.push('Falta DNI válido del titular responsable del anfitrión (mín. 7 dígitos).');
   }
   if (normalizeDigits(input.ownerPhone).length < 8) {
-    errors.push('Falta teléfono / WhatsApp de contacto del titular del bar.');
+    errors.push('Falta teléfono / WhatsApp de contacto del titular del anfitrión.');
   }
   const rawCuit = String(input.cuit || '').trim();
   if (rawCuit && !isValidCuitOrCuil(rawCuit)) {
@@ -661,17 +661,17 @@ export function validateVenueAirbnbOnboarding(
     errors.push('Punto de venta inválido (1 a 5 dígitos, ej: 0001).');
   }
   if (input.payoutAccountType === 'banco' && !String(input.payoutBankName || '').trim()) {
-    errors.push('Ingresá el nombre del banco o entidad bancaria del bar.');
+    errors.push('Ingresá el nombre del banco o entidad bancaria del anfitrión.');
   }
   if (!isValidCbuOrAlias(input.payoutCbuOrAlias)) {
     errors.push(
       input.payoutAccountType === 'banco'
-        ? 'Falta CBU (22 dígitos) o Alias bancario válido del bar para liquidaciones.'
-        : 'Falta CVU (22 dígitos) o Alias de Mercado Pago válido del bar para liquidaciones.'
+        ? 'Falta CBU (22 dígitos) o Alias bancario válido del anfitrión para liquidaciones.'
+        : 'Falta CVU (22 dígitos) o Alias de Mercado Pago válido del anfitrión para liquidaciones.'
     );
   }
   if (!String(input.payoutHolderName || '').trim()) {
-    errors.push('Falta titular de la cuenta del bar.');
+    errors.push('Falta titular de la cuenta del anfitrión.');
   }
   if (!input.defaultCancellationPolicy) {
     errors.push('Seleccioná una política de cancelación para las entradas.');
@@ -738,7 +738,7 @@ export function validateMusicianTrustProfile(
     errors.push('Ingresá un enlace verificable de Spotify, YouTube, Instagram o portfolio musical.');
   }
   if (!String(input.technicalRiderSummary || '').trim() || String(input.technicalRiderSummary || '').trim().length < 5) {
-    errors.push('Completá un resumen de formación / rider técnico para confianza del bar.');
+    errors.push('Completá un resumen de formación / rider técnico para confianza del anfitrión.');
   }
   if (!input.payoutAccountType) {
     errors.push('Elegí el tipo de cuenta de cobro (Mercado Pago o Banco).');
@@ -1000,7 +1000,7 @@ export function computeCuentaYOrdenSettlement(params: {
     return {
       canSettle: false,
       lockReason:
-        'Liquidación bloqueada: 1 h después del show el bar debe confirmar en la app si finalizó correctamente y cargar una descripción.',
+        'Liquidación bloqueada: 1 h después del show el anfitrión debe confirmar en la app si finalizó correctamente y cargar una descripción.',
       grossCollectedARS: gross,
       refundsARS: refunds,
       netCustodyARS,
@@ -1041,8 +1041,8 @@ export function computeCuentaYOrdenSettlement(params: {
   }
   transferInstructions.push({
     recipientRole: 'bar',
-    recipientName: params.barName || 'Local / Bar vendedor',
-    cbuOrAlias: params.barPayout?.cbuOrAlias || 'Pendiente de carga por el bar',
+    recipientName: params.barName || 'Anfitrión',
+    cbuOrAlias: params.barPayout?.cbuOrAlias || 'Pendiente de carga por el anfitrión',
     holderName: params.barPayout?.holderName || params.barName || 'Titular pendiente',
     taxId: params.barPayout?.cuit,
     amountARS: barPayoutARS,

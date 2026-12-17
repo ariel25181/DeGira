@@ -163,7 +163,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const tourSteps: TourStep[] = TOUR[audienceKey] || TOUR.musico;
   const visibleTestAccounts = TEST_ACCOUNTS.filter((acc) => acc.role === selectedRole);
   const selectedRoleLabel =
-    selectedRole === 'bar' ? 'Bar' : selectedRole === 'musico' ? 'Músico' : 'Público';
+    selectedRole === 'bar' ? 'Anfitrión' : selectedRole === 'musico' ? 'Músico' : 'Público';
 
   const completeStep2 = (resolvedRole: UserRole) => {
     if (!shouldShowTourOnOnboarding(startAtTour)) {
@@ -489,7 +489,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   {cloudSyncStatus === 'checking'
                     ? 'Verificando sesión…'
                     : cloudSyncStatus === 'syncing'
-                    ? 'Sincronizando nube compartida…'
+                    ? 'Sincronizando datos…'
                     : firebaseUser && cloudSyncStatus === 'connected'
                     ? `Nube sincronizada • ${firebaseUser.email || 'Google'}`
                     : firebaseUser && cloudSyncStatus === 'error'
@@ -538,7 +538,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 ¿Cómo vas a ingresar a DeGira?
               </h1>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-                Elegí tu perfil para personalizar la cartelera, convocatorias de bares y opciones de navegación.
+                Elegí tu perfil para personalizar la cartelera, convocatorias de anfitriones y opciones de navegación.
               </p>
             </div>
 
@@ -581,14 +581,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-rose-300 transition-colors leading-snug">
-                      Soy Anfitrión de Bar
+                      Soy Anfitrión
                     </h2>
                     <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
-                      Locales
+                      Espacios
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                    Tengo un bar, restaurante o sala en Buenos Aires y quiero programar bandas en vivo, publicar convocatorias y gestionar pagos protegidos.
+                    Tengo un espacio, sala o local en Buenos Aires y quiero programar bandas en vivo, publicar convocatorias y gestionar pagos protegidos.
                   </p>
                 </div>
                 <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 group-hover:text-rose-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
@@ -654,7 +654,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>¿Querés invitar a tu banda, colegas o un bar?</span>
+                      <span>¿Querés invitar a tu banda, colegas o un anfitrión?</span>
                     </p>
                     <p className="text-[11px] text-slate-400">
                       Compartí el enlace por WhatsApp, Telegram, X o código QR
@@ -717,7 +717,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 {selectedRole === 'musico' && <Music className="w-3.5 h-3.5 text-amber-400" />}
                 {selectedRole === 'espectador' && <Ticket className="w-3.5 h-3.5 text-cyan-400" />}
                 <span className="font-bold">
-                  {selectedRole === 'bar' ? 'Anfitrión de Bar' : selectedRole === 'musico' ? 'Músico o Banda' : 'Público General'}
+                  {selectedRole === 'bar' ? 'Anfitrión' : selectedRole === 'musico' ? 'Músico o Banda' : 'Público General'}
                 </span>
               </div>
             </div>
@@ -764,7 +764,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               {authMode === 'signup' && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-200 mb-1">
-                    {selectedRole === 'bar' ? 'Nombre del Bar o Sala' : selectedRole === 'musico' ? 'Nombre Artístico / Banda' : 'Nombre Completo'}
+                    {selectedRole === 'bar' ? 'Nombre del Espacio o Anfitrión' : selectedRole === 'musico' ? 'Nombre Artístico / Banda' : 'Nombre Completo'}
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
@@ -773,7 +773,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     <input
                       type="text"
                       required={authMode === 'signup'}
-                      placeholder={selectedRole === 'bar' ? 'Ej: Bar Test 1' : selectedRole === 'musico' ? 'Ej: Músico Test 1' : 'Ej: Usuario Público 1'}
+                      placeholder={selectedRole === 'bar' ? 'Ej: Mi Espacio Cultural' : selectedRole === 'musico' ? 'Ej: Músico Test 1' : 'Ej: Usuario Público 1'}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none transition-colors"
@@ -899,76 +899,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   onClick={handleGuestOrDemoAccess}
                   className="text-xs text-amber-400 hover:text-amber-300 font-semibold transition-colors"
                 >
-                  ⚡ Ingreso rápido de demostración ({selectedRole === 'bar' ? 'Modo Bar' : 'Modo Músico'})
+                  ⚡ Ingreso rápido ({selectedRole === 'bar' ? 'Anfitrión' : 'Músico'})
                 </button>
               )}
             </div>
-
-            {/* Cloud Sync between multiple phones (Google / Firebase) */}
-            {connectCloudWithGoogle && (
-              <div
-                className={`p-3 rounded-2xl border text-xs space-y-2 ${
-                  firebaseUser && cloudSyncStatus === 'connected'
-                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
-                    : cloudSyncStatus === 'error'
-                    ? 'bg-rose-950/30 border-rose-500/30 text-rose-200'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {cloudSyncStatus === 'checking' || cloudSyncStatus === 'syncing' ? (
-                      <Loader2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />
-                    ) : firebaseUser && cloudSyncStatus === 'connected' ? (
-                      <Cloud className="w-4 h-4 text-emerald-400 shrink-0" />
-                    ) : (
-                      <CloudOff className={`w-4 h-4 shrink-0 ${cloudSyncStatus === 'error' ? 'text-amber-400' : 'text-slate-400'}`} />
-                    )}
-                    <div className="min-w-0">
-                      <div className="font-bold text-[11px] leading-tight text-white">
-                        {cloudSyncStatus === 'checking'
-                          ? 'Verificando sesión…'
-                          : firebaseUser && cloudSyncStatus === 'connected'
-                          ? 'Nube compartida conectada'
-                          : firebaseUser && cloudSyncStatus === 'error'
-                          ? 'Sin conexión con la nube'
-                          : 'Sincronizá eventos entre celulares'}
-                      </div>
-                      <div className="text-[10px] text-slate-400 truncate">
-                        {cloudSyncStatus === 'checking'
-                          ? 'Comprobando tu conexión con Google'
-                          : firebaseUser && cloudSyncStatus === 'connected'
-                          ? `${firebaseUser.email || 'Cuenta Google'} • Bares y músicos ven los mismos datos`
-                          : firebaseUser && cloudSyncStatus === 'error'
-                          ? `${firebaseUser.email || 'Cuenta Google'} • Modo local activo hasta recuperar red`
-                          : 'Conectá Google para compartir eventos y postulaciones con otros dispositivos'}
-                      </div>
-                    </div>
-                  </div>
-                  {cloudSyncStatus === 'checking' ? null : !firebaseUser ? (
-                    <button
-                      type="button"
-                      onClick={() => void connectCloudWithGoogle?.()}
-                      disabled={cloudSyncStatus === 'syncing'}
-                      className="px-3 py-1.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px] shrink-0 transition-all disabled:opacity-50"
-                    >
-                      Conectar Nube
-                    </button>
-                  ) : cloudSyncStatus === 'error' && retryCloudSync ? (
-                    <button
-                      type="button"
-                      onClick={() => void retryCloudSync?.()}
-                      className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 transition-all"
-                    >
-                      Reintentar
-                    </button>
-                  ) : null}
-                </div>
-                {cloudSyncError && (
-                  <p className="text-[10px] text-rose-400 leading-snug">{cloudSyncError}</p>
-                )}
-              </div>
-            )}
 
             {/* DIRECTORY OF TEST ACCOUNTS FILTERED BY SELECTED ROLE */}
             <div className="pt-3 border-t border-slate-800 space-y-2.5">
@@ -1013,7 +947,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                                 : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                             }`}
                           >
-                            {acc.role === 'bar' ? 'Bar' : acc.role === 'musico' ? 'Músico' : 'Público'}
+                            {acc.role === 'bar' ? 'Anfitrión' : acc.role === 'musico' ? 'Músico' : 'Público'}
                           </span>
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono break-all sm:truncate">
@@ -1057,7 +991,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <p className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">
-                    Tour Guiado: {selectedRole === 'bar' ? 'Anfitrión de Bar' : selectedRole === 'musico' ? 'Músico o Banda' : 'Público General'}
+                    Tour Guiado: {selectedRole === 'bar' ? 'Anfitrión' : selectedRole === 'musico' ? 'Músico o Banda' : 'Público General'}
                   </span>
                 </p>
                 <p className="text-xs text-slate-400">
@@ -1077,7 +1011,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
               {(
                 [
-                  { role: 'bar', label: 'Bar / Local' },
+                  { role: 'bar', label: 'Anfitrión' },
                   { role: 'musico', label: 'Músico' },
                   { role: 'publico', label: 'Público' },
                 ] as const

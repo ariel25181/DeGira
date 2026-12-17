@@ -153,7 +153,7 @@ describe('Direct Events (Sin convocatoria), 5-business-day conversion, and SignO
       fireEvent.click(screen.getByTestId('nav-convocatorias'));
     });
 
-    const convertBtn = screen.getByRole('button', { name: /Convocar bares \(Propuestas\)/i });
+    const convertBtn = screen.getByRole('button', { name: /Convocar anfitriones \(Propuestas\)/i });
     await act(async () => {
       fireEvent.click(convertBtn);
     });
@@ -421,7 +421,7 @@ describe('Direct Events (Sin convocatoria), 5-business-day conversion, and SignO
       fireEvent.click(screen.getByTestId('create-event-pct-beneficiary-bar'));
     });
     const barPctSummary = screen.getByTestId('create-event-pct-summary');
-    assert.match(barPctSummary.textContent || '', /para el bar/i);
+    assert.match(barPctSummary.textContent || '', /para el anfitrión/i);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('bar-create-event-submit'));
@@ -468,14 +468,14 @@ describe('Direct Events (Sin convocatoria), 5-business-day conversion, and SignO
     });
 
     const bidSummary = screen.getByTestId('musician-bid-summary');
-    assert.match(bidSummary.textContent || '', /para el bar/i);
+    assert.match(bidSummary.textContent || '', /para el anfitrión/i);
     assert.doesNotMatch(bidSummary.textContent || '', /\$\s*0\b/);
     const agreeCard = screen.getByTestId('cachet-mode-agree');
-    assert.match(agreeCard.textContent || '', /para el bar/i);
+    assert.match(agreeCard.textContent || '', /para el anfitrión/i);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
-    screen.getByText(/¡Propuesta enviada al bar!/i);
+    screen.getByText(/¡Propuesta enviada al anfitrión!/i);
   });
 });

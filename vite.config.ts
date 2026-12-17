@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: 'degira-pwa-v1',
-          name: 'DeGira - Red de Música en Vivo & Bares de Buenos Aires',
+          name: 'DeGira - Red de Música en Vivo & Anfitriones de Buenos Aires',
           short_name: 'DeGira',
-          description: 'App para conectar bares, restaurantes y bandas en Buenos Aires: convocatorias, fechas libres, cartelera y reservas.',
+          description: 'App para conectar anfitriones, espacios y bandas en Buenos Aires: convocatorias, fechas libres, cartelera y reservas.',
           theme_color: '#0f172a',
           background_color: '#020617',
           display: 'standalone',

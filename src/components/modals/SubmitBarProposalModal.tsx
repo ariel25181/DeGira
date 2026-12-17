@@ -492,7 +492,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
                     <span>No tenés un local registrado en tu cuenta</span>
                   </div>
                   <p className="text-[11px] text-rose-300">
-                    Todo bar debe asociar un local concreto propio antes de enviar una propuesta.
+                    Todo anfitrión debe asociar un espacio concreto propio antes de enviar una propuesta.
                   </p>
                 </div>
               ) : (
@@ -669,7 +669,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
               placeholder={
                 mode === 'counter'
                   ? role === 'musico'
-                    ? 'Ej: Acepto la fecha y el bar, propongo ajustar el pago...'
+                    ? 'Ej: Acepto la fecha y el espacio, propongo ajustar el pago...'
                     : 'Ej: Podemos ofrecer esta alternativa de pago'
                   : 'Ej: Nos encantaría recibirlos en esta fecha'
               }
@@ -682,7 +682,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           <p className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-xl px-3 py-2">
             {role === 'bar'
               ? 'Al enviar, la propuesta vuelve al músico creador para que revise y apruebe definitivamente o contraproponga.'
-              : 'Al contraproponer, el bar podrá aceptar o ajustar el pago, y luego vos tendrás la aprobación final del evento.'}
+              : 'Al contraproponer, el anfitrión podrá aceptar o ajustar el pago, y luego vos tendrás la aprobación final del evento.'}
           </p>
 
           {formError && (

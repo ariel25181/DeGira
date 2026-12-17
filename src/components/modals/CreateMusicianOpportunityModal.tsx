@@ -178,7 +178,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
       publicEntryMode === 'gratuita' ? 'gratuita' : 'a_la_gorra';
     const check = canMusicianUseEntryMode(safeEntryMode, 0);
     if (!check.ok) {
-      setFormError(check.reason || 'Solo los bares pueden crear propuestas con entrada paga.');
+      setFormError(check.reason || 'Solo los anfitriones pueden crear propuestas con entrada paga.');
       return;
     }
 
@@ -222,7 +222,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             </div>
             <div className="min-w-0">
               <h2 id="create-opp-modal-title" className="text-base font-bold text-white truncate">
-                Crear oportunidad para bares
+                Crear oportunidad para anfitriones
               </h2>
               <p className="text-xs text-slate-400 truncate">
                 {currentMusician?.stageName || 'Músico'} · Propuesta simple de fechas y modalidad de pago
@@ -251,7 +251,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               data-testid="opp-prefill-banner"
               className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-300"
             >
-              Prellenado desde tu evento directo <strong className="text-white">"{initialDraft.title}"</strong> para recibir propuestas de bares.
+              Prellenado desde tu evento directo <strong className="text-white">"{initialDraft.title}"</strong> para recibir propuestas de anfitriones.
             </div>
           )}
           {/* 1 & 2. Título del evento + Cantidad de músicos */}
@@ -366,7 +366,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             >
               <div className="space-y-0.5 min-w-0">
                 <div className="text-[11px] font-semibold text-slate-400">
-                  5. Tu perfil y calificaciones visibles para bares
+                  5. Tu perfil y calificaciones visibles para anfitriones
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <strong className="text-white">{currentMusician.stageName}</strong>
@@ -548,10 +548,10 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             </div>
           </div>
 
-          {/* 7. Modalidad de pago a proponer al bar (simplificada) */}
+          {/* 7. Modalidad de pago a proponer al anfitrión (simplificada) */}
           <div className="space-y-1.5">
             <span className="block text-xs font-semibold text-slate-200">
-              7. Modalidad de pago a proponer al bar
+              7. Modalidad de pago a proponer al anfitrión
             </span>
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
@@ -594,7 +594,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               className="min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <Send className="w-4 h-4" />
-              <span>Publicar para bares</span>
+              <span>Publicar para anfitriones</span>
             </button>
           </div>
         </form>

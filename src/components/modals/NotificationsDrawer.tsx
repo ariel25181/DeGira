@@ -266,7 +266,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 <Mail className="w-10 h-10 text-slate-700 mx-auto" />
                 <p className="text-sm text-slate-300 font-medium">No hay emails despachados aún</p>
                 <p className="text-xs text-slate-500">
-                  Cada acción clave genera un email (Pase QR, aviso al bar, feedback 360°, etc.).
+                  Cada acción clave genera un email (Pase QR, aviso al anfitrión, feedback 360°, etc.).
                 </p>
               </div>
             ) : selectedEmail ? (

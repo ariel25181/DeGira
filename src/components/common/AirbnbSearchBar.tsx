@@ -68,7 +68,7 @@ export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Empezá tu búsqueda · show, bar o barrio..."
+            placeholder="Empezá tu búsqueda · show, anfitrión o barrio..."
             aria-label="Buscar shows en cartelera"
             className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-400 font-medium focus:outline-none"
           />

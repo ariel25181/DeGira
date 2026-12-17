@@ -29,7 +29,7 @@ export const DEFAULT_OPPORTUNITY_TIMEZONE = 'America/Argentina/Buenos_Aires';
 
 export const OPPORTUNITY_STATUS_LABELS: Record<MusicianOpportunityStatus, string> = {
   borrador: 'Borrador',
-  publicada: 'Publicada para bares',
+  publicada: 'Publicada para anfitriones',
   con_propuestas: 'Con propuestas',
   en_negociacion: 'En negociación',
   propuesta_seleccionada: 'Propuesta seleccionada',
@@ -44,11 +44,11 @@ export const OPPORTUNITY_STATUS_LABELS: Record<MusicianOpportunityStatus, string
 export const BAR_PROPOSAL_STATUS_LABELS: Record<BarProposalStatus, string> = {
   enviada: 'Propuesta enviada',
   contraoferta_musico: 'Contraoferta del músico',
-  contraoferta_bar: 'Contraoferta del bar',
+  contraoferta_bar: 'Contraoferta del anfitrión',
   aceptada_parcial: 'Aceptación pendiente de contraparte',
   confirmada: 'Confirmada bilateralmente',
   rechazada: 'Rechazada',
-  retirada: 'Retirada por el bar',
+  retirada: 'Retirada por el anfitrión',
   no_disponible: 'No disponible (slot ocupado)',
   vencida: 'Vencida',
 };
@@ -58,7 +58,7 @@ export const REMUNERATION_MODE_LABELS: Record<RemunerationMode, string> = {
   a_la_gorra: 'A la gorra',
   porcentaje_entradas: 'Porcentaje de entradas',
   mixto: 'Modelo mixto',
-  a_definir: 'A definir con el bar',
+  a_definir: 'A definir con el anfitrión',
 };
 
 export const CALCULATION_BASE_LABELS: Record<PercentageCalculationBase, string> = {
@@ -391,7 +391,7 @@ export function validateEconomicTerms(params: {
             valid: false,
             reason:
               phase === 'proposal_submit'
-                ? 'La propuesta del bar debe indicar un porcentaje concreto de entradas.'
+                ? 'La propuesta del anfitrión debe indicar un porcentaje concreto de entradas.'
                 : 'No se puede confirmar el acuerdo mientras el porcentaje siga pendiente de negociación.',
           };
         }
@@ -454,7 +454,7 @@ export function validateEconomicTerms(params: {
     } else if (mode === 'porcentaje_entradas') {
       return {
         valid: false,
-        reason: 'Configurá el porcentaje de entradas o marcá "Porcentaje a negociar entre músico y bar".',
+        reason: 'Configurá el porcentaje de entradas o marcá "Porcentaje a negociar entre músico y anfitrión".',
       };
     }
   }
@@ -467,7 +467,7 @@ function formatBeneficiaryDisplayName(party?: string, label?: string): string {
   if (custom) return custom;
   const normalized = (party || 'musico').trim().toLowerCase();
   if (normalized === 'bar' || normalized === 'anfitrion' || normalized === 'anfitrión') {
-    return 'el bar';
+    return 'el anfitrión';
   }
   if (normalized === 'musico' || normalized === 'músico') {
     return 'el músico';
@@ -480,7 +480,7 @@ export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
   const parts: string[] = [];
 
   if (terms.remunerationMode === 'a_definir') {
-    return 'A definir con el bar';
+    return 'A definir con el anfitrión';
   }
   if (terms.remunerationMode === 'a_la_gorra') {
     return 'A la gorra';
@@ -496,7 +496,7 @@ export function formatEconomicTermsSummary(terms?: EconomicTerms): string {
       parts.push(`% de entradas para ${primaryName} (a negociar)`);
     } else if (!pct.additionalShares || pct.additionalShares.length === 0) {
       if (primaryParty === 'bar' || primaryParty === 'anfitrion' || primaryParty === 'anfitrión') {
-        parts.push(`${pct.percentage}% de entradas para el bar`);
+        parts.push(`${pct.percentage}% de entradas para el anfitrión`);
       } else if (primaryParty === 'musico' || primaryParty === 'músico') {
         parts.push(`${pct.percentage}% de entradas para el músico`);
       } else {
@@ -922,7 +922,7 @@ export function createMusicianOpportunityState(params: {
         actorRole: 'musico',
         actorId: input.musicianId,
         actorName: input.musicianName,
-        action: input.publishImmediately ? 'Oportunidad creada y publicada para bares' : 'Oportunidad guardada como borrador',
+        action: input.publishImmediately ? 'Oportunidad creada y publicada para anfitriones' : 'Oportunidad guardada como borrador',
         newStatus: initialStatus,
         newCachetARS: normalizedTerms.fixedCachetARS,
         newPercentage: normalizedTerms.percentageConfig?.percentage ?? null,
@@ -983,7 +983,7 @@ export function publishMusicianOpportunityTransition(params: {
           actorRole: 'musico',
           actorId: actorMusicianId,
           actorName,
-          action: 'Oportunidad publicada para bares',
+          action: 'Oportunidad publicada para anfitriones',
           previousStatus: opportunity.status,
           newStatus: 'publicada',
           nowIso,
@@ -1176,7 +1176,7 @@ export function submitBarProposalTransition(params: {
   if (!venue || !venue.id || !ownedVenueIds.has(venue.id)) {
     return {
       ok: false,
-      reason: 'Debés seleccionar un local propio perteneciente a tu cuenta de bar.',
+      reason: 'Debés seleccionar un local propio perteneciente a tu cuenta de anfitrión.',
     };
   }
 
@@ -1412,7 +1412,7 @@ export function counterBarProposalTransition(params: {
     return { ok: false, reason: 'Solo el músico creador de la oportunidad puede contraofertar.' };
   }
   if (actor === 'bar' && proposal.barOwnerId !== actorId) {
-    return { ok: false, reason: 'Solo el bar emisor de la propuesta puede contraofertar.' };
+    return { ok: false, reason: 'Solo el anfitrión emisor de la propuesta puede contraofertar.' };
   }
 
   if (isTerminalOpportunityStatus(opportunity.status)) {
@@ -1437,7 +1437,7 @@ export function counterBarProposalTransition(params: {
   if (actor === 'musico' && proposal.status === 'contraoferta_musico') {
     return {
       ok: false,
-      reason: 'Ya enviaste una contraoferta; esperá la respuesta del bar.',
+      reason: 'Ya enviaste una contraoferta; esperá la respuesta del anfitrión.',
     };
   }
   if (actor === 'bar' && (proposal.status === 'enviada' || proposal.status === 'contraoferta_bar')) {
@@ -1460,7 +1460,7 @@ export function counterBarProposalTransition(params: {
     return {
       ok: false,
       reason:
-        'Solo los bares pueden definir entradas pagas para publicar en cartelera. Como músico solo podés proponer eventos gratuitos o a la gorra ($ 0).',
+        'Solo los anfitriones pueden definir entradas pagas para publicar en cartelera. Como músico solo podés proponer eventos gratuitos o a la gorra ($ 0).',
     };
   }
 
@@ -1659,7 +1659,7 @@ export function withdrawBarProposalTransition(params: {
 } {
   const { opportunity, proposal, barOwnerId, actorName, reason, nowMs = Date.now() } = params;
   if (proposal.barOwnerId !== barOwnerId) {
-    return { ok: false, reason: 'Solo el bar propietario puede retirar su propuesta.' };
+    return { ok: false, reason: 'Solo el anfitrión propietario puede retirar su propuesta.' };
   }
   if (proposal.status === 'confirmada') {
     return { ok: false, reason: 'No se puede retirar una propuesta ya confirmada.' };
@@ -1668,7 +1668,7 @@ export function withdrawBarProposalTransition(params: {
     return { ok: false, reason: 'La propuesta ya fue retirada.' };
   }
   const nowIso = new Date(nowMs).toISOString();
-  const cleanReason = reason?.trim() || 'Retirada por el bar';
+  const cleanReason = reason?.trim() || 'Retirada por el anfitrión';
 
   return {
     ok: true,
@@ -1687,7 +1687,7 @@ export function withdrawBarProposalTransition(params: {
           actorRole: 'bar',
           actorId: barOwnerId,
           actorName,
-          action: `Bar ${proposal.venueName} retiró su propuesta v${proposal.currentVersion}`,
+          action: `Anfitrión ${proposal.venueName} retiró su propuesta v${proposal.currentVersion}`,
           previousStatus: proposal.status,
           newStatus: 'retirada',
           proposalId: proposal.id,
@@ -1738,7 +1738,7 @@ export function acceptProposalVersionTransition(params: {
     return { ok: false, reason: 'Solo el músico creador puede aceptar esta propuesta.' };
   }
   if (actor === 'bar' && proposal.barOwnerId !== actorId) {
-    return { ok: false, reason: 'Solo el bar emisor puede confirmar esta propuesta.' };
+    return { ok: false, reason: 'Solo el anfitrión emisor puede confirmar esta propuesta.' };
   }
 
   if (isTerminalOpportunityStatus(opportunity.status)) {
@@ -1884,7 +1884,7 @@ export function acceptProposalVersionTransition(params: {
   if (proposal.status === 'contraoferta_musico' || proposal.acceptedByBarVersion !== targetVersion) {
     return {
       ok: false,
-      reason: 'El bar todavía no aceptó ni respondió a esta versión.',
+      reason: 'El anfitrión todavía no aceptó ni respondió a esta versión.',
     };
   }
 

@@ -62,7 +62,7 @@ export const MusicianTrustPayoutFields: React.FC<MusicianTrustPayoutFieldsProps>
             Datos del Músico o Banda
           </h4>
           <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
-            Esta información presenta tu proyecto ante los bares y define dónde recibirás tu cachet tras confirmar el show. Los músicos solo publican fechas gratuitas o a la gorra ($ 0).
+            Esta información presenta tu proyecto ante los anfitriones y define dónde recibirás tu cachet tras confirmar el show. Los músicos solo publican fechas gratuitas o a la gorra ($ 0).
           </p>
         </div>
       </div>

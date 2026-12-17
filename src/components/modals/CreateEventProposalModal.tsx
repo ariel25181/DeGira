@@ -323,7 +323,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
       if (isCreatingNewVenue) {
         if (!newVenueName.trim()) {
-          setFormError('Ingresá el nombre de tu local o bar para crear el evento.');
+          setFormError('Ingresá el nombre de tu espacio o anfitrión para crear el evento.');
           return;
         }
         const fiscalCandidate: Partial<VenueFiscalProfile> = {
@@ -376,7 +376,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           backline: ['Escenario', 'Consola de sonido', 'Barra'],
           acousticCharacteristics: 'Acústica cuidada para música en vivo',
           hospitality: 'Consumición y camarín para músicos',
-          venueCbuAlias: newVenueFiscalDraft.payoutCbuOrAlias || 'degira.nuevo.bar.mp',
+          venueCbuAlias: newVenueFiscalDraft.payoutCbuOrAlias || 'degira.nuevo.anfitrion.mp',
           cancellationPolicy:
             newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
         });
@@ -560,7 +560,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
     if (isCreatingNewVenue) {
       if (!newVenueName.trim()) {
-        setFormError('Ingresá el nombre de tu local o bar para crear el evento.');
+        setFormError('Ingresá el nombre de tu espacio o anfitrión para crear el evento.');
         return;
       }
       const fiscalCandidate: Partial<VenueFiscalProfile> = {
@@ -590,7 +590,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         backline: ['Escenario', 'Consola de sonido', 'Barra'],
         acousticCharacteristics: 'Acústica cuidada para música en vivo',
         hospitality: 'Consumición y camarín para músicos',
-        venueCbuAlias: newVenueFiscalDraft.payoutCbuOrAlias || 'degira.nuevo.bar.mp',
+        venueCbuAlias: newVenueFiscalDraft.payoutCbuOrAlias || 'degira.nuevo.anfitrion.mp',
         cancellationPolicy:
           newVenueFiscalDraft.defaultCancellationPolicy || eventCancellationPolicy,
       });
@@ -796,7 +796,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   <input
                     type="text"
                     required={isCreatingNewVenue}
-                    placeholder="Ej: Cervecería San Telmo Bar & Jazz"
+                    placeholder="Ej: Espacio Cultural San Telmo"
                     value={newVenueName}
                     onChange={(e) => setNewVenueName(e.target.value)}
                     className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs outline-none focus:border-amber-500"
@@ -1121,7 +1121,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                           : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
                       }`}
                     >
-                      Para el Bar / Anfitrión
+                      Para el Anfitrión
                     </button>
                   </div>
                 </div>
@@ -1132,7 +1132,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                       className="block text-[10px] font-semibold text-slate-400 mb-1"
                     >
                       {percentageBeneficiary === 'bar'
-                        ? '% para el Bar (0–100%)'
+                        ? '% para el Anfitrión (0–100%)'
                         : '% para el Músico (0–100%)'}
                     </label>
                     <input
@@ -1414,7 +1414,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
               />
               <p className="text-[10px] text-slate-400 leading-relaxed">
-                Si dejás este campo vacío, el bar no tendrá botón de cancelación directa y solo podrá enviar una urgencia al administrador (<strong className="text-slate-200">ariel.najlis@gmail.com</strong>).
+                Si dejás este campo vacío, el anfitrión no tendrá botón de cancelación directa y solo podrá enviar una urgencia al administrador (<strong className="text-slate-200">ariel.najlis@gmail.com</strong>).
                 {!isFreeEntry && (
                   <>
                     {' '}

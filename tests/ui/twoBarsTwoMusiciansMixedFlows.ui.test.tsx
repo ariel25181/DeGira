@@ -310,9 +310,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.click(bidBtnsM1[0]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
-    screen.getByText(/¡Propuesta enviada al bar!/i);
+    screen.getByText(/¡Propuesta enviada al anfitrión!/i);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }));
     });
@@ -326,9 +326,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.click(bidBtnsM2[1]); // b2-s1 (on Bar 2)
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
-    screen.getByText(/¡Propuesta enviada al bar!/i);
+    screen.getByText(/¡Propuesta enviada al anfitrión!/i);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }));
     });
@@ -353,9 +353,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.click(screen.getAllByRole('button', { name: /Cubrir este Horario/i })[0]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
-    screen.getByText(/¡Propuesta enviada al bar!/i);
+    screen.getByText(/¡Propuesta enviada al anfitrión!/i);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }));
     });
@@ -390,7 +390,7 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.change(amountInputMus, { target: { value: '55000' } });
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Contraoferta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Contraoferta al Anfitrión/i }));
     });
     screen.getByText(/Contraoferta Enviada/i);
 
@@ -445,9 +445,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.click(bidBtns[2]); // b2-s1
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
-    screen.getByText(/¡Propuesta enviada al bar!/i);
+    screen.getByText(/¡Propuesta enviada al anfitrión!/i);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }));
     });
@@ -809,9 +809,9 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.click(screen.getByRole('button', { name: /Confirmar y Enviar a Pesar del Clash/i }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
-    screen.getByText(/¡Propuesta enviada al bar!/i);
+    screen.getByText(/¡Propuesta enviada al anfitrión!/i);
   });
 
   it('58. Guards against stale legacy localStorage (Thelonious / Julieta), starts venues blank, and preserves clean Músico Test 1/2', async () => {
@@ -843,7 +843,7 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
     const daysInput1 = screen.getByTestId('musician-bid-cancel-days-input') as HTMLInputElement;
     assert.strictEqual(daysInput1.value, '');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -859,7 +859,7 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
       fireEvent.change(daysInput2, { target: { value: '5' } });
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -922,7 +922,7 @@ describe('2 Bars × 2 Musicians Full Mixed E2E Edge Cases', () => {
     assert.strictEqual(existingVenueBtn.disabled, true);
 
     await act(async () => {
-      fireEvent.change(screen.getByPlaceholderText(/Cervecería San Telmo/i), {
+      fireEvent.change(screen.getByPlaceholderText(/Espacio Cultural San Telmo/i), {
         target: { value: 'Club Inaugural Palermo' },
       });
       fireEvent.change(screen.getByPlaceholderText(/Noche de Jazz/i), {

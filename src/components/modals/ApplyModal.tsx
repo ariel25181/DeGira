@@ -93,7 +93,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, openCal
               </span>
             </div>
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-0.5">
-              <span className="text-slate-400">Caché Ofrecido por Bar:</span>
+              <span className="text-slate-400">Caché Ofrecido por Anfitrión:</span>
               <span className="font-bold text-emerald-400">
                 {formatARS(openCall.cachetAmountARS)}{' '}
                 <span className="text-[11px] font-normal text-slate-400">
@@ -171,7 +171,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, openCal
           {/* Proposal Note */}
           <div>
             <label className="block text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
-              Mensaje al programador del bar
+              Mensaje al anfitrión
             </label>
             <textarea
               rows={3}

@@ -25,7 +25,7 @@ export const TOUR_VIDEO_URLS: Record<Audience, string> = {
 };
 
 export const AUDIENCE_INFO: { id: Audience; emoji: string; label: string; desc: string }[] = [
-  { id: 'anfitrion', emoji: '🍸', label: 'Soy anfitrión', desc: 'Tengo un bar o sala y quiero programar música en vivo.' },
+  { id: 'anfitrion', emoji: '🍸', label: 'Soy anfitrión', desc: 'Tengo un espacio o sala y quiero programar música en vivo.' },
   { id: 'musico', emoji: '🎸', label: 'Soy músico o banda', desc: 'Quiero encontrar fechas, proponer shows y cobrar seguro.' },
   { id: 'publico', emoji: '🎟️', label: 'Soy público', desc: 'Quiero descubrir shows en vivo y reservar mi entrada.' },
 ];
@@ -101,7 +101,7 @@ export const TOUR: Record<Audience, TourStep[]> = {
     {
       emoji: '🔎',
       screenLabel: 'Pantalla 1 • Convocatorias',
-      title: 'Postulate a fechas de bares',
+      title: 'Postulate a fechas de anfitriones',
       body: 'En Convocatorias filtrás shows abiertos por barrio, género o remuneración y ves tus propuestas enviadas dentro de cada evento.',
       options: [
         'Filtrá por caché fijo, porcentaje de entradas o a la gorra.',
@@ -117,15 +117,15 @@ export const TOUR: Record<Audience, TourStep[]> = {
     {
       emoji: '✨',
       screenLabel: 'Pantalla 2 • Oportunidad',
-      title: 'Creá tu oportunidad para bares',
-      body: 'Si ya tenés fecha o show armado, creá una oportunidad para que los bares te ofrezcan local, horario y condiciones.',
+      title: 'Creá tu oportunidad para anfitriones',
+      body: 'Si ya tenés fecha o show armado, creá una oportunidad para que los anfitriones te ofrezcan local, horario y condiciones.',
       options: [
         'Definí fecha deseada, duración, integrantes y técnica.',
         'Indicá si buscás caché fijo, a la gorra o porcentaje de entradas.',
         'Guardá como borrador o publicá para recibir ofertas.',
       ],
       narration:
-        'Pantalla dos, crear oportunidad. Armá tu propuesta con fecha, técnica y modalidad de entrada para que los bares te envíen ofertas.',
+        'Pantalla dos, crear oportunidad. Armá tu propuesta con fecha, técnica y modalidad de entrada para que los anfitriones te envíen ofertas.',
       startSec: 14,
       endSec: 28,
       tab: 'reservas',
@@ -134,14 +134,14 @@ export const TOUR: Record<Audience, TourStep[]> = {
       emoji: '🤝',
       screenLabel: 'Pantalla 3 • Acuerdos',
       title: 'Negociá y confirmá acuerdos',
-      body: 'Cuando un bar te envía una propuesta podés aceptarla, rechazarla o contraofertar hasta cerrar el show con total claridad.',
+      body: 'Cuando un anfitrión te envía una propuesta podés aceptarla, rechazarla o contraofertar hasta cerrar el show con total claridad.',
       options: [
-        'Compará propuestas de varios bares antes de elegir una.',
+        'Compará propuestas de varios anfitriones antes de elegir una.',
         'Hacé contraofertas de caché, porcentaje o fecha alternativa.',
         'El show queda confirmado recién cuando ambas partes acuerdan.',
       ],
       narration:
-        'Pantalla tres, acuerdos. Compará ofertas de bares, contraofertá condiciones y confirmá la fecha cuando ambos estén de acuerdo.',
+        'Pantalla tres, acuerdos. Compará ofertas de anfitriones, contraofertá condiciones y confirmá la fecha cuando ambos estén de acuerdo.',
       startSec: 28,
       endSec: 42,
       tab: 'reservas',
@@ -150,10 +150,10 @@ export const TOUR: Record<Audience, TourStep[]> = {
       emoji: '🎸',
       screenLabel: 'Pantalla 4 • Mi Perfil',
       title: 'Tu perfil artístico y reputación',
-      body: 'Completá tu bio, enlaces de escucha y rider técnico para destacarte frente a los bares y sumar reseñas verificadas.',
+      body: 'Completá tu bio, enlaces de escucha y rider técnico para destacarte frente a los anfitriones y sumar reseñas verificadas.',
       options: [
         'Bio, géneros musicales e integrantes siempre visibles.',
-        'Enlaces directos para que el bar escuche tu proyecto.',
+        'Enlaces directos para que el anfitrión escuche tu proyecto.',
         'Historial de shows cumplidos y calificaciones del público.',
       ],
       narration:
@@ -168,11 +168,11 @@ export const TOUR: Record<Audience, TourStep[]> = {
       emoji: '🎶',
       screenLabel: 'Pantalla 1 • Cartelera',
       title: 'Explorá shows en cartelera',
-      body: 'En Cartelera ves todos los recitales confirmados y publicados, con fecha, bar, banda y modalidad de entrada.',
+      body: 'En Cartelera ves todos los recitales confirmados y publicados, con fecha, anfitrión, banda y modalidad de entrada.',
       options: [
         'Filtrá por barrio, género musical o entrada gratuita.',
         'Identificá al instante si es anticipada, gratis o a la gorra.',
-        'Solo aparecen shows confirmados y habilitados por el bar.',
+        'Solo aparecen shows confirmados y habilitados por el anfitrión.',
       ],
       narration:
         'Pantalla uno, cartelera. Descubrí recitales confirmados cerca tuyo filtrando por barrio, género musical o entrada a la gorra.',
@@ -191,7 +191,7 @@ export const TOUR: Record<Audience, TourStep[]> = {
         'Confirmá tu reserva en un paso sin trámites complicados.',
       ],
       narration:
-        'Pantalla dos, detalle y reserva. Consultá el horario, la dirección del bar y reservá tus entradas en pocos segundos.',
+        'Pantalla dos, detalle y reserva. Consultá el horario, la dirección del espacio y reservá tus entradas en pocos segundos.',
       startSec: 14,
       endSec: 28,
       tab: 'cartelera',
@@ -200,14 +200,14 @@ export const TOUR: Record<Audience, TourStep[]> = {
       emoji: '📱',
       screenLabel: 'Pantalla 3 • Tus Códigos QR',
       title: 'Llevá tu QR en Mi Perfil',
-      body: 'Todas tus reservas quedan guardadas en Mi Perfil con su código listo para presentar al llegar al bar.',
+      body: 'Todas tus reservas quedan guardadas en Mi Perfil con su código listo para presentar al llegar al espacio.',
       options: [
         'Acceso rápido a tus próximas salidas y reservas activas.',
         'Código QR individual para validar rápido en la entrada.',
         'Podés cancelar si no podés ir para liberar el cupo.',
       ],
       narration:
-        'Pantalla tres, tus códigos Q R. Desde mi perfil accedés a tus reservas activas para mostrar el código al llegar al bar.',
+        'Pantalla tres, tus códigos Q R. Desde mi perfil accedés a tus reservas activas para mostrar el código al llegar al espacio.',
       startSec: 28,
       endSec: 42,
       tab: 'reservas',
@@ -216,7 +216,7 @@ export const TOUR: Record<Audience, TourStep[]> = {
       emoji: '⭐',
       screenLabel: 'Pantalla 4 • Reseñas',
       title: 'Calificá el show y guardá favoritos',
-      body: 'Después de cada recital podés dejar tu reseña sobre el bar y la banda para ayudar a toda la comunidad.',
+      body: 'Después de cada recital podés dejar tu reseña sobre el anfitrión y la banda para ayudar a toda la comunidad.',
       options: [
         'Marcá eventos o bandas para no perderte próximas fechas.',
         'Compartí el link de la app o invitá amigos al show.',

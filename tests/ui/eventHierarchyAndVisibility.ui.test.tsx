@@ -277,10 +277,10 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
 
     within(surGroup).getByText('Sala Sur Club');
     assert.ok(within(surGroup).getAllByText('Ciclo Indie Villa Crespo').length >= 1);
-    within(surGroup).getByText('Contraoferta del Bar (Tu turno)');
+    within(surGroup).getByText('Contraoferta del Anfitrión (Tu turno)');
 
     assert.ok(within(bar2Group).getAllByText('Bar Test 2').length >= 1);
-    within(bar2Group).getByText('Convocatoria del Bar');
+    within(bar2Group).getByText('Convocatoria del Anfitrión');
 
     // Filter by Local -> Sala Sur Club via cascading dropdown & verify child dropdowns update
     const musicianVenueSelect = screen.getByTestId('musician-venue-select') as HTMLSelectElement;
@@ -878,7 +878,7 @@ describe('Event Hierarchy, Musician Per-Local View, Spectator Visibility & Free+
     await act(async () => {
       fireEvent.change(statusSelect, { target: { value: 'pendientes' } });
     });
-    assert.strictEqual(screen.queryByText(/En evaluación por el bar/i), null);
+    assert.strictEqual(screen.queryByText(/En evaluación por el anfitrión/i), null);
 
     // Switching to Cerradas / Archivadas shows Vencida • Archivada
     await act(async () => {

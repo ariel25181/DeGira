@@ -154,7 +154,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       return;
     }
     if (!venueName.trim()) {
-      setFormError('Ingresá el nombre del lugar o bar donde se realiza el evento.');
+      setFormError('Ingresá el nombre del espacio o lugar donde se realiza el evento.');
       return;
     }
 
@@ -310,7 +310,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
 
         <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900">
           <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-200 leading-relaxed">
-            Subí tu evento gratuito o a la gorra ($ 0) directamente a <strong className="text-white">Cartelera y Ticketera</strong>. Solo los bares habilitados por cuenta y orden pueden vender entradas pagas.
+            Subí tu evento gratuito o a la gorra ($ 0) directamente a <strong className="text-white">Cartelera y Ticketera</strong>. Solo los anfitriones habilitados por cuenta y orden pueden vender entradas pagas.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -369,7 +369,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="direct-mus-venue-name" className="block text-[11px] text-slate-300 mb-1">
-                  Nombre del lugar / bar
+                  Nombre del espacio / lugar
                 </label>
                 <input
                   id="direct-mus-venue-name"

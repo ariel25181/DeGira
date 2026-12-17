@@ -423,7 +423,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     ctx.font = 'bold 30px sans-serif';
     ctx.fillText('DeGira • Pase Oficial de Acceso', 50, 75);
     ctx.font = '15px sans-serif';
-    ctx.fillText('Circuito de Música en Vivo & Bares de Buenos Aires', 50, 105);
+    ctx.fillText('Circuito de Música en Vivo & Anfitriones de Buenos Aires', 50, 105);
 
     // Body content
     ctx.fillStyle = '#f8fafc';
@@ -432,7 +432,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = '15px sans-serif';
-    ctx.fillText('Lugar / Bar:', 50, 225);
+    ctx.fillText('Anfitrión / Espacio:', 50, 225);
     ctx.fillStyle = '#f59e0b';
     ctx.font = 'bold 20px sans-serif';
     ctx.fillText(`${res.venueName} — ${res.venueAddress}`, 50, 255);
@@ -674,7 +674,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     Todavía no tenés eventos reservados
                   </h4>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Entrá a la Cartelera de Buenos Aires para reservar tu lugar. Al reservar tenés 8 minutos para realizar el pago al código del bar y subir el comprobante.
+                    Entrá a la Cartelera de Buenos Aires para reservar tu lugar. Al reservar tenés 8 minutos para realizar el pago al código del anfitrión y subir el comprobante.
                   </p>
                   {onSelectTab && (
                     <button
@@ -878,7 +878,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                             <span>
                                               {res.paymentMethod === 'mercadopago'
                                                 ? 'Pagado con Mercado Pago'
-                                                : 'Pago Confirmado por el Bar'}
+                                                : 'Pago Confirmado por el Anfitrión'}
                                             </span>
                                           </div>
                                         )}
@@ -886,7 +886,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         {res.status === 'comprobante_subido' && (
                                           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold">
                                             <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                                            <span>Comprobante en Revisión por el Bar</span>
+                                            <span>Comprobante en Revisión por el Anfitrión</span>
                                           </div>
                                         )}
 
@@ -926,7 +926,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
                                       <div className="space-y-0.5">
                                         <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                                          Código que le da el bar para pagar:
+                                          Código que le da el anfitrión para pagar:
                                         </span>
                                         <span className="font-mono text-base font-black text-amber-400 tracking-wider">
                                           {res.eventCode}
@@ -1010,7 +1010,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         )}
                                         {res.status === 'comprobante_subido' && (
                                           <span className="text-cyan-300 text-[11px]">
-                                            El bar recibió tu alerta y está revisando la acreditación.
+                                            El anfitrión recibió tu alerta y está revisando la acreditación.
                                           </span>
                                         )}
                                         {res.status === 'pendiente_pago' && !isExpired && (
@@ -1126,7 +1126,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                             <button
                                               onClick={() => downloadOfflineTicket(res)}
                                               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition border border-slate-700"
-                                              title="Descargar imagen del pase oficial para mostrar en el bar sin señal"
+                                              title="Descargar imagen del pase oficial para mostrar en el ingreso sin señal"
                                             >
                                               <Download className="w-3.5 h-3.5 text-amber-400" />
                                               <span>Pase Offline</span>
@@ -1150,7 +1150,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                             src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
                                               res.qrTicketCode || `DeGira:Reserva:${res.eventCode}:${res.partySize}p`
                                             )}`}
-                                            alt="Código QR de Acceso al Bar"
+                                            alt="Código QR de Acceso"
                                             className="w-full h-full object-contain"
                                           />
                                         </div>
@@ -1305,11 +1305,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="flex items-center gap-2">
                   <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
                   <h3 className="text-base font-bold text-white font-display">
-                    Eventos y Bares Pendientes de Calificar
+                    Eventos y Anfitriones Pendientes de Calificar
                   </h3>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Las calificaciones 360° solo están disponibles <strong className="text-amber-400">2 horas después de finalizado</strong> cada evento. Calificá la experiencia en el bar y la actuación de los músicos para desbloquear cupones de descuento.
+                  Las calificaciones 360° solo están disponibles <strong className="text-amber-400">2 horas después de finalizado</strong> cada evento. Calificá la experiencia con el anfitrión y la actuación de los músicos para desbloquear cupones de descuento.
                 </p>
               </div>
 
@@ -1318,7 +1318,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <div className="text-3xl">⭐</div>
                   <h4 className="text-sm font-bold text-white">No tenés eventos pendientes de calificación</h4>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Cuando finalice un evento con tu entrada confirmada y hayan pasado 2 horas desde el cierre, aparecerá aquí para calificar al bar y a los músicos.
+                    Cuando finalice un evento con tu entrada confirmada y hayan pasado 2 horas desde el cierre, aparecerá aquí para calificar al anfitrión y a los músicos.
                   </p>
                 </div>
               ) : (
@@ -1400,7 +1400,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md"
                             >
                               <Star className="w-3.5 h-3.5 fill-slate-950" />
-                              <span>Calificar Bar & Músicos</span>
+                              <span>Calificar Anfitrión & Músicos</span>
                             </button>
                           ) : (
                             <button
@@ -1507,7 +1507,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                Recibí alertas instantáneas en tu navegador sobre confirmaciones de reserva, recordatorios 1 hora post-show para calificar, y novedades de bares y músicos.
+                Recibí alertas instantáneas en tu navegador sobre confirmaciones de reserva, recordatorios 1 hora post-show para calificar, y novedades de anfitriones y músicos.
               </p>
               <div className="flex items-center gap-2 pt-1">
                 <button
@@ -1702,7 +1702,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               Todavía no tenés locales registrados
             </h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Empezá en blanco: creá tu primer local o bar junto con tu primera propuesta de fecha desde Mis Eventos.
+              Empezá en blanco: creá tu primer espacio junto con tu primera propuesta de fecha desde Mis Eventos.
             </p>
           </div>
           {onSelectTab && (
@@ -1779,7 +1779,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <span>
               {role === 'espectador'
                 ? '← Volver a Cartelera'
-                : `← Volver a mi perfil (${isVenue ? 'Bar' : 'Músico'})`}
+                : `← Volver a mi perfil (${isVenue ? 'Anfitrión' : 'Músico'})`}
             </span>
           </button>
           {role === 'espectador' && (
@@ -2123,7 +2123,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
             }`}
           >
-            Mis Eventos & Bares
+            Mis Eventos & Anfitriones
           </button>
         )}
 
@@ -2488,7 +2488,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <CascadingDropdownBar
-              title="Filtrar mis eventos y bares (Local → Estado del Evento → Evento → Propuesta)"
+              title="Filtrar mis eventos y anfitriones (Local → Estado del Evento → Evento → Propuesta)"
               hasActiveFilters={
                 musicianProfileVenueFilter !== 'todos' ||
                 musicianProfileCascade.effectiveEventState !== 'todos' ||
@@ -2505,7 +2505,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {
                   id: 'profile-musician-venue-select',
                   testId: 'profile-musician-venue-select',
-                  label: '1. Local / Bar',
+                  label: '1. Anfitrión / Espacio',
                   value: musicianProfileVenueFilter,
                   onChange: (val) => {
                     setMusicianProfileVenueFilter(val);
@@ -2546,7 +2546,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {filteredVenueGroups.length === 0 ? (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
-                No tenés interacciones con bares en este filtro.
+                No tenés interacciones con anfitriones en este filtro.
               </div>
             ) : (
               <div className="space-y-4">
@@ -3338,7 +3338,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </h3>
               <div className="p-3.5 bg-slate-950/70 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-2">
                 <span className="text-[11px] font-bold text-amber-400 block">
-                  Requerimientos Técnicos para el Bar:
+                  Requerimientos Técnicos para el Anfitrión:
                 </span>
                 <p className="leading-relaxed">
                   {musicianProfile.technicalRider || 'Sin requerimientos técnicos cargados aún.'}
@@ -3661,7 +3661,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <span>Input List & Canales de Escenario</span>
                   </h4>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Especificá canales para que el sonidista del bar arme la consola antes de la prueba.
+                    Especificá canales para que el sonidista del espacio arme la consola antes de la prueba.
                   </p>
                 </div>
                 <button

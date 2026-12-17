@@ -255,7 +255,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                       <Building2 className="w-3.5 h-3.5 text-cyan-400" />
                       <span>
                         {item.directOffers.length}{' '}
-                        {item.directOffers.length === 1 ? 'oferta de bar' : 'ofertas de bares'}
+                        {item.directOffers.length === 1 ? 'oferta de anfitrión' : 'ofertas de anfitriones'}
                       </span>
                       {isExpanded ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -289,7 +289,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                           <span>
                             {hasPendingOfferFromVenue
                               ? 'Propuesta pendiente de revisión'
-                              : 'Proponer Fecha (Bar)'}
+                              : 'Proponer Fecha (Anfitrión)'}
                           </span>
                         </button>
                       );
@@ -306,7 +306,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
                 {isExpanded && (
                   <div className="p-4 bg-slate-950/70 border-t border-slate-800 space-y-3 animate-in fade-in duration-150">
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
-                      <span>Propuestas recibidas de bares ({item.directOffers.length}):</span>
+                      <span>Propuestas recibidas de anfitriones ({item.directOffers.length}):</span>
                       {isOwner && (
                         <span className="text-cyan-300 text-[11px]">
                           Como músico podés aceptar la propuesta
@@ -316,7 +316,7 @@ export const MusicianAvailabilityView: React.FC<MusicianAvailabilityViewProps> =
 
                     {item.directOffers.length === 0 ? (
                       <p className="text-xs text-slate-400 py-3 text-center">
-                        Todavía no hay ofertas de bares para esta fecha. Los bares de la zona te contactarán pronto.
+                        Todavía no hay ofertas de anfitriones para esta fecha. Los anfitriones de la zona te contactarán pronto.
                       </p>
                     ) : (
                       <div className="space-y-2.5">

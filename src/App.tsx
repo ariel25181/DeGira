@@ -610,7 +610,7 @@ function MainApp() {
               {cloudSyncStatus === 'checking'
                 ? 'Verificando sesión…'
                 : cloudSyncStatus === 'syncing'
-                ? 'Sincronizando nube compartida…'
+                ? 'Sincronizando datos…'
                 : cloudSyncStatus === 'connected' && firebaseUser
                 ? `Nube sincronizada · ${firebaseUser.email || 'Google'}`
                 : cloudSyncStatus === 'error' && cloudSyncError

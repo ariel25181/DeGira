@@ -56,7 +56,7 @@ export const STATUS_LABEL: Record<BookingStatus, string> = {
 /** Mensajes en español para los códigos de error que devuelven las funciones SQL. */
 export const ERROR_MESSAGES: Record<string, string> = {
   not_authenticated: 'Iniciá sesión para continuar.',
-  no_profile: 'Tu usuario todavía no tiene un perfil de bar o músico.',
+  no_profile: 'Tu usuario todavía no tiene un perfil de anfitrión o músico.',
   suspended: 'Tu cuenta está suspendida. Contactanos para resolverlo.',
   forbidden_role: 'Esta acción no está disponible para tu tipo de perfil.',
   listing_not_found: 'Esa fecha no existe o fue cancelada.',
@@ -97,7 +97,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   too_many_searches: 'Ya tenés 10 búsquedas guardadas. Borrá alguna para crear otra.',
   profile_exists: 'Ya tenés un perfil creado.',
   request_pending: 'Ya enviaste una solicitud y está en revisión.',
-  invalid_request: 'Revisá los datos: nombre, barrio y dirección (para bares) son obligatorios.',
+  invalid_request: 'Revisá los datos: nombre, barrio y dirección (para anfitriones) son obligatorios.',
   invalid_evidence: 'El enlace debe empezar con https://',
   invalid_prefs: 'No pudimos guardar tus preferencias.',
   payments_disabled: 'Los pagos con Mercado Pago todavía no están activados.',

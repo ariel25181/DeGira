@@ -252,7 +252,7 @@ describe('Musician Opportunity Bidirectional UI Flow & Creator Final Approval', 
     });
 
     assert.ok(screen.getAllByText(/v2/i).length >= 1);
-    assert.ok(screen.getByText(/Esperando respuesta del bar/i));
+    assert.ok(screen.getByText(/Esperando respuesta del anfitrión/i));
 
     // Bar -> Acuerdos -> Oportunidades -> Bar accepts v2 (returns to Musician)
     await act(async () => {

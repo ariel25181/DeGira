@@ -216,7 +216,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
     await act(async () => {
       fireEvent.click(applyButtons[0]);
     });
-    const sendBtn = screen.getByRole('button', { name: /Enviar Propuesta al Bar/i });
+    const sendBtn = screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i });
     await act(async () => {
       fireEvent.click(sendBtn);
     });
@@ -259,7 +259,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
       fireEvent.click(applyButtons[0]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -338,7 +338,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
 
     // Submit and wait auto-close
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -422,7 +422,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
       fireEvent.click(screen.getByTestId('cachet-mode-gorra'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -536,7 +536,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
       fireEvent.click(applyButtons[0]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -586,7 +586,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
       fireEvent.click(applyBtns[0]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));
@@ -608,7 +608,7 @@ describe('4-Slot Locking, Rejection Reopen & Partial Event Visibility', () => {
       fireEvent.click(applyBtns[0]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Enviar Propuesta al Anfitrión/i }));
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1700));

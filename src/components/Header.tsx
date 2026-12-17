@@ -99,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
           ) : role === 'bar' ? (
             <>
               <Wine className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-semibold text-slate-100 whitespace-nowrap">Bar</span>
+              <span className="font-semibold text-slate-100 whitespace-nowrap">Anfitrión</span>
             </>
           ) : (
             <>

@@ -322,7 +322,7 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     assert.strictEqual(screen.queryByRole('button', { name: /Mis Postulaciones/i }), null);
     assert.strictEqual(screen.queryByText(/Seguimiento de las propuestas de fecha que enviaste a bares/i), null);
     assert.strictEqual(screen.queryByText(/Retractarme/i), null);
-    assert.strictEqual(screen.queryByText(/Enviar Recordatorio al Bar/i), null);
+    assert.strictEqual(screen.queryByText(/Enviar Recordatorio al Anfitrión/i), null);
 
     // Incoming musician bid (Músico Test 2) & Bar negotiation actions are shown directly
     assert.ok(screen.getAllByText(/Músico Test 2/i).length >= 1);
@@ -334,7 +334,7 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Confirmadas/i }));
     });
-    assert.strictEqual(screen.queryByText('Ver info del Bar'), null);
+    assert.strictEqual(screen.queryByText('Ver info del Anfitrión'), null);
     assert.ok(screen.getAllByRole('button', { name: /Ver perfil del Músico/i }).length >= 1);
   });
 
@@ -740,7 +740,7 @@ describe('Bar Payment Capacity Reduction & Role-Scoped Postulaciones', () => {
     assert.ok(screen.getByTestId('bar-events-tab-propuesta').textContent?.includes('Propuestas (0)'));
 
     // Confirmed slot explicitly says Bar & Musician agreed
-    screen.getByText(/Músico y bar ya acordaron este horario/i);
+    screen.getByText(/Músico y anfitrión ya acordaron este horario/i);
 
     // Pending badge shows 1 before publishing
     assert.strictEqual(screen.getByTestId('pending-bar-bids-badge').textContent, '1');

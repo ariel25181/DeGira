@@ -280,7 +280,7 @@ export const Review360Modal: React.FC<Review360ModalProps> = ({
                 <div className="flex justify-between">
                   <span className="text-slate-400">Tu Rol:</span>
                   <span className="font-bold text-amber-400 uppercase">
-                    {role === 'bar' ? 'Bar Anfitrión' : role === 'musico' ? 'Músico' : 'Público General'}
+                    {role === 'bar' ? 'Anfitrión' : role === 'musico' ? 'Músico' : 'Público General'}
                   </span>
                 </div>
               </div>
@@ -337,7 +337,7 @@ export const Review360Modal: React.FC<Review360ModalProps> = ({
                   {/* Rating 2: Bar */}
                   <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2">
                     <label className="font-bold text-white block text-xs">
-                      2. Calificación al Bar ({event.venueName})
+                      2. Calificación al Anfitrión ({event.venueName})
                     </label>
                     <div className="flex gap-2">
                       {[1, 2, 3, 4, 5].map((s) => (
@@ -359,7 +359,7 @@ export const Review360Modal: React.FC<Review360ModalProps> = ({
                     </div>
                     <input
                       type="text"
-                      placeholder="Atención, acústica de sala, carta del bar..."
+                      placeholder="Atención, acústica de sala, atención y servicio..."
                       value={commentVenue}
                       onChange={(e) => setCommentVenue(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
@@ -429,7 +429,7 @@ export const Review360Modal: React.FC<Review360ModalProps> = ({
                   </div>
                   <textarea
                     rows={3}
-                    placeholder="Comentario sobre la coordinación y trato del bar..."
+                    placeholder="Comentario sobre la coordinación y trato del anfitrión..."
                     value={commentVenue}
                     onChange={(e) => setCommentVenue(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
@@ -444,7 +444,7 @@ export const Review360Modal: React.FC<Review360ModalProps> = ({
                     Calificación a los Músicos que Tocaron en la Fecha
                   </label>
                   <p className="text-[11px] text-slate-400">
-                    Evaluá la puntualidad de llegada, cuidado de los equipos del bar y performance en vivo.
+                    Evaluá la puntualidad de llegada, cuidado de los equipos del espacio y performance en vivo.
                   </p>
                   <div className="flex gap-2">
                     {[1, 2, 3, 4, 5].map((s) => (

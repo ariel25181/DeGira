@@ -277,10 +277,10 @@ export function getPendingReviewsForRole(params: {
       role === 'bar'
         ? `${musicianNames.join(', ')} (Músicos del show)`
         : role === 'musico'
-        ? `Bar anfitrión: ${ev.venueName}`
+        ? `Anfitrión: ${ev.venueName}`
         : musicianNames.length > 0
-        ? `Evento, Bar (${ev.venueName}) y ${musicianNames.join(', ')}`
-        : `Evento y Bar (${ev.venueName})`;
+        ? `Evento, Anfitrión (${ev.venueName}) y ${musicianNames.join(', ')}`
+        : `Evento y Anfitrión (${ev.venueName})`;
 
     items.push({
       id: `pending-ev-${ev.id}-${role}`,
@@ -354,7 +354,7 @@ export function getPendingReviewsForRole(params: {
       role === 'bar'
         ? `Músico: ${show.musicianName}`
         : role === 'musico'
-        ? `Bar anfitrión: ${show.venueName}`
+        ? `Anfitrión: ${show.venueName}`
         : `${show.venueName} y ${show.musicianName}`;
 
     items.push({

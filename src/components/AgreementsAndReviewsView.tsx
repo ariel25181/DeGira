@@ -400,13 +400,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display tracking-tight">
             {isBar
-              ? 'Postulaciones Recibidas & Fechas del Bar'
+              ? 'Postulaciones Recibidas & Fechas'
               : 'Mis Fechas & Reputación Bilateral'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
             {isBar
               ? 'Revisá las propuestas de bandas y solistas, negociá el caché y calificá tus shows finalizados.'
-              : 'Tras finalizar cada show, bares y músicos dejan calificaciones verificadas para nutrir la reputación mutua.'}
+              : 'Tras finalizar cada show, anfitriones y músicos dejan calificaciones verificadas para nutrir la reputación mutua.'}
           </p>
         </div>
       </div>
@@ -588,7 +588,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
       {isBar && activeSubTab === 'bar_bids' && (
         <div className="space-y-4">
           <div className="text-xs text-slate-400">
-            Propuestas recibidas de músicos y bandas para tocar en tus fechas creadas ({currentVenue?.name || 'Tu Bar'}):
+            Propuestas recibidas de músicos y bandas para tocar en tus fechas creadas ({currentVenue?.name || 'Tu Espacio'}):
           </div>
 
           {/* Bar Cascading Dropdown Filter (Estado del Evento -> Evento -> Estado de Postulación) */}
@@ -664,7 +664,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm sm:text-base font-extrabold text-white font-display">
-                          {evGroup.event?.title || 'Evento del Bar'}
+                          {evGroup.event?.title || 'Evento del Anfitrión'}
                         </h3>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
@@ -745,7 +745,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div>
                         <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
-                          {event?.title || 'Evento del Bar'} • {event?.venueName}
+                          {event?.title || 'Evento del Anfitrión'} • {event?.venueName}
                         </div>
                         <div className="flex flex-wrap items-center gap-2 mt-1">
                           <h4 className="font-extrabold text-sm text-white">
@@ -951,7 +951,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     bid.id,
                                     'accept',
                                     bid.proposedCachetARS,
-                                    'Propuesta aceptada por el bar.'
+                                    'Propuesta aceptada por el anfitrión.'
                                   );
                                   if (!res.ok) {
                                     setNegError(res.message || 'No se pudo aceptar la propuesta.');
@@ -1077,7 +1077,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                     bid.id,
                                     'counter',
                                     numericAmount,
-                                    counterNote || (counterCachetType === 'a_la_gorra' ? 'Contrapropuesta a la gorra enviada por el bar.' : 'Contrapropuesta enviada por el bar.'),
+                                    counterNote || (counterCachetType === 'a_la_gorra' ? 'Contrapropuesta a la gorra enviada por el anfitrión.' : 'Contrapropuesta enviada por el anfitrión.'),
                                     { cachetType: counterCachetType }
                                   );
                                   if (!res.ok) {
@@ -1234,7 +1234,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
                   <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs space-y-1 text-slate-300">
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Bar Anfitrión:</span>
+                      <span className="text-slate-400">Anfitrión:</span>
                       <span className="font-semibold text-white text-right">
                         {item.venueName} ({item.venueNeighborhood})
                       </span>
@@ -1310,7 +1310,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
               <p className="text-xs text-slate-400">
                 {isBar
                   ? 'Aceptá una postulación en "Postulaciones Recibidas" o publicá una nueva fecha en "Mis Eventos".'
-                  : 'Revisá las convocatorias abiertas de bares o publicá tu disponibilidad.'}
+                  : 'Revisá las convocatorias abiertas de anfitriones o publicá tu disponibilidad.'}
               </p>
             </div>
           ) : (
@@ -1367,7 +1367,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                       onClick={() => onViewVenue(show.venueId)}
                       className="text-amber-400 hover:text-amber-300 font-semibold underline"
                     >
-                      Ver info del Bar
+                      Ver info del Anfitrión
                     </button>
                   )}
                 </div>
@@ -1381,7 +1381,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
       {!isBar && activeSubTab === 'applications' && (
         <div className="space-y-4">
           <div className="text-xs text-slate-400">
-            Seguimiento de tus interacciones con cada bar, organizadas por local, estado del evento (incluyendo A calificar) y estado de la propuesta:
+            Seguimiento de tus interacciones con cada anfitrión, organizadas por local, estado del evento (incluyendo A calificar) y estado de la propuesta:
           </div>
 
           {/* Musician Cascading Dropdown Filter (Local -> Estado del Evento -> Evento -> Estado de Propuesta) */}
@@ -1404,7 +1404,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                 {
                   id: 'musician-venue-select',
                   testId: 'musician-venue-select',
-                  label: '1. Local / Bar',
+                  label: '1. Anfitrión / Espacio',
                   value: musicianVenueFilter,
                   onChange: (val) => {
                     setMusicianVenueFilter(val);
@@ -1468,7 +1468,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
               <p className="text-slate-300 font-medium">
                 {mySlotBids.length === 0 && myApplications.length === 0
                   ? 'No enviaste propuestas todavía.'
-                  : 'No tenés interacciones con bares en este filtro.'}
+                  : 'No tenés interacciones con anfitriones en este filtro.'}
               </p>
               <p className="text-xs text-slate-400">
                 {mySlotBids.length === 0 && myApplications.length === 0
@@ -1538,7 +1538,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
                             <div>
                               <h4 className="text-sm font-extrabold text-white font-display">
-                                {evGroup.event?.title || 'Convocatoria del Bar'}
+                                {evGroup.event?.title || 'Convocatoria del Anfitrión'}
                               </h4>
                               <p className="text-[11px] text-slate-400">
                                 {evGroup.event?.date
@@ -1690,7 +1690,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                             : isClosedByPublish
                             ? 'Cerrada (Evento publicado)'
                             : bid.status === 'contraoferta_bar'
-                            ? 'Contraoferta del Bar'
+                            ? 'Contraoferta del Anfitrión'
                             : bid.status === 'contraoferta_musico'
                             ? 'Contraoferta Enviada'
                             : bid.status === 'rechazada'
@@ -1751,7 +1751,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                     {/* Equipment Details */}
                     <div className="text-[11px] text-slate-400 space-y-0.5">
                       <div>Llevás: <strong className="text-slate-200">{bid.equipmentProvided}</strong></div>
-                      <div>Pedís al bar: <strong className="text-slate-200">{bid.equipmentNeeded}</strong></div>
+                      <div>Pedís al anfitrión: <strong className="text-slate-200">{bid.equipmentNeeded}</strong></div>
                     </div>
 
                     {/* Reminder, Counter-offer & Retract Actions */}
@@ -1771,7 +1771,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               <span>
                                 {bid.reminderCount
                                   ? `Recordatorio enviado (${bid.reminderCount})`
-                                  : 'Enviar Recordatorio al Bar'}
+                                  : 'Enviar Recordatorio al Anfitrión'}
                               </span>
                             </button>
                           )}
@@ -2043,7 +2043,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
                             <input
                               type="text"
-                              placeholder="Nota de contrapropuesta para el bar..."
+                              placeholder="Nota de contrapropuesta para el anfitrión..."
                               value={counterNote}
                               onChange={(e) => setCounterNote(e.target.value)}
                               className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
@@ -2073,7 +2073,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               }}
                               className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs"
                             >
-                              Enviar Contraoferta al Bar
+                              Enviar Contraoferta al Anfitrión
                             </button>
                             {negError && (
                               <p className="text-[11px] text-rose-400 font-semibold">{negError}</p>
@@ -2125,7 +2125,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                                         ? 'Aceptada & Confirmada'
                                         : app.status === 'rechazada' || app.callStatus === 'cerrada_confirmada'
                                         ? 'No seleccionada'
-                                        : 'En evaluación por el bar'}
+                                        : 'En evaluación por el anfitrión'}
                                     </span>
                                   );
                                 })()}

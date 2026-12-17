@@ -28,9 +28,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   if (!isOpen) return null;
 
-  const shareTitle = 'DeGira - Música en Vivo & Bares de Buenos Aires';
+  const shareTitle = 'DeGira - Música en Vivo & Anfitriones de Buenos Aires';
   const shareText =
-    '¡Te comparto DeGira! La app para conectar bares, restaurantes y músicos en vivo en Buenos Aires, reservar fechas y ver la cartelera.';
+    '¡Te comparto DeGira! La app para conectar anfitriones, espacios y músicos en vivo en Buenos Aires, reservar fechas y ver la cartelera.';
 
   const handleCopy = async () => {
     try {
@@ -101,7 +101,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Invitá a músicos, dueños de bares y amantes de la música
+                Invitá a músicos, anfitriones y amantes de la música
               </p>
             </div>
           </div>

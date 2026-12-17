@@ -263,7 +263,7 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Soy Anfitrión de Bar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Soy Anfitrión/i }));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Crear nueva cuenta/i }));
@@ -278,7 +278,7 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
     assert.match(barPreview.getAttribute('src') || '', /\/images\/default-bar\.jpg$/);
     // Verify Bar cannot submit without completing lightweight onboarding fields
     await act(async () => {
-      fireEvent.change(screen.getByPlaceholderText(/Ej: Bar Test 1/i), {
+      fireEvent.change(screen.getByPlaceholderText(/Ej: Mi Espacio Cultural/i), {
         target: { value: 'Nuevo Bar Airbnb' },
       });
       fireEvent.change(screen.getByPlaceholderText(/tunombre@ejemplo\.com/i), {

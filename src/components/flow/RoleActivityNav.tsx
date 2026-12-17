@@ -43,7 +43,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       description: 'Gestión de fechas, postulaciones, control de puerta QR, borderaux y publicación dentro de cada evento.',
       emoji: '📢',
       icon: Radio,
-      badge: 'Eventos del Bar',
+      badge: 'Eventos del Anfitrión',
       gradient: 'from-amber-500 to-orange-600',
     },
     {
@@ -53,16 +53,16 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       description: 'Reseñas bilaterales, backline y sala, y datos de alta y cobro de tu local.',
       emoji: '🍸',
       icon: Wine,
-      badge: 'Perfil del Bar',
+      badge: 'Perfil del Anfitrión',
       gradient: 'from-rose-500 to-pink-600',
     },
   ],
   musico: [
     {
       id: 'convocatorias',
-      title: 'Convocatorias de Bares',
+      title: 'Convocatorias de Anfitriones',
       shortLabel: 'Convocatorias',
-      description: 'Explorá propuestas y llamados de bares porteños, postulá y recibí avisos automáticos de clash.',
+      description: 'Explorá propuestas y llamados de anfitriones porteños, postulá y recibí avisos automáticos de clash.',
       emoji: '🔎',
       icon: Radio,
       badge: 'Convocatorias',
@@ -72,7 +72,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       id: 'acuerdos',
       title: 'Mis Propuestas & Recordatorios',
       shortLabel: 'Mis Propuestas',
-      description: 'Seguimiento de propuestas enviadas a bares, envío de recordatorios y retractación hasta 24hs antes.',
+      description: 'Seguimiento de propuestas enviadas a anfitriones, envío de recordatorios y retractación hasta 24hs antes.',
       emoji: '🤝',
       icon: Handshake,
       badge: 'Negociaciones',
@@ -94,7 +94,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       id: 'cartelera',
       title: 'Cartelera de Shows en Vivo',
       shortLabel: 'Cartelera',
-      description: 'Navegá recitales confirmados en CABA, consultá reseñas del bar, últimos 10 eventos y músicos, y reservá tu lugar.',
+      description: 'Navegá recitales confirmados en CABA, consultá reseñas del anfitrión, últimos 10 eventos y músicos, y reservá tu lugar.',
       emoji: '🎟️',
       icon: CalendarDays,
       badge: 'Cartelera Oficial',
@@ -281,7 +281,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                   ¿Qué querés hacer hoy?
                 </h2>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap shrink-0">
-                  {role === 'bar' ? 'Modo Bar' : role === 'musico' ? 'Modo Músico' : 'Público'}
+                  {role === 'bar' ? 'Modo Anfitrión' : role === 'musico' ? 'Modo Músico' : 'Público'}
                 </span>
               </div>
               <p className="text-xs text-slate-400">

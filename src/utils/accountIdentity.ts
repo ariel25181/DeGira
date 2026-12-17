@@ -90,7 +90,7 @@ export function buildFallbackVenueProfile(
   name?: string,
   photoUrl?: string
 ): VenueProfile {
-  const cleanName = name?.trim() || 'Bar DeGira';
+  const cleanName = name?.trim() || 'Anfitrión DeGira';
   const resolvedPhoto = resolveEventPhotoUrl(photoUrl, DEFAULT_BAR_PHOTO);
   return {
     id: venueId,

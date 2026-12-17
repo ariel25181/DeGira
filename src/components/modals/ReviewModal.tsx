@@ -110,7 +110,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
     const authorType = targetType === 'venue' ? 'musician' : 'venue';
     const authorId = authorType === 'musician' ? currentMusician?.id || 'mus-1' : currentVenue?.id || 'venue-1';
-    const authorName = authorType === 'musician' ? currentMusician?.stageName || 'Músico' : currentVenue?.name || 'Bar';
+    const authorName = authorType === 'musician' ? currentMusician?.stageName || 'Músico' : currentVenue?.name || 'Anfitrión';
     const authorAvatar =
       authorType === 'musician'
         ? currentMusician?.avatarUrl || ''

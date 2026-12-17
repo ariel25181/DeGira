@@ -47,7 +47,7 @@ export const DeGiraLogo: React.FC<DeGiraLogoProps> = ({
             </span>
           </div>
           <p className="text-[10px] text-slate-400 font-medium leading-none">
-            Música & Bares de Bs. As.
+            Música en Vivo & Anfitriones
           </p>
         </div>
       )}

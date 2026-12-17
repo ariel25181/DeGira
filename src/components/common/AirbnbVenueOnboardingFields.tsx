@@ -37,7 +37,7 @@ const formatSignedDate = (iso?: string): string => {
 };
 
 const SPACE_TYPE_OPTIONS: { value: VenueSpaceType; label: string }[] = [
-  { value: 'local_comercial', label: 'Local / bar a la calle' },
+  { value: 'local_comercial', label: 'Local a la calle' },
   { value: 'sala_cultural', label: 'Sala / centro cultural' },
   { value: 'edificio_consorcio', label: 'Espacio en edificio / consorcio' },
   { value: 'espacio_privado', label: 'Casa / espacio privado' },
@@ -124,8 +124,8 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
         photoUrl={value.photoUrl || DEFAULT_BAR_PHOTO}
         onChange={(nextUrl) => patch({ photoUrl: nextUrl })}
         defaultPhotoUrl={DEFAULT_BAR_PHOTO}
-        label="Foto del bar o sala"
-        helperText="Opcional. Si no subís una, usamos una imagen genérica de bar. Podés cambiarla cuando quieras."
+        label="Foto del espacio o anfitrión"
+        helperText="Opcional. Si no subís una, usamos una imagen genérica del espacio. Podés cambiarla cuando quieras."
         testIdPrefix={`${testIdPrefix}-photo`}
         accent="amber"
       />
@@ -179,7 +179,7 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
 
       {/* Cuenta receptora del bar */}
       <PayoutAccountFields
-        title="Cuenta del Bar para Liquidaciones"
+        title="Cuenta del Anfitrión para Liquidaciones"
         accountType={value.payoutAccountType === 'banco' ? 'banco' : 'mercadopago'}
         bankName={value.payoutBankName}
         bankAccountType={value.payoutBankAccountType}
@@ -187,7 +187,7 @@ export const AirbnbVenueOnboardingFields: React.FC<AirbnbVenueOnboardingFieldsPr
         holderName={value.payoutHolderName}
         onChange={(p) => patch(p)}
         testIdPrefix={testIdPrefix}
-        mpPlaceholder="alias.bar.mp o 22 dígitos"
+        mpPlaceholder="alias.anfitrion.mp o 22 dígitos"
         bankPlaceholder="alias.bancario o 22 dígitos"
         holderPlaceholder="Nombre y apellido del titular"
       />

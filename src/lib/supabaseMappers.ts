@@ -52,7 +52,7 @@ export function mapVenue(row: Row): VenueProfile {
   const photo = pick<string>(row, 'coverPhoto', '');
   return {
     id: String(row.id),
-    name: pick(row, 'name', 'Bar sin nombre'),
+    name: pick(row, 'name', 'Anfitrión sin nombre'),
     type: pick(row, 'type', 'Bar de Copas'),
     address: pick(row, 'address', ''),
     neighborhood: pick(row, 'neighborhood', 'Palermo Soho'),

@@ -1147,7 +1147,7 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
         currency: 'ARS',
       },
     });
-    assert.equal(barSummary, '30% de entradas para el bar');
+    assert.equal(barSummary, '30% de entradas para el anfitrión');
 
     const pendingBarSummary = formatEconomicTermsSummary({
       remunerationMode: 'porcentaje_entradas',
@@ -1164,7 +1164,7 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
         currency: 'ARS',
       },
     });
-    assert.match(pendingBarSummary, /para el bar/i);
+    assert.match(pendingBarSummary, /para el anfitrión/i);
     assert.match(pendingBarSummary, /negociar/i);
 
     const evBarPct: EventProposal = {
@@ -1253,7 +1253,7 @@ describe('Musician Opportunities, Percentage Remuneration & Bilateral Confirmati
     };
     assert.equal(
       formatEventOrBidRemuneration({ economicTerms: barPctTerms, amountARS: 0, cachetType: 'fijo' }),
-      '70% de entradas para el bar'
+      '70% de entradas para el anfitrión'
     );
     assert.equal(
       formatEventOrBidRemuneration({ economicTerms: barPctTerms, amountARS: 55000, cachetType: 'fijo' }),

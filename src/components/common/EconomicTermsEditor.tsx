@@ -266,7 +266,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
               data-testid={`${testIdPrefix}-musician-free-only-notice`}
               className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-xl px-2.5 py-2"
             >
-              Solo los bares pueden crear y publicar eventos con entrada paga. Los músicos solo pueden publicar eventos a la gorra o con entrada gratuita ($ 0).
+              Solo los anfitriones pueden crear y publicar eventos con entrada paga. Los músicos solo pueden publicar eventos a la gorra o con entrada gratuita ($ 0).
             </p>
           )}
 
@@ -498,7 +498,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     data-testid={`${testIdPrefix}-musician-free-only-notice`}
                     className="text-[11px] text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 rounded-xl px-2.5 py-2"
                   >
-                    Entrada bloqueada en $ 0 (Gratuita o A la gorra). Solo los bares pueden cobrar entradas online.
+                    Entrada bloqueada en $ 0 (Gratuita o A la gorra). Solo los anfitriones pueden cobrar entradas online.
                   </p>
                 )}
                 {allowPaidEntry && publicEntryMode === 'paga' && (
@@ -549,7 +549,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                   }}
                   className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 accent-amber-500"
                 />
-                <span>Porcentaje a negociar entre músico y bar</span>
+                <span>Porcentaje a negociar entre músico y anfitrión</span>
               </label>
             )}
 
@@ -590,7 +590,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                             : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
                         }`}
                       >
-                        Para el Bar / Anfitrión
+                        Para el Anfitrión
                       </button>
                     </div>
                   </div>
@@ -604,7 +604,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                             className="block text-[11px] text-white font-semibold mb-1"
                           >
                             {isBarBeneficiary
-                              ? 'Porcentaje de entradas para el Bar / Anfitrión (0% a 100%)'
+                              ? 'Porcentaje de entradas para el Anfitrión (0% a 100%)'
                               : 'Porcentaje de entradas para el Músico (0% a 100%)'}
                           </label>
                           <input
@@ -665,7 +665,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                       data-testid={`${testIdPrefix}-pct-split-summary`}
                       className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300"
                     >
-                      El porcentaje de reparto ({isBarBeneficiary ? 'base para el Bar' : 'base para el Músico'}) se definirá entre músico y bar al negociar.
+                      El porcentaje de reparto ({isBarBeneficiary ? 'base para el Anfitrión' : 'base para el Músico'}) se definirá entre músico y anfitrión al negociar.
                     </div>
                   )}
                 </>
@@ -847,7 +847,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                               );
                               updatePct({ additionalShares: updated });
                             }}
-                            placeholder="Ej: bar / produccion"
+                            placeholder="Ej: anfitrion / produccion"
                             className="col-span-6 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none"
                           />
                           <input
@@ -937,7 +937,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
 
         {mode === 'a_definir' && (
           <p className="text-[11px] text-slate-400">
-            Los bares podrán enviarte una propuesta de caché fijo, porcentaje de entradas o modelo mixto.
+            Los anfitriones podrán enviarte una propuesta de caché fijo, porcentaje de entradas o modelo mixto.
           </p>
         )}
       </div>

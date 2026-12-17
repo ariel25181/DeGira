@@ -53,7 +53,7 @@ export interface UnifiedReputationSummary {
 }
 
 function mapRoleLabel(role: string): string {
-  if (role === 'bar' || role === 'venue') return 'Bar';
+  if (role === 'bar' || role === 'venue') return 'Anfitrión';
   if (role === 'musico' || role === 'musician') return 'Músico';
   return 'Público';
 }

@@ -176,7 +176,7 @@ function sanitizeInputList(inputList?: MusicianInputChannel[]): Record<string, a
 function sanitizeVenuePayload(venue: VenueProfile, uid: string): Record<string, any> {
   return stripUndefined({
     id: clampString(venue.id, 128),
-    name: clampString(venue.name, 140, 'Bar DeGira'),
+    name: clampString(venue.name, 140, 'Anfitrión DeGira'),
     type: clampString(venue.type, 80, 'Bar de Copas'),
     address: clampString(venue.address, 200, 'Buenos Aires'),
     neighborhood: clampString(venue.neighborhood, 80, 'Palermo Soho'),
