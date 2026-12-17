@@ -56,13 +56,13 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/90 px-3 sm:px-6 py-2.5">
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+    <header className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/90 px-2 sm:px-6 py-2.5">
+      <div className="flex items-center justify-between gap-1 sm:gap-2">
         {/* Logo */}
         <button
           type="button"
           onClick={() => onSelectTab(role === 'espectador' ? 'cartelera' : 'convocatorias')}
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group shrink-0 text-left"
+          className="flex items-center gap-1 sm:gap-2 cursor-pointer group shrink-0 text-left"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden border border-amber-500/40 shadow-xs group-hover:scale-105 transition-transform shrink-0">
             <img
@@ -73,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           <div className="shrink-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-[15px] sm:text-base tracking-tight text-white font-display whitespace-nowrap">
+              <span className="font-extrabold text-sm sm:text-base tracking-tight text-white font-display whitespace-nowrap">
                 De<span className="text-amber-400">Gira</span>
               </span>
               <span className="hidden sm:inline-flex text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
@@ -89,7 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Role Pill */}
         <div
           data-testid="header-role-badge"
-          className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] sm:text-xs shrink-0"
+          className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] sm:text-xs shrink-0"
         >
           {role === 'musico' ? (
             <>

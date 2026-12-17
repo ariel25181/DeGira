@@ -537,85 +537,104 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return (
       <div className="space-y-5 pb-24 animate-in fade-in duration-200">
         {/* Spectator User Profile Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <img
-                src={currentPublicUser?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'}
-                alt={userDisplayName}
-                className="w-14 h-14 rounded-full object-cover border border-slate-700 shadow-sm shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-extrabold text-white truncate font-display">
-                    {userDisplayName}
-                  </h1>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
-                    Público General
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 truncate mt-0.5">
-                  {currentPublicUser?.email || 'publico1@degira.com.ar'}
-                </p>
-                <div className="flex items-center gap-2 mt-1 text-[11px]">
-                  <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Cuenta Verificada (24hs)
-                  </span>
-                </div>
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4 sm:space-y-5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <img
+              src={currentPublicUser?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'}
+              alt={userDisplayName}
+              className="w-14 h-14 rounded-full object-cover border border-slate-700 shadow-sm shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-extrabold text-white break-words leading-tight font-display">
+                  {userDisplayName}
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                  Público General
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 break-all mt-0.5">
+                {currentPublicUser?.email || 'publico1@degira.com.ar'}
+              </p>
+              <div className="flex items-center gap-2 mt-1 text-[11px]">
+                <span className="flex items-center gap-1 text-emerald-400 font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Cuenta Verificada (24hs)</span>
+                </span>
               </div>
             </div>
-
-            {onSignOut && (
-              <button
-                onClick={onSignOut}
-                title="Cerrar sesión"
-                className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-rose-400 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Cerrar sesión</span>
-              </button>
-            )}
           </div>
 
           {/* Sub Navigation Tabs */}
-          <div className="grid grid-cols-3 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold gap-1">
-            <button
-              onClick={() => setSpectatorTab('reservas')}
-              className={`min-h-[40px] py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                spectatorTab === 'reservas'
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Ticket className={`w-3.5 h-3.5 shrink-0 ${spectatorTab === 'reservas' ? 'text-slate-950' : 'text-amber-400'}`} />
-              <span className="truncate">Mis Reservas ({publicEventReservations.length + reservations.length})</span>
-            </button>
+          {(() => {
+            const spectatorReservationsTotal = publicEventReservations.length + reservations.length;
+            return (
+              <div className="grid grid-cols-3 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-[11px] sm:text-xs font-bold gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSpectatorTab('reservas')}
+                  className={`min-h-[48px] sm:min-h-[40px] py-2 px-1 sm:px-2.5 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 leading-tight text-center ${
+                    spectatorTab === 'reservas'
+                      ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1 shrink-0">
+                    <Ticket className={`w-3.5 h-3.5 shrink-0 ${spectatorTab === 'reservas' ? 'text-slate-950' : 'text-amber-400'}`} />
+                    {spectatorReservationsTotal > 0 && (
+                      <span
+                        className={`sm:hidden px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none tabular-nums ${
+                          spectatorTab === 'reservas'
+                            ? 'bg-slate-950/20 text-slate-950'
+                            : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                      >
+                        {spectatorReservationsTotal}
+                      </span>
+                    )}
+                  </span>
+                  <span className="whitespace-nowrap">Mis Reservas</span>
+                  {spectatorReservationsTotal > 0 && (
+                    <span
+                      className={`hidden sm:inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none tabular-nums shrink-0 ${
+                        spectatorTab === 'reservas'
+                          ? 'bg-slate-950/20 text-slate-950'
+                          : 'bg-amber-500/20 text-amber-300'
+                      }`}
+                    >
+                      {spectatorReservationsTotal}
+                    </span>
+                  )}
+                </button>
 
-            <button
-              onClick={() => setSpectatorTab('pendientes_calificar')}
-              className={`min-h-[40px] py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                spectatorTab === 'pendientes_calificar'
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Star className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Por Calificar</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setSpectatorTab('pendientes_calificar')}
+                  className={`min-h-[48px] sm:min-h-[40px] py-2 px-1 sm:px-2.5 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 leading-tight text-center ${
+                    spectatorTab === 'pendientes_calificar'
+                      ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Star className="w-3.5 h-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">Por Calificar</span>
+                </button>
 
-            <button
-              onClick={() => setSpectatorTab('preferencias')}
-              className={`min-h-[40px] py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                spectatorTab === 'preferencias'
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Music className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Mis Datos</span>
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setSpectatorTab('preferencias')}
+                  className={`min-h-[48px] sm:min-h-[40px] py-2 px-1 sm:px-2.5 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 leading-tight text-center ${
+                    spectatorTab === 'preferencias'
+                      ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Music className="w-3.5 h-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">Mis Datos</span>
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
         {/* TAB 1: EVENTOS RESERVADOS (AGRUPADOS POR EVENTO -> ESTADO DE RESERVA + A CALIFICAR) */}
@@ -649,20 +668,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           return (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Ticket className="w-4 h-4 text-amber-400" />
+                  <Ticket className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>Historial de Reservas por Evento y Estado</span>
                 </h3>
-                {onSelectTab && (
-                  <button
-                    onClick={() => onSelectTab('cartelera')}
-                    className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
-                  >
-                    <span>Explorar más shows</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                )}
               </div>
 
               {totalReservationsCount === 0 ? (

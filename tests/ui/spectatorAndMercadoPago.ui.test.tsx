@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { AppProvider } from '../../src/context/AppContext.tsx';
 import { SessionProvider } from '../../src/context/SessionContext.tsx';
+import { Header } from '../../src/components/Header.tsx';
 import { ProfileView } from '../../src/components/ProfileView.tsx';
 import { CatalogView } from '../../src/components/CatalogView.tsx';
 import { ShowDetailModal } from '../../src/components/modals/ShowDetailModal.tsx';
@@ -168,22 +169,31 @@ describe('Spectator Profile & Mercado Pago Reservation Flow', () => {
     assert.strictEqual(navigatedToProfile, true);
   });
 
-  it('renders Cerrar sesión button and triggers onSignOut callback', async () => {
+  it('renders a single Cerrar sesión button via Header without duplicating it inside ProfileView', async () => {
     let signedOut = false;
+    const handleSignOut = () => { signedOut = true; };
     localStorage.setItem('suena_ba_v3_role', 'espectador');
 
     await act(async () => {
       render(
         <AppProvider>
           <SessionProvider client={mockClient}>
-            <ProfileView onSignOut={() => { signedOut = true; }} />
+            <Header
+              isMobileFrame={false}
+              setIsMobileFrame={() => {}}
+              onOpenNotifications={() => {}}
+              onSelectTab={() => {}}
+              onSignOut={handleSignOut}
+            />
+            <ProfileView onSignOut={handleSignOut} onSelectTab={() => {}} />
           </SessionProvider>
         </AppProvider>
       );
     });
 
     const logoutButtons = screen.getAllByRole('button', { name: /Cerrar sesión/i });
-    assert.ok(logoutButtons.length >= 1);
+    assert.strictEqual(logoutButtons.length, 1);
+    assert.strictEqual(screen.queryByRole('button', { name: /Explorar más shows/i }), null);
 
     await act(async () => {
       fireEvent.click(logoutButtons[0]);
