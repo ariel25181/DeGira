@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Link2,
   Calendar,
+  Plus,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
@@ -41,6 +42,7 @@ interface MusicianOpportunitiesSectionProps {
   mode: 'convocatorias_musico' | 'convocatorias_bar' | 'acuerdos';
   onViewVenue?: (venueId: string) => void;
   onViewMusician?: (musicianId: string) => void;
+  onCreateOpportunity?: () => void;
 }
 
 type OppFilterTab = 'todas' | 'activas' | 'borradores' | 'confirmadas' | 'cerradas';
@@ -71,6 +73,7 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
   mode,
   onViewVenue,
   onViewMusician,
+  onCreateOpportunity,
 }) => {
   const {
     role,
@@ -466,21 +469,21 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
   return (
     <div className="space-y-4">
       {/* Header / Filter Tabs */}
-      <div className="w-full flex flex-wrap items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+      <div className="w-full flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto no-scrollbar flex-nowrap">
         {(
           [
             { key: 'todas', label: 'Todas' },
-            { key: 'activas', label: 'Activas / Negociación' },
+            { key: 'activas', label: 'Activas' },
             ...(mode === 'convocatorias_musico' ? [{ key: 'borradores' as const, label: 'Borradores' }] : []),
             { key: 'confirmadas', label: 'Confirmadas' },
-            { key: 'cerradas', label: 'Cerradas / Archivadas' },
+            { key: 'cerradas', label: 'Cerradas' },
           ] as Array<{ key: OppFilterTab; label: string }>
         ).map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setFilterTab(t.key)}
-            className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
               filterTab === t.key
                 ? 'bg-amber-500 text-slate-950 font-bold'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -512,21 +515,31 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
       )}
 
       {filteredOpportunities.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-2">
+        <div className="p-6 sm:p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-3">
           <p className="text-sm font-semibold text-slate-100">
             {mode === 'convocatorias_musico'
-              ? 'Todavía no creaste oportunidades en este estado.'
+              ? 'Sin oportunidades todavía.'
               : mode === 'convocatorias_bar'
-              ? 'No hay oportunidades publicadas por músicos disponibles en este momento.'
-              : 'No hay negociaciones de oportunidades registradas.'}
+              ? 'Sin oportunidades publicadas.'
+              : 'Sin negociaciones todavía.'}
           </p>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">
             {mode === 'convocatorias_musico'
-              ? 'Usá el botón superior "Crear oportunidad para anfitriones" para publicar fechas, horarios, demos y modalidad de pago.'
+              ? 'Publicá fechas, horarios y modalidad de pago para recibir invitaciones.'
               : mode === 'convocatorias_bar'
-              ? 'Cuando los músicos publiquen oportunidades, aparecerán aquí para que elijas fecha, horario y modalidad de pago.'
-              : 'Las propuestas y contraofertas de oportunidades aparecerán aquí.'}
+              ? 'Cuando los músicos busquen sala van a aparecer acá.'
+              : 'Acá ves tus propuestas y contraofertas activas.'}
           </p>
+          {mode === 'convocatorias_musico' && onCreateOpportunity && (
+            <button
+              type="button"
+              onClick={onCreateOpportunity}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Crear oportunidad</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">

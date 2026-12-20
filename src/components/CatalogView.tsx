@@ -696,7 +696,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       {/* Cascading Dropdown Filters (always mounted in DOM for instant selection & test selectors) */}
       <div className={showFiltersPanel ? 'block' : 'hidden'}>
         <CascadingDropdownBar
-          title="Filtrar por Barrio, Local o Género"
+          title="Filtros"
           hasActiveFilters={
             selectedNeighborhood !== 'Todos' ||
             catalogCascade.effectiveVenueId !== 'todos' ||
@@ -714,7 +714,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {
               id: 'catalog-neighborhood-select',
               testId: 'catalog-neighborhood-select',
-              label: 'Barrio de CABA',
+              label: 'Barrio',
               value: selectedNeighborhood,
               onChange: (val) => {
                 setSelectedNeighborhood(val);
@@ -726,7 +726,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {
               id: 'catalog-venue-select',
               testId: 'catalog-venue-select',
-              label: 'Anfitrión / Espacio',
+              label: 'Anfitrión',
               value: catalogCascade.effectiveVenueId,
               onChange: (val) => {
                 setSelectedVenueId(val);
@@ -737,7 +737,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {
               id: 'catalog-genre-select',
               testId: 'catalog-genre-select',
-              label: 'Género Musical',
+              label: 'Género',
               value: catalogCascade.effectiveGenre,
               onChange: (val) => setSelectedGenre(val),
               options: catalogCascade.genreOptions,
@@ -751,22 +751,22 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
           {carteleraEvents.length === 0 ? (
             <>
-              <p className="text-slate-100 font-semibold">
-                Todavía no hay eventos publicados en cartelera.
+              <p className="text-slate-100 text-sm font-semibold">
+                Sin shows en cartelera todavía.
               </p>
               <p className="text-xs text-slate-400">
-                Cuando un anfitrión publique una fecha confirmada va a aparecer acá.
+                Aparecen acá cuando se confirme una fecha.
               </p>
             </>
           ) : (
             <>
-              <p className="text-slate-100 font-semibold">
+              <p className="text-slate-100 text-sm font-semibold">
                 {activeCategory === 'favoritos'
-                  ? 'Todavía no guardaste shows en Favoritos.'
-                  : 'No hay eventos publicados con esos filtros.'}
+                  ? 'Sin shows en Favoritos.'
+                  : 'Sin shows con esos filtros.'}
               </p>
               <p className="text-xs text-slate-400">
-                Probá seleccionando "Todos" los barrios, locales o géneros.
+                Probá limpiar los filtros para ver toda la cartelera.
               </p>
               <button
                 type="button"

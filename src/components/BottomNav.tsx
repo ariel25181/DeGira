@@ -67,7 +67,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 activeTab === 'cartelera' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Cartelera de Shows</span>
+            <span className="text-[11px] tracking-tight">Cartelera</span>
           </button>
 
           <button
@@ -84,7 +84,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 activeTab === 'perfil' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Mi Perfil & Reservas</span>
+            <span className="text-[11px] tracking-tight">Reservas</span>
           </button>
         </div>
       )}
@@ -126,7 +126,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 activeTab === 'acuerdos' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Mis Propuestas</span>
+            <span className="text-[11px] tracking-tight">Propuestas</span>
           </button>
 
           <button

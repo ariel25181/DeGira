@@ -37,10 +37,10 @@ export const CascadingDropdownBar: React.FC<CascadingDropdownBarProps> = ({
       : 'grid-cols-1';
 
   return (
-    <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 sm:p-4 space-y-2.5">
+    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-2.5">
       {(title || (hasActiveFilters && onReset)) && (
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 uppercase tracking-wider">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
             <Filter className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>{title || 'Filtros'}</span>
           </div>
@@ -48,11 +48,12 @@ export const CascadingDropdownBar: React.FC<CascadingDropdownBarProps> = ({
             <button
               type="button"
               data-testid={resetTestId}
+              aria-label="Limpiar filtros"
               onClick={onReset}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition-colors shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Limpiar filtros</span>
+              <span>Limpiar</span>
             </button>
           )}
         </div>

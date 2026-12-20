@@ -23,6 +23,7 @@ import {
   AlertCircle,
   Headphones,
   Sliders,
+  SlidersHorizontal,
   ExternalLink,
   Lock,
   AlertTriangle,
@@ -182,6 +183,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     useState<MusicianOpenCallStatusFilter>('abiertas');
   const [musicianVenueFilter, setMusicianVenueFilter] = useState<string>('todos');
   const [musicianEventFilter, setMusicianEventFilter] = useState<string>('todos');
+  const [showFiltersPanel, setShowFiltersPanel] = useState<boolean>(false);
 
   useEffect(() => {
     const id = setInterval(() => setNowTickMs(Date.now()), 15000);
@@ -417,67 +419,104 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         )
       : [];
 
+  const barActiveFiltersCount =
+    role === 'bar' && barCascade
+      ? [
+          barStatusFilter !== 'todos',
+          barCascade.effectiveEventId !== 'todos',
+        ].filter(Boolean).length
+      : 0;
+  const musicianActiveFiltersCount =
+    role === 'musico' && musicianCascade
+      ? [
+          musicianVenueFilter !== 'todos',
+          musicianCascade.effectiveStatus !== 'abiertas',
+          musicianCascade.effectiveEventId !== 'todos',
+        ].filter(Boolean).length
+      : 0;
+  const activeFiltersCount = role === 'bar' ? barActiveFiltersCount : musicianActiveFiltersCount;
+
   return (
-    <div className="space-y-5 pb-20">
-      {/* Section Header */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
-              <Radio className="w-3.5 h-3.5" />
-              <span>Convocatorias & Acuerdos</span>
-            </span>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display">
+    <div className="space-y-3.5 pb-20">
+      {/* Compact Header + Direct Icon Actions */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-extrabold text-white font-display leading-tight truncate">
               {role === 'bar'
-                ? 'Fechas y Convocatorias del Anfitrión'
+                ? 'Mis Eventos'
                 : role === 'musico'
-                ? 'Propuestas y Fechas para Tocar'
-                : 'Cartelera de Fechas'}
+                ? 'Fechas'
+                : 'Cartelera'}
             </h1>
-            <p className="text-xs text-slate-400 max-w-xl leading-relaxed">
+            <p className="text-xs text-slate-400 truncate mt-0.5">
               {role === 'bar'
-                ? 'Creá fechas con horarios y caché, revisá postulaciones de músicos y publicá cuando esté confirmado.'
+                ? 'Creá fechas y revisá propuestas.'
                 : role === 'musico'
-                ? 'Postulate a fechas de anfitriones, creá oportunidades para que te inviten o publicá un evento gratuito.'
-                : 'Los recitales confirmados están publicados en la Cartelera general.'}
+                ? 'Postulate o creá oportunidades.'
+                : 'Shows confirmados en Cartelera.'}
             </p>
           </div>
 
           {role === 'bar' && (
             <button
+              type="button"
               onClick={() => setIsCreateModalOpen(true)}
-              className="min-h-[44px] py-2.5 px-5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-md transition-colors flex items-center justify-center gap-2 shrink-0 whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>
-                {barLocalVenues.length === 0
+              aria-label={
+                barLocalVenues.length === 0
                   ? 'Crear Local y Proponer Fecha'
-                  : `Proponer Nueva Fecha (${currentVenue?.name || barLocalVenues[0].name})`}
-              </span>
+                  : `Proponer Nueva Fecha (${currentVenue?.name || barLocalVenues[0].name})`
+              }
+              className="min-h-[44px] px-3.5 sm:px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>{barLocalVenues.length === 0 ? 'Crear local' : 'Nueva fecha'}</span>
             </button>
           )}
         </div>
 
-        {/* Venue Switcher for Multi-Venue Bar OR Musician Quick CTAs */}
+        {role === 'musico' && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="open-create-opportunity-btn"
+              onClick={() => {
+                setPrefillOpportunityDraft(null);
+                setIsCreateOpportunityModalOpen(true);
+              }}
+              className="min-h-[44px] px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Oportunidad</span>
+            </button>
+            <button
+              type="button"
+              data-testid="open-create-direct-musician-event-btn"
+              onClick={() => setIsCreateDirectMusicianModalOpen(true)}
+              className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Ticket className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Evento directo</span>
+            </button>
+          </div>
+        )}
+
+        {/* Inline Venue Switcher (Multi-venue Bar) */}
         {role === 'bar' && barLocalVenues.length > 1 && (
-          <div className="pt-2 border-t border-slate-800 space-y-1">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <label
-                htmlFor="bar-venue-switcher"
-                className="text-xs font-semibold text-slate-400 shrink-0"
-              >
-                Local / Sala activa:
-              </label>
+          <div className="space-y-1">
+            <div className="relative">
+              <MapPin className="w-3.5 h-3.5 text-amber-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
               <select
                 id="bar-venue-switcher"
                 data-testid="bar-venue-switcher"
+                aria-label="Local o sala activa"
                 value={currentVenue?.id || ''}
                 onChange={(e) => {
                   setActiveVenueId(e.target.value);
                   setBarStatusFilter('todos');
                   setBarEventFilter('todos');
                 }}
-                className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 focus:border-amber-500 outline-none"
+                className="w-full min-h-[42px] appearance-none pl-8 pr-8 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 focus:border-amber-500 outline-none truncate"
               >
                 {barLocalVenues.map((v) => {
                   const count = venueEventCounts.get(v.id) || 0;
@@ -488,122 +527,101 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   );
                 })}
               </select>
+              <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
             </div>
             {otherVenuesEventsCount > 0 && (
               <p
                 data-testid="other-venues-events-hint"
                 className="text-[11px] text-slate-400"
               >
-                También hay {otherVenuesEventsCount}{' '}
+                Hay {otherVenuesEventsCount}{' '}
                 {otherVenuesEventsCount === 1 ? 'evento' : 'eventos'} en{' '}
-                {otherVenuesWithEvents.length === 1
-                  ? 'otro local sincronizado'
-                  : 'otros locales sincronizados'}
-                . Elegí el local arriba para verlo.
+                {otherVenuesWithEvents.length === 1 ? 'otro local' : 'otros locales'}.
               </p>
             )}
           </div>
         )}
-
-        {role === 'musico' && (
-          <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-400 font-medium flex items-center gap-1.5">
-              <Music className="w-4 h-4 text-amber-400" />
-              <span>
-                Viendo oportunidades para{' '}
-                <strong className="text-white">
-                  {currentMusician?.stageName || userDisplayName || 'Músico'}
-                </strong>
-              </span>
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="open-create-direct-musician-event-btn"
-                onClick={() => setIsCreateDirectMusicianModalOpen(true)}
-                className="min-h-[44px] py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs transition-colors flex items-center gap-2 whitespace-nowrap"
-              >
-                <Ticket className="w-4 h-4 text-emerald-400" />
-                <span>Publicar Evento Directo (Ticketera)</span>
-              </button>
-              <button
-                type="button"
-                data-testid="open-create-opportunity-btn"
-                onClick={() => {
-                  setPrefillOpportunityDraft(null);
-                  setIsCreateOpportunityModalOpen(true);
-                }}
-                className="min-h-[44px] py-2 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-2 whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Crear oportunidad para anfitriones</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {role !== 'bar' && role !== 'musico' && (
-          <p className="text-xs text-slate-400">
-            Para postularte a convocatorias o publicar fechas debés ingresar con una cuenta de Músico o Anfitrión.
-          </p>
-        )}
       </div>
 
-      {/* Bidirectional Flow Switcher (Bar → Músicos vs Músico → Bares) */}
+      {/* Single-Row Icon Switcher + Filter Icon Toggle */}
       {(role === 'bar' || role === 'musico') && (
-        <div
-          className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800"
-          role="tablist"
-          aria-label="Flujos de convocatoria"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'bar_calls'}
-            data-testid="convocatorias-mode-bar-calls"
-            onClick={() => setViewMode('bar_calls')}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-between gap-2 ${
-              viewMode === 'bar_calls'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-            }`}
+        <div className="flex items-center gap-2">
+          <div
+            className="flex-1 grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800"
+            role="tablist"
+            aria-label="Flujos de convocatoria"
           >
-            <span>{role === 'bar' ? 'Mis Eventos (Anfitrión → Músicos)' : 'Convocatorias de Anfitriones'}</span>
-            <span
-              className={`tabular-nums text-[11px] font-mono px-2 py-0.5 rounded-full ${
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'bar_calls'}
+              data-testid="convocatorias-mode-bar-calls"
+              aria-label={role === 'bar' ? 'Mis Eventos' : 'Convocatorias de Anfitriones'}
+              onClick={() => setViewMode('bar_calls')}
+              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 min-w-0 whitespace-nowrap ${
                 viewMode === 'bar_calls'
-                  ? 'bg-slate-950/20 text-slate-950'
-                  : 'bg-slate-800 text-slate-300'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              {role === 'bar' ? barScopedEvents.length : eventProposals.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'musician_opps'}
-            data-testid="convocatorias-mode-musician-opps"
-            onClick={() => setViewMode('musician_opps')}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-between gap-2 ${
-              viewMode === 'musician_opps'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-            }`}
-          >
-            <span className="truncate">
-              {role === 'musico' ? 'Mis Oportunidades (Músico)' : 'Oportunidades de Músicos'}
-            </span>
-            <span
-              className={`tabular-nums text-[11px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+              <Radio className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{role === 'bar' ? 'Eventos' : 'Convocatorias'}</span>
+              <span
+                className={`tabular-nums text-[11px] font-mono shrink-0 ${
+                  viewMode === 'bar_calls' ? 'text-slate-950/75' : 'text-slate-500'
+                }`}
+              >
+                {role === 'bar' ? barScopedEvents.length : eventProposals.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'musician_opps'}
+              data-testid="convocatorias-mode-musician-opps"
+              aria-label={role === 'musico' ? 'Mis Oportunidades' : 'Oportunidades de Músicos'}
+              onClick={() => setViewMode('musician_opps')}
+              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 min-w-0 whitespace-nowrap ${
                 viewMode === 'musician_opps'
-                  ? 'bg-slate-950/20 text-slate-950'
-                  : 'bg-slate-800 text-slate-300'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              {musicianOpportunitiesCount}
-            </span>
-          </button>
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Oportunidades</span>
+              <span
+                className={`tabular-nums text-[11px] font-mono shrink-0 ${
+                  viewMode === 'musician_opps' ? 'text-slate-950/75' : 'text-slate-500'
+                }`}
+              >
+                {musicianOpportunitiesCount}
+              </span>
+            </button>
+          </div>
+
+          {viewMode === 'bar_calls' && (
+            <button
+              type="button"
+              data-testid="toggle-opencalls-filters-btn"
+              onClick={() => setShowFiltersPanel((prev) => !prev)}
+              aria-expanded={showFiltersPanel}
+              aria-label="Filtros"
+              title="Mostrar u ocultar filtros"
+              className={`relative min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
+                showFiltersPanel || activeFiltersCount > 0
+                  ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                  : 'bg-slate-900 border-slate-800 hover:border-amber-500/40 text-slate-200'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Filtros</span>
+              {activeFiltersCount > 0 && (
+                <span className="w-4 h-4 rounded-full bg-slate-950 text-amber-400 text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       )}
 
@@ -612,99 +630,111 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           mode={role === 'musico' ? 'convocatorias_musico' : 'convocatorias_bar'}
           onViewVenue={onViewVenue}
           onViewMusician={onViewMusician}
+          onCreateOpportunity={
+            role === 'musico'
+              ? () => {
+                  setPrefillOpportunityDraft(null);
+                  setIsCreateOpportunityModalOpen(true);
+                }
+              : undefined
+          }
         />
       ) : (
       <>
-      {/* Bar Cascading Dropdown Filters (Local activa -> Estado del Evento -> Evento) */}
+      {/* Bar Cascading Dropdown Filters (mounted in DOM, collapsed behind filter icon) */}
       {role === 'bar' && barCascade && (
-        <CascadingDropdownBar
-          title="Filtrar eventos del local (Estado → Evento)"
-          hasActiveFilters={barStatusFilter !== 'todos' || barCascade.effectiveEventId !== 'todos'}
-          onReset={() => {
-            setBarStatusFilter('todos');
-            setBarEventFilter('todos');
-          }}
-          fields={[
-            {
-              id: 'bar-events-status-select',
-              testId: 'bar-events-status-select',
-              label: '1. Estado del Evento',
-              value: barStatusFilter,
-              onChange: (val) => {
-                setBarStatusFilter(val as 'todos' | EventDisplayState);
-                setBarEventFilter('todos');
+        <div className={showFiltersPanel ? 'block' : 'hidden'}>
+          <CascadingDropdownBar
+            title="Filtros"
+            hasActiveFilters={barStatusFilter !== 'todos' || barCascade.effectiveEventId !== 'todos'}
+            onReset={() => {
+              setBarStatusFilter('todos');
+              setBarEventFilter('todos');
+            }}
+            fields={[
+              {
+                id: 'bar-events-status-select',
+                testId: 'bar-events-status-select',
+                label: 'Estado',
+                value: barStatusFilter,
+                onChange: (val) => {
+                  setBarStatusFilter(val as 'todos' | EventDisplayState);
+                  setBarEventFilter('todos');
+                },
+                options: barCascade.statusOptions,
               },
-              options: barCascade.statusOptions,
-            },
-            {
-              id: 'bar-events-event-select',
-              testId: 'bar-events-event-select',
-              label: '2. Evento',
-              value: barCascade.effectiveEventId,
-              onChange: (val) => setBarEventFilter(val),
-              options: barCascade.eventOptions,
-            },
-          ]}
-        />
+              {
+                id: 'bar-events-event-select',
+                testId: 'bar-events-event-select',
+                label: 'Evento',
+                value: barCascade.effectiveEventId,
+                onChange: (val) => setBarEventFilter(val),
+                options: barCascade.eventOptions,
+              },
+            ]}
+          />
+        </div>
       )}
 
-      {/* Musician Cascading Dropdown Filters (Local -> Estado de Convocatoria -> Evento) */}
+      {/* Musician Cascading Dropdown Filters (mounted in DOM, collapsed behind filter icon) */}
       {role === 'musico' && musicianCascade && (
-        <CascadingDropdownBar
-          title="Filtrar convocatorias (Local → Estado → Evento)"
-          hasActiveFilters={
-            musicianVenueFilter !== 'todos' ||
-            musicianCascade.effectiveStatus !== 'abiertas' ||
-            musicianCascade.effectiveEventId !== 'todos'
-          }
-          onReset={() => {
-            setMusicianVenueFilter('todos');
-            setMusicianStatusFilter('abiertas');
-            setMusicianEventFilter('todos');
-          }}
-          fields={[
-            {
-              id: 'musician-calls-venue-select',
-              testId: 'musician-calls-venue-select',
-              label: '1. Anfitrión / Espacio',
-              value: musicianVenueFilter,
-              onChange: (nextVenueId) => {
-                const nextCascade = buildOpenCallsMusicianCascade({
-                  eventProposals,
-                  venues,
-                  pendingReviewByEventId,
-                  classifyProposal: classifyMusicianProposal,
-                  selectedVenueId: nextVenueId,
-                  selectedStatus: musicianStatusFilter,
-                  selectedEventId: 'todos',
-                });
-                setMusicianVenueFilter(nextVenueId);
-                setMusicianStatusFilter(nextCascade.effectiveStatus);
-                setMusicianEventFilter('todos');
+        <div className={showFiltersPanel ? 'block' : 'hidden'}>
+          <CascadingDropdownBar
+            title="Filtros"
+            hasActiveFilters={
+              musicianVenueFilter !== 'todos' ||
+              musicianCascade.effectiveStatus !== 'abiertas' ||
+              musicianCascade.effectiveEventId !== 'todos'
+            }
+            onReset={() => {
+              setMusicianVenueFilter('todos');
+              setMusicianStatusFilter('abiertas');
+              setMusicianEventFilter('todos');
+            }}
+            fields={[
+              {
+                id: 'musician-calls-venue-select',
+                testId: 'musician-calls-venue-select',
+                label: 'Anfitrión',
+                value: musicianVenueFilter,
+                onChange: (nextVenueId) => {
+                  const nextCascade = buildOpenCallsMusicianCascade({
+                    eventProposals,
+                    venues,
+                    pendingReviewByEventId,
+                    classifyProposal: classifyMusicianProposal,
+                    selectedVenueId: nextVenueId,
+                    selectedStatus: musicianStatusFilter,
+                    selectedEventId: 'todos',
+                  });
+                  setMusicianVenueFilter(nextVenueId);
+                  setMusicianStatusFilter(nextCascade.effectiveStatus);
+                  setMusicianEventFilter('todos');
+                },
+                options: musicianCascade.venueOptions,
               },
-              options: musicianCascade.venueOptions,
-            },
-            {
-              id: 'musician-calls-status-select',
-              testId: 'musician-calls-status-select',
-              label: '2. Estado de Convocatoria',
-              value: musicianCascade.effectiveStatus,
-              onChange: (val) => {
-                setMusicianStatusFilter(val as MusicianOpenCallStatusFilter);
-                setMusicianEventFilter('todos');
+              {
+                id: 'musician-calls-status-select',
+                testId: 'musician-calls-status-select',
+                label: 'Estado',
+                value: musicianCascade.effectiveStatus,
+                onChange: (val) => {
+                  setMusicianStatusFilter(val as MusicianOpenCallStatusFilter);
+                  setMusicianEventFilter('todos');
+                },
+                options: musicianCascade.statusOptions,
               },
-              options: musicianCascade.statusOptions,
-            },
-            {
-              id: 'musician-calls-event-select',
-              testId: 'musician-calls-event-select',
-              label: '3. Evento',
-              value: musicianCascade.effectiveEventId,
-              onChange: (val) => setMusicianEventFilter(val),
-              options: musicianCascade.eventOptions,
-            },
-          ]}
-        />
+              {
+                id: 'musician-calls-event-select',
+                testId: 'musician-calls-event-select',
+                label: 'Evento',
+                value: musicianCascade.effectiveEventId,
+                onChange: (val) => setMusicianEventFilter(val),
+                options: musicianCascade.eventOptions,
+              },
+            ]}
+          />
+        </div>
       )}
 
       {cancelFeedback && (
@@ -2464,25 +2494,33 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           const renderProposalsContent = () => {
             if (visibleProposals.length === 0) {
               return (
-                <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-3">
-                  <p className="text-slate-200 font-medium">
+                <div className="text-center py-8 sm:py-10 bg-slate-900 rounded-2xl border border-slate-800 p-5 space-y-2.5">
+                  <p className="text-slate-100 text-sm font-semibold">
                     {role === 'bar' && barLocalVenues.length === 0 && barScopedEvents.length === 0
-                      ? 'Todavía no tenés locales ni fechas creadas.'
-                      : 'No hay propuestas en este estado.'}
+                      ? 'Sin locales ni fechas todavía.'
+                      : 'Sin propuestas en este estado.'}
                   </p>
                   <p className="text-xs text-slate-400">
                     {role === 'musico'
                       ? musicianCascade?.effectiveStatus === 'abiertas'
-                        ? 'No hay convocatorias abiertas en este filtro. Las fechas publicadas donde acordaste pasan a "Publicadas / Completas".'
+                        ? 'No hay convocatorias abiertas ahora.'
                         : musicianCascade?.effectiveStatus === 'a_calificar'
-                        ? 'Aquí aparecerán los eventos que finalizaste con el anfitrión y tienen calificación pendiente.'
-                        : 'Todavía no tenés eventos publicados o completos en los que hayas acordado.'
+                        ? 'Acá aparecen los shows con calificación pendiente.'
+                        : 'Sin eventos publicados en los que hayas acordado.'
                       : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
-                      ? `Este local tiene ${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
-                      : barLocalVenues.length === 0
-                      ? 'Creá tu primer local y evento con el botón "Crear Local y Proponer Fecha".'
-                      : 'Creá una nueva propuesta con el botón superior.'}
+                      ? `${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
+                      : 'Creá una fecha para recibir postulaciones.'}
                   </p>
+                  {role === 'bar' && barScopedEvents.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateModalOpen(true)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+                    >
+                      <Plus className="w-4 h-4 shrink-0" />
+                      <span>{barLocalVenues.length === 0 ? 'Crear local' : 'Nueva fecha'}</span>
+                    </button>
+                  )}
                   {role === 'bar' && barScopedEvents.length > 0 && barStatusFilter !== 'todos' && (
                     <button
                       type="button"
@@ -2492,7 +2530,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                       }}
                       className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-colors"
                     >
-                      Ver Todas ({barScopedEvents.length})
+                      Ver todas ({barScopedEvents.length})
                     </button>
                   )}
                 </div>

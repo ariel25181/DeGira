@@ -15,6 +15,7 @@ import {
   Headphones,
   ExternalLink,
   Sliders,
+  SlidersHorizontal,
   Users,
   Lock,
 } from 'lucide-react';
@@ -124,6 +125,8 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
   const [musicianEventStateFilter, setMusicianEventStateFilter] = useState<'todos' | EventDisplayState>('todos');
   const [musicianEventIdFilter, setMusicianEventIdFilter] = useState<string>('todos');
   const [musicianAppFilter, setMusicianAppFilter] = useState<MusicianBidFilterState>('todas');
+  const [showBarBidFilters, setShowBarBidFilters] = useState<boolean>(false);
+  const [showMusicianBidFilters, setShowMusicianBidFilters] = useState<boolean>(false);
 
   useEffect(() => {
     const id = setInterval(() => setNowTickMs(Date.now()), 15000);
@@ -385,50 +388,55 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
         );
       }).length;
 
+  const barBidActiveFiltersCount = barBidsCascade
+    ? [
+        barBidEventStateFilter !== 'todos',
+        barBidsCascade.effectiveEventId !== 'todos',
+        barBidFilter !== 'todas',
+      ].filter(Boolean).length
+    : 0;
+  const musicianBidActiveFiltersCount = musicianCascade
+    ? [
+        musicianVenueFilter !== 'todos',
+        musicianCascade.effectiveEventState !== 'todos',
+        musicianCascade.effectiveEventId !== 'todos',
+        musicianAppFilter !== 'todas',
+      ].filter(Boolean).length
+    : 0;
+
   return (
-    <div className="space-y-5 pb-24">
-      {/* Banner */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            <Handshake className="w-3.5 h-3.5" />
-            <span>
-              {isBar
-                ? 'Gestión de Postulaciones de Músicos & Sala'
-                : 'Gestión de Acuerdos & Feedback Bilateral'}
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-white font-display tracking-tight">
-            {isBar
-              ? 'Postulaciones Recibidas & Fechas'
-              : 'Mis Fechas & Reputación Bilateral'}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
-            {isBar
-              ? 'Revisá las propuestas de bandas y solistas, negociá el caché y calificá tus shows finalizados.'
-              : 'Tras finalizar cada show, anfitriones y músicos dejan calificaciones verificadas para nutrir la reputación mutua.'}
-          </p>
-        </div>
+    <div className="space-y-3.5 pb-24">
+      {/* Compact Header */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4">
+        <h1 className="text-lg sm:text-xl font-extrabold text-white font-display leading-tight">
+          {isBar ? 'Postulaciones' : 'Propuestas y Acuerdos'}
+        </h1>
+        <p className="text-xs text-slate-400 mt-0.5">
+          {isBar
+            ? 'Revisá propuestas, acordá caché y calificá.'
+            : 'Seguí tus fechas, contraofertas y calificaciones.'}
+        </p>
       </div>
 
-      {/* Role-strict sub-tabs switcher */}
+      {/* Role-strict single-row icon sub-tabs */}
       {isBar ? (
-        <div className="flex flex-wrap sm:flex-nowrap gap-1 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs">
+        <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs overflow-x-auto no-scrollbar flex-nowrap">
           <button
             type="button"
+            aria-label="Postulaciones Recibidas"
             onClick={() => setActiveSubTab('bar_bids')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'bar_bids'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Users className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'bar_bids' ? 'text-slate-950' : 'text-amber-400'}`} />
-            <span>Postulaciones Recibidas</span>
+            <span>Recibidas</span>
             {pendingBarBidsCount > 0 && (
               <span
                 data-testid="pending-bar-bids-badge"
-                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                className={`px-1.5 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
                   activeSubTab === 'bar_bids' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
@@ -440,7 +448,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('upcoming')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'upcoming'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
@@ -448,23 +456,26 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           >
             <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>Confirmadas</span>
-            <span className={`text-[10px] tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-900' : 'text-slate-400'}`}>({upcomingShows.length})</span>
+            <span className={`text-[11px] font-mono tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-950/75' : 'text-slate-500'}`}>
+              {upcomingShows.length}
+            </span>
           </button>
 
           <button
             type="button"
+            aria-label="Por Calificar"
             onClick={() => setActiveSubTab('pending_reviews')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'pending_reviews'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Star className="w-3.5 h-3.5 shrink-0" />
-            <span>Por Calificar</span>
+            <span>Calificar</span>
             {pendingReviewItems.length > 0 && (
               <span
-                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                className={`px-1.5 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
                   activeSubTab === 'pending_reviews' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
@@ -477,7 +488,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             data-testid="agreements-tab-opportunities"
             onClick={() => setActiveSubTab('opportunity_proposals')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'opportunity_proposals'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
@@ -498,21 +509,22 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap sm:flex-nowrap gap-1 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-[11px] sm:text-xs">
+        <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs overflow-x-auto no-scrollbar flex-nowrap">
           <button
             type="button"
+            aria-label="Por Calificar"
             onClick={() => setActiveSubTab('pending_reviews')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'pending_reviews'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Star className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'pending_reviews' ? 'text-slate-950' : 'text-amber-400'}`} />
-            <span>Por Calificar</span>
+            <span>Calificar</span>
             {pendingReviewItems.length > 0 && (
               <span
-                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                className={`px-1.5 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
                   activeSubTab === 'pending_reviews' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
@@ -524,7 +536,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('upcoming')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'upcoming'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
@@ -532,24 +544,27 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           >
             <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>Confirmadas</span>
-            <span className={`text-[10px] tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-900' : 'text-slate-400'}`}>({upcomingShows.length})</span>
+            <span className={`text-[11px] font-mono tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-950/75' : 'text-slate-500'}`}>
+              {upcomingShows.length}
+            </span>
           </button>
 
           <button
             type="button"
+            aria-label="Mis Postulaciones"
             onClick={() => setActiveSubTab('applications')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'applications'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-            <span>Mis Postulaciones</span>
+            <span>Postulaciones</span>
             {pendingMusicianCounterCount > 0 && (
               <span
                 data-testid="pending-musician-counter-badge"
-                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                className={`px-1.5 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
                   activeSubTab === 'applications' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}
               >
@@ -562,7 +577,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             data-testid="agreements-tab-opportunities"
             onClick={() => setActiveSubTab('opportunity_proposals')}
-            className={`flex-1 min-w-fit min-h-[40px] py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               activeSubTab === 'opportunity_proposals'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
@@ -586,69 +601,95 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
       {/* BAR SUBTAB: Postulaciones Recibidas de Músicos */}
       {isBar && activeSubTab === 'bar_bids' && (
-        <div className="space-y-4">
-          <div className="text-xs text-slate-400">
-            Propuestas recibidas de músicos y bandas para tocar en tus fechas creadas ({currentVenue?.name || 'Tu Espacio'}):
+        <div className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-400 truncate">
+              {currentVenue?.name || 'Tu Espacio'}
+            </span>
+            {barBidsCascade && (
+              <button
+                type="button"
+                data-testid="toggle-bar-bids-filters-btn"
+                onClick={() => setShowBarBidFilters((prev) => !prev)}
+                aria-expanded={showBarBidFilters}
+                aria-label="Filtros"
+                className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
+                  showBarBidFilters || barBidActiveFiltersCount > 0
+                    ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                    : 'bg-slate-900 border-slate-800 hover:border-amber-500/40 text-slate-200'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>Filtros</span>
+                {barBidActiveFiltersCount > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-slate-950 text-amber-400 text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {barBidActiveFiltersCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
 
-          {/* Bar Cascading Dropdown Filter (Estado del Evento -> Evento -> Estado de Postulación) */}
+          {/* Bar Cascading Dropdown Filter (mounted in DOM, collapsed behind filter icon) */}
           {barBidsCascade && (
-            <CascadingDropdownBar
-              title="Filtrar postulaciones (Estado del Evento → Evento → Estado)"
-              hasActiveFilters={
-                barBidEventStateFilter !== 'todos' ||
-                barBidsCascade.effectiveEventId !== 'todos' ||
-                barBidFilter !== 'todas'
-              }
-              onReset={() => {
-                setBarBidEventStateFilter('todos');
-                setBarBidEventIdFilter('todos');
-                setBarBidFilter('todas');
-              }}
-              fields={[
-                {
-                  id: 'bar-bids-event-state-select',
-                  testId: 'bar-bids-event-state-select',
-                  label: '1. Estado del Evento',
-                  value: barBidEventStateFilter,
-                  onChange: (val) => {
-                    setBarBidEventStateFilter(val as 'todos' | EventDisplayState);
-                    setBarBidEventIdFilter('todos');
+            <div className={showBarBidFilters ? 'block' : 'hidden'}>
+              <CascadingDropdownBar
+                title="Filtros"
+                hasActiveFilters={
+                  barBidEventStateFilter !== 'todos' ||
+                  barBidsCascade.effectiveEventId !== 'todos' ||
+                  barBidFilter !== 'todas'
+                }
+                onReset={() => {
+                  setBarBidEventStateFilter('todos');
+                  setBarBidEventIdFilter('todos');
+                  setBarBidFilter('todas');
+                }}
+                fields={[
+                  {
+                    id: 'bar-bids-event-state-select',
+                    testId: 'bar-bids-event-state-select',
+                    label: 'Estado evento',
+                    value: barBidEventStateFilter,
+                    onChange: (val) => {
+                      setBarBidEventStateFilter(val as 'todos' | EventDisplayState);
+                      setBarBidEventIdFilter('todos');
+                    },
+                    options: barBidsCascade.eventStateOptions,
                   },
-                  options: barBidsCascade.eventStateOptions,
-                },
-                {
-                  id: 'bar-bids-event-select',
-                  testId: 'bar-bids-event-select',
-                  label: '2. Evento',
-                  value: barBidsCascade.effectiveEventId,
-                  onChange: (val) => setBarBidEventIdFilter(val),
-                  options: barBidsCascade.eventOptions,
-                },
-                {
-                  id: 'bar-bids-status-select',
-                  testId: 'bar-bids-status-select',
-                  label: '3. Estado de Postulación',
-                  value: barBidFilter,
-                  onChange: (val) => setBarBidFilter(val as BarBidsFilterState),
-                  options: barBidsCascade.bidStatusOptions,
-                },
-              ]}
-            />
+                  {
+                    id: 'bar-bids-event-select',
+                    testId: 'bar-bids-event-select',
+                    label: 'Evento',
+                    value: barBidsCascade.effectiveEventId,
+                    onChange: (val) => setBarBidEventIdFilter(val),
+                    options: barBidsCascade.eventOptions,
+                  },
+                  {
+                    id: 'bar-bids-status-select',
+                    testId: 'bar-bids-status-select',
+                    label: 'Estado',
+                    value: barBidFilter,
+                    onChange: (val) => setBarBidFilter(val as BarBidsFilterState),
+                    options: barBidsCascade.bidStatusOptions,
+                  },
+                ]}
+              />
+            </div>
           )}
 
           {barEventHierarchies.length === 0 && (barBidFilter !== 'todas' || barBidEventStateFilter !== 'todos' || barBidEventIdFilter !== 'todos' || incomingOpenCallApps.length === 0) ? (
-            <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-2">
-              <Users className="w-8 h-8 text-amber-400 mx-auto mb-1" />
-              <p className="text-white font-bold">
+            <div className="text-center py-8 sm:py-10 bg-slate-900 rounded-2xl border border-slate-800 p-5 space-y-2">
+              <Users className="w-7 h-7 text-amber-400 mx-auto" />
+              <p className="text-white text-sm font-semibold">
                 {incomingBarBids.length === 0
-                  ? 'Todavía no recibiste postulaciones de músicos.'
-                  : 'No hay postulaciones en este estado.'}
+                  ? 'Sin postulaciones todavía.'
+                  : 'Sin postulaciones en este estado.'}
               </p>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
+              <p className="text-xs text-slate-400 max-w-sm mx-auto">
                 {incomingBarBids.length === 0
-                  ? 'Creá o abrí una fecha en la pestaña "Mis Eventos" para que bandas y solistas puedan postularse a tus horarios.'
-                  : 'Cambiá el filtro superior para ver propuestas en otros estados.'}
+                  ? 'Creá una fecha en Mis Eventos para recibir propuestas.'
+                  : 'Probá otro filtro arriba.'}
               </p>
             </div>
           ) : (
@@ -1379,69 +1420,95 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
 
       {/* MUSICIAN-ONLY SUBTAB: Propuestas y Postulaciones Enviadas a Bares (Por Local -> Evento -> Estado) */}
       {!isBar && activeSubTab === 'applications' && (
-        <div className="space-y-4">
-          <div className="text-xs text-slate-400">
-            Seguimiento de tus interacciones con cada anfitrión, organizadas por local, estado del evento (incluyendo A calificar) y estado de la propuesta:
+        <div className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-400 truncate">
+              Seguimiento por anfitrión y estado
+            </span>
+            {musicianCascade && (
+              <button
+                type="button"
+                data-testid="toggle-musician-bids-filters-btn"
+                onClick={() => setShowMusicianBidFilters((prev) => !prev)}
+                aria-expanded={showMusicianBidFilters}
+                aria-label="Filtros"
+                className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
+                  showMusicianBidFilters || musicianBidActiveFiltersCount > 0
+                    ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                    : 'bg-slate-900 border-slate-800 hover:border-amber-500/40 text-slate-200'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>Filtros</span>
+                {musicianBidActiveFiltersCount > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-slate-950 text-amber-400 text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {musicianBidActiveFiltersCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
 
-          {/* Musician Cascading Dropdown Filter (Local -> Estado del Evento -> Evento -> Estado de Propuesta) */}
+          {/* Musician Cascading Dropdown Filter (mounted in DOM, collapsed behind filter icon) */}
           {musicianCascade && (
-            <CascadingDropdownBar
-              title="Filtrar interacciones (Local → Estado del Evento → Evento → Propuesta)"
-              hasActiveFilters={
-                musicianVenueFilter !== 'todos' ||
-                musicianCascade.effectiveEventState !== 'todos' ||
-                musicianCascade.effectiveEventId !== 'todos' ||
-                musicianAppFilter !== 'todas'
-              }
-              onReset={() => {
-                setMusicianVenueFilter('todos');
-                setMusicianEventStateFilter('todos');
-                setMusicianEventIdFilter('todos');
-                setMusicianAppFilter('todas');
-              }}
-              fields={[
-                {
-                  id: 'musician-venue-select',
-                  testId: 'musician-venue-select',
-                  label: '1. Anfitrión / Espacio',
-                  value: musicianVenueFilter,
-                  onChange: (val) => {
-                    setMusicianVenueFilter(val);
-                    setMusicianEventStateFilter('todos');
-                    setMusicianEventIdFilter('todos');
+            <div className={showMusicianBidFilters ? 'block' : 'hidden'}>
+              <CascadingDropdownBar
+                title="Filtros"
+                hasActiveFilters={
+                  musicianVenueFilter !== 'todos' ||
+                  musicianCascade.effectiveEventState !== 'todos' ||
+                  musicianCascade.effectiveEventId !== 'todos' ||
+                  musicianAppFilter !== 'todas'
+                }
+                onReset={() => {
+                  setMusicianVenueFilter('todos');
+                  setMusicianEventStateFilter('todos');
+                  setMusicianEventIdFilter('todos');
+                  setMusicianAppFilter('todas');
+                }}
+                fields={[
+                  {
+                    id: 'musician-venue-select',
+                    testId: 'musician-venue-select',
+                    label: 'Anfitrión',
+                    value: musicianVenueFilter,
+                    onChange: (val) => {
+                      setMusicianVenueFilter(val);
+                      setMusicianEventStateFilter('todos');
+                      setMusicianEventIdFilter('todos');
+                    },
+                    options: musicianCascade.venueOptions,
                   },
-                  options: musicianCascade.venueOptions,
-                },
-                {
-                  id: 'musician-event-state-select',
-                  testId: 'musician-event-state-select',
-                  label: '2. Estado del Evento',
-                  value: musicianCascade.effectiveEventState,
-                  onChange: (val) => {
-                    setMusicianEventStateFilter(val as 'todos' | EventDisplayState);
-                    setMusicianEventIdFilter('todos');
+                  {
+                    id: 'musician-event-state-select',
+                    testId: 'musician-event-state-select',
+                    label: 'Estado evento',
+                    value: musicianCascade.effectiveEventState,
+                    onChange: (val) => {
+                      setMusicianEventStateFilter(val as 'todos' | EventDisplayState);
+                      setMusicianEventIdFilter('todos');
+                    },
+                    options: musicianCascade.eventStateOptions,
                   },
-                  options: musicianCascade.eventStateOptions,
-                },
-                {
-                  id: 'musician-event-select',
-                  testId: 'musician-event-select',
-                  label: '3. Evento',
-                  value: musicianCascade.effectiveEventId,
-                  onChange: (val) => setMusicianEventIdFilter(val),
-                  options: musicianCascade.eventOptions,
-                },
-                {
-                  id: 'musician-status-select',
-                  testId: 'musician-status-select',
-                  label: '4. Estado de Propuesta',
-                  value: musicianAppFilter,
-                  onChange: (val) => setMusicianAppFilter(val as MusicianBidFilterState),
-                  options: musicianCascade.bidStatusOptions,
-                },
-              ]}
-            />
+                  {
+                    id: 'musician-event-select',
+                    testId: 'musician-event-select',
+                    label: 'Evento',
+                    value: musicianCascade.effectiveEventId,
+                    onChange: (val) => setMusicianEventIdFilter(val),
+                    options: musicianCascade.eventOptions,
+                  },
+                  {
+                    id: 'musician-status-select',
+                    testId: 'musician-status-select',
+                    label: 'Propuesta',
+                    value: musicianAppFilter,
+                    onChange: (val) => setMusicianAppFilter(val as MusicianBidFilterState),
+                    options: musicianCascade.bidStatusOptions,
+                  },
+                ]}
+              />
+            </div>
           )}
 
           {/* Feedback toast for retraction */}
