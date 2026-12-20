@@ -768,19 +768,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <p className="text-xs text-slate-400">
                 Probá limpiar los filtros para ver toda la cartelera.
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedNeighborhood('Todos');
-                  setSelectedVenueId('todos');
-                  setSelectedGenre('Todos');
-                  setActiveCategory('todos');
-                  setSearchQuery('');
-                }}
-                className="mt-2 inline-flex items-center px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
-              >
-                Restablecer filtros
-              </button>
+              {!showFiltersPanel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedNeighborhood('Todos');
+                    setSelectedVenueId('todos');
+                    setSelectedGenre('Todos');
+                    setActiveCategory('todos');
+                    setSearchQuery('');
+                  }}
+                  className="mt-2 inline-flex items-center px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+                >
+                  Restablecer filtros
+                </button>
+              )}
             </>
           )}
         </div>

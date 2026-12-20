@@ -3,13 +3,14 @@ import {
   Search,
   X,
   SlidersHorizontal,
-  Sparkles,
   Ticket,
   Heart,
   Music,
+  Music2,
   Guitar,
   Disc3,
   Mic2,
+  Headphones,
 } from 'lucide-react';
 
 export type CatalogQuickCategory =
@@ -38,14 +39,14 @@ const CATEGORIES: {
   label: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'todos', label: 'Todos', icon: Sparkles },
+  { id: 'todos', label: 'Todos', icon: Music2 },
   { id: 'gratis', label: 'Gratis / Gorra', icon: Music },
   { id: 'pagos', label: 'Con entrada', icon: Ticket },
   { id: 'favoritos', label: 'Favoritos', icon: Heart },
   { id: 'Jazz', label: 'Jazz', icon: Disc3 },
   { id: 'Rock', label: 'Rock', icon: Guitar },
   { id: 'Acústico', label: 'Acústico', icon: Mic2 },
-  { id: 'Indie', label: 'Indie', icon: Sparkles },
+  { id: 'Indie', label: 'Indie', icon: Headphones },
 ];
 
 export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
@@ -89,10 +90,10 @@ export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
           onClick={onToggleFilters}
           aria-expanded={showFilters}
           aria-label="Filtros por barrio, local y género"
-          className={`relative min-h-[44px] px-3.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
+          className={`relative min-h-[44px] px-3.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.96] shrink-0 whitespace-nowrap ${
             showFilters || activeFiltersCount > 0
-              ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
-              : 'bg-slate-900 border-slate-800 hover:border-amber-500/40 text-slate-200'
+              ? 'bg-gradient-to-r from-amber-400 to-amber-500 border-amber-400 text-slate-950 font-bold shadow-sm shadow-amber-500/20'
+              : 'bg-slate-900 border-slate-700/80 hover:border-amber-500/40 hover:bg-slate-800/80 text-slate-200'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -118,10 +119,10 @@ export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
               type="button"
               data-testid={`catalog-category-pill-${cat.id}`}
               onClick={() => onSelectCategory(cat.id)}
-              className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 border ${
+              className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-all active:scale-[0.96] whitespace-nowrap shrink-0 border ${
                 isActive
-                  ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-sm'
-                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400 font-bold shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
+                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800 hover:border-slate-700 hover:text-white'
               }`}
             >
               <IconComp

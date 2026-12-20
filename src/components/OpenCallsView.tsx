@@ -4,6 +4,7 @@ import {
   Plus,
   MapPin,
   Calendar,
+  CalendarPlus,
   Clock,
   DollarSign,
   Speaker,
@@ -13,6 +14,9 @@ import {
   ChevronDown,
   ChevronUp,
   Music,
+  Music2,
+  Mic2,
+  Guitar,
   Star,
   Check,
   Send,
@@ -467,9 +471,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   ? 'Crear Local y Proponer Fecha'
                   : `Proponer Nueva Fecha (${currentVenue?.name || barLocalVenues[0].name})`
               }
-              className="min-h-[44px] px-3.5 sm:px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              className="min-h-[44px] px-4 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold rounded-xl text-xs shadow-md shadow-amber-500/20 ring-1 ring-inset ring-white/25 transition-all active:scale-[0.97] flex items-center justify-center gap-2 shrink-0 whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 shrink-0" />
+              <CalendarPlus className="w-4 h-4 stroke-[2.4] shrink-0" />
               <span>{barLocalVenues.length === 0 ? 'Crear local' : 'Nueva fecha'}</span>
             </button>
           )}
@@ -484,18 +488,18 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                 setPrefillOpportunityDraft(null);
                 setIsCreateOpportunityModalOpen(true);
               }}
-              className="min-h-[44px] px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+              className="min-h-[44px] px-3.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold rounded-xl text-xs shadow-md shadow-amber-500/20 ring-1 ring-inset ring-white/25 transition-all active:scale-[0.97] flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 shrink-0" />
+              <Guitar className="w-4 h-4 stroke-[2.3] shrink-0" />
               <span>Oportunidad</span>
             </button>
             <button
               type="button"
               data-testid="open-create-direct-musician-event-btn"
               onClick={() => setIsCreateDirectMusicianModalOpen(true)}
-              className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+              className="min-h-[44px] px-3.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 border border-emerald-500/35 font-bold rounded-xl text-xs shadow-sm transition-all active:scale-[0.97] flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <Ticket className="w-4 h-4 text-emerald-400 shrink-0" />
+              <Ticket className="w-4 h-4 text-emerald-400 stroke-[2.2] shrink-0" />
               <span>Evento directo</span>
             </button>
           </div>
@@ -558,13 +562,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               data-testid="convocatorias-mode-bar-calls"
               aria-label={role === 'bar' ? 'Mis Eventos' : 'Convocatorias de Anfitriones'}
               onClick={() => setViewMode('bar_calls')}
-              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 min-w-0 whitespace-nowrap ${
+              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 min-w-0 whitespace-nowrap ${
                 viewMode === 'bar_calls'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Radio className="w-3.5 h-3.5 shrink-0" />
+              <Mic2 className="w-3.5 h-3.5 shrink-0 stroke-[2.2]" />
               <span className="truncate">{role === 'bar' ? 'Eventos' : 'Convocatorias'}</span>
               <span
                 className={`tabular-nums text-[11px] font-mono shrink-0 ${
@@ -581,13 +585,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               data-testid="convocatorias-mode-musician-opps"
               aria-label={role === 'musico' ? 'Mis Oportunidades' : 'Oportunidades de Músicos'}
               onClick={() => setViewMode('musician_opps')}
-              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 min-w-0 whitespace-nowrap ${
+              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 min-w-0 whitespace-nowrap ${
                 viewMode === 'musician_opps'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <Music2 className="w-3.5 h-3.5 shrink-0 stroke-[2.2]" />
               <span className="truncate">Oportunidades</span>
               <span
                 className={`tabular-nums text-[11px] font-mono shrink-0 ${
@@ -607,10 +611,10 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
               aria-expanded={showFiltersPanel}
               aria-label="Filtros"
               title="Mostrar u ocultar filtros"
-              className={`relative min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
+              className={`relative min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.96] shrink-0 whitespace-nowrap ${
                 showFiltersPanel || activeFiltersCount > 0
-                  ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold'
-                  : 'bg-slate-900 border-slate-800 hover:border-amber-500/40 text-slate-200'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 border-amber-400 text-slate-950 font-bold shadow-sm shadow-amber-500/20'
+                  : 'bg-slate-900 border-slate-700/80 hover:border-amber-500/40 hover:bg-slate-800/80 text-slate-200'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" />
@@ -630,14 +634,6 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           mode={role === 'musico' ? 'convocatorias_musico' : 'convocatorias_bar'}
           onViewVenue={onViewVenue}
           onViewMusician={onViewMusician}
-          onCreateOpportunity={
-            role === 'musico'
-              ? () => {
-                  setPrefillOpportunityDraft(null);
-                  setIsCreateOpportunityModalOpen(true);
-                }
-              : undefined
-          }
         />
       ) : (
       <>
@@ -2509,18 +2505,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         : 'Sin eventos publicados en los que hayas acordado.'
                       : barScopedEvents.length > 0 && barStatusFilter !== 'todos'
                       ? `${barScopedEvents.length} ${barScopedEvents.length === 1 ? 'evento' : 'eventos'} en otros estados.`
-                      : 'Creá una fecha para recibir postulaciones.'}
+                      : 'Usá el botón de arriba para crear tu primera fecha.'}
                   </p>
-                  {role === 'bar' && barScopedEvents.length === 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setIsCreateModalOpen(true)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
-                    >
-                      <Plus className="w-4 h-4 shrink-0" />
-                      <span>{barLocalVenues.length === 0 ? 'Crear local' : 'Nueva fecha'}</span>
-                    </button>
-                  )}
                   {role === 'bar' && barScopedEvents.length > 0 && barStatusFilter !== 'todos' && (
                     <button
                       type="button"

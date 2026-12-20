@@ -1,19 +1,15 @@
 import React from 'react';
 import {
-  Radio,
-  Clock,
-  Ticket,
+  Mic2,
   Handshake,
-  CalendarDays,
+  Disc3,
   User,
   Wine,
-  Music,
+  Music2,
   ArrowLeft,
   ArrowRight,
   LayoutGrid,
-  Sparkles,
-  RotateCcw,
-  RefreshCw,
+  Compass,
   LucideIcon,
   Share2,
   Wrench,
@@ -41,7 +37,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       shortLabel: 'Mis Eventos',
       description: 'Gestión de fechas, postulaciones, control de puerta QR, borderaux y publicación dentro de cada evento.',
       emoji: '📢',
-      icon: Radio,
+      icon: Mic2,
       badge: 'Eventos del Anfitrión',
       gradient: 'from-amber-500 to-orange-600',
     },
@@ -63,7 +59,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       shortLabel: 'Convocatorias',
       description: 'Explorá propuestas y llamados de anfitriones porteños, postulá y recibí avisos automáticos de clash.',
       emoji: '🔎',
-      icon: Radio,
+      icon: Mic2,
       badge: 'Convocatorias',
       gradient: 'from-amber-500 to-orange-600',
     },
@@ -83,7 +79,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       shortLabel: 'Mi Cuenta',
       description: 'Ficha de artista, rider técnico, enlaces de música, input list y datos de cobro.',
       emoji: '⭐',
-      icon: Music,
+      icon: Music2,
       badge: 'Perfil Artístico',
       gradient: 'from-yellow-500 to-amber-600',
     },
@@ -95,7 +91,7 @@ export const ROLE_ACTIVITIES: Record<UserRole, RoleActivity[]> = {
       shortLabel: 'Cartelera',
       description: 'Navegá recitales confirmados en CABA, consultá reseñas del anfitrión, últimos 10 eventos y músicos, y reservá tu lugar.',
       emoji: '🎟️',
-      icon: CalendarDays,
+      icon: Disc3,
       badge: 'Cartelera Oficial',
       gradient: 'from-purple-500 to-indigo-600',
     },
@@ -300,16 +296,18 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                 <button
                   key={activity.id}
                   onClick={() => handleSelectActivity(activity.id)}
-                  className={`text-left p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between group ${
+                  className={`text-left p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between group active:scale-[0.98] ${
                     isCurrent
-                      ? 'bg-amber-500/15 border-amber-500/50 shadow-sm'
+                      ? 'bg-gradient-to-br from-amber-500/20 to-amber-600/5 border-amber-400/55 shadow-md shadow-amber-500/10 ring-1 ring-inset ring-amber-400/15'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-800/70'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2.5">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        isCurrent ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                        isCurrent
+                          ? 'bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/25 ring-1 ring-inset ring-white/25'
+                          : 'bg-slate-800 text-slate-200 group-hover:bg-slate-700 group-hover:text-amber-300'
                       }`}
                     >
                       <IconComp className="w-5 h-5 stroke-[2]" />
@@ -345,9 +343,9 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
               onClose();
               onRestartTour();
             }}
-            className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+            className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800/90 border border-slate-700/90 hover:border-amber-500/40 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-all active:scale-95 whitespace-nowrap"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>Tour</span>
           </button>
 
@@ -359,7 +357,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                 onClose();
                 onOpenGithubPush();
               }}
-              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800/90 border border-slate-700/90 hover:border-amber-500/40 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-all active:scale-95 whitespace-nowrap"
               title="Subir cambios a GitHub"
             >
               <GitBranch className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -374,7 +372,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                 onClose();
                 onOpenShare();
               }}
-              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800/90 border border-slate-700/90 hover:border-amber-500/40 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-all active:scale-95 whitespace-nowrap"
               title="Compartir DeGira"
             >
               <Share2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -389,7 +387,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                 onClose();
                 onOpenFeedback();
               }}
-              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800/90 border border-slate-700/90 hover:border-amber-500/40 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-all active:scale-95 whitespace-nowrap"
               title="Reportar bug o sugerir mejoras"
             >
               <Wrench className="w-3.5 h-3.5 text-slate-300 shrink-0" />
@@ -405,7 +403,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                 onClose();
                 onSignOut();
               }}
-              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/35 hover:border-rose-400/50 text-rose-300 text-[10px] sm:text-xs font-semibold transition-all active:scale-95 whitespace-nowrap"
               title="Cerrar sesión e ir a selección de cuenta"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />

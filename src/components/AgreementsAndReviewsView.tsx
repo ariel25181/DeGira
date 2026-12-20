@@ -4,9 +4,12 @@ import {
   Star,
   CheckCircle,
   Calendar,
+  CalendarCheck,
   Clock,
   MapPin,
   MessageSquare,
+  Mic2,
+  Send,
   ShieldCheck,
   Bell,
   RotateCcw,
@@ -425,13 +428,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             aria-label="Postulaciones Recibidas"
             onClick={() => setActiveSubTab('bar_bids')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'bar_bids'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <Users className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'bar_bids' ? 'text-slate-950' : 'text-amber-400'}`} />
+            <Mic2 className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'bar_bids' ? 'text-slate-950' : 'text-amber-400'}`} />
             <span>Recibidas</span>
             {pendingBarBidsCount > 0 && (
               <span
@@ -448,13 +451,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('upcoming')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'upcoming'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
             <span>Confirmadas</span>
             <span className={`text-[11px] font-mono tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-950/75' : 'text-slate-500'}`}>
               {upcomingShows.length}
@@ -465,9 +468,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             aria-label="Por Calificar"
             onClick={() => setActiveSubTab('pending_reviews')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'pending_reviews'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
@@ -488,9 +491,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             data-testid="agreements-tab-opportunities"
             onClick={() => setActiveSubTab('opportunity_proposals')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'opportunity_proposals'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
@@ -514,9 +517,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             aria-label="Por Calificar"
             onClick={() => setActiveSubTab('pending_reviews')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'pending_reviews'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
@@ -536,13 +539,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
           <button
             type="button"
             onClick={() => setActiveSubTab('upcoming')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'upcoming'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
             <span>Confirmadas</span>
             <span className={`text-[11px] font-mono tabular-nums ${activeSubTab === 'upcoming' ? 'text-slate-950/75' : 'text-slate-500'}`}>
               {upcomingShows.length}
@@ -553,13 +556,13 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             aria-label="Mis Postulaciones"
             onClick={() => setActiveSubTab('applications')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'applications'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+            <Send className="w-3.5 h-3.5 shrink-0" />
             <span>Postulaciones</span>
             {pendingMusicianCounterCount > 0 && (
               <span
@@ -577,9 +580,9 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
             type="button"
             data-testid="agreements-tab-opportunities"
             onClick={() => setActiveSubTab('opportunity_proposals')}
-            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
               activeSubTab === 'opportunity_proposals'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/20 ring-1 ring-inset ring-white/25'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >

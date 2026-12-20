@@ -1,7 +1,8 @@
 import React from 'react';
 import {
-  Search,
-  Radio,
+  Disc3,
+  Ticket,
+  Mic2,
   Handshake,
   User,
 } from 'lucide-react';
@@ -62,9 +63,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 : 'text-slate-400 hover:text-slate-200 font-medium border border-transparent'
             }`}
           >
-            <Search
+            <Disc3
               className={`w-5 h-5 mb-0.5 ${
-                activeTab === 'cartelera' ? 'stroke-[2.4]' : 'stroke-[1.8]'
+                activeTab === 'cartelera' ? 'stroke-[2.2]' : 'stroke-[1.8]'
               }`}
             />
             <span className="text-[11px] tracking-tight">Cartelera</span>
@@ -73,15 +74,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
           <button
             type="button"
             onClick={() => onSelectTab('perfil')}
-            className={`min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all active:scale-95 whitespace-nowrap ${
               activeTab === 'perfil'
-                ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400 font-semibold'
+                ? 'bg-amber-500/15 border border-amber-500/35 text-amber-400 font-semibold shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 font-medium border border-transparent'
             }`}
           >
-            <User
+            <Ticket
               className={`w-5 h-5 mb-0.5 ${
-                activeTab === 'perfil' ? 'stroke-[2.4]' : 'stroke-[1.8]'
+                activeTab === 'perfil' ? 'stroke-[2.2]' : 'stroke-[1.8]'
               }`}
             />
             <span className="text-[11px] tracking-tight">Reservas</span>
@@ -101,9 +102,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 : 'text-slate-400 hover:text-slate-200 font-medium border border-transparent'
             }`}
           >
-            <Radio
+            <Mic2
               className={`w-5 h-5 mb-0.5 ${
-                activeTab === 'convocatorias' ? 'stroke-[2.4]' : 'stroke-[1.8]'
+                activeTab === 'convocatorias' ? 'stroke-[2.2]' : 'stroke-[1.8]'
               }`}
             />
             <span className="text-[11px] tracking-tight">Convocatorias</span>
@@ -160,9 +161,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
                 : 'text-slate-400 hover:text-slate-200 font-medium border border-transparent'
             }`}
           >
-            <Radio
+            <Mic2
               className={`w-5 h-5 mb-0.5 ${
-                activeTab === 'convocatorias' ? 'stroke-[2.4]' : 'stroke-[1.8]'
+                activeTab === 'convocatorias' ? 'stroke-[2.2]' : 'stroke-[1.8]'
               }`}
             />
             <span className="text-[11px] tracking-tight">Mis Eventos</span>

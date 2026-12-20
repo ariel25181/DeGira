@@ -337,10 +337,9 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
       );
     });
 
-    // Verify share elements are visible on Step 1
-    screen.getByText('¿Querés invitar a tu banda, colegas o un anfitrión?');
+    // Verify single Compartir and Feedback buttons (no duplicates) are visible on Step 1
     const shareBtns = screen.getAllByRole('button', { name: /Compartir/i });
-    assert.ok(shareBtns.length >= 2, 'Should have header and card share buttons');
+    assert.strictEqual(shareBtns.length, 1, 'Should have a single Compartir button without duplication');
 
     // Click share button
     await act(async () => {
@@ -374,14 +373,13 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
         );
       });
 
-      // Install button in header + banner card in Step 1 should be immediately visible
-      const headerInstallBtn = screen.getByRole('button', { name: /Instalar aplicación/i });
+      // Single install button inside the Step 1 banner (no duplicate header button)
       screen.getByText('Instalá la App DeGira');
-      screen.getByRole('button', { name: /Instalar App/i });
+      const installBtn = screen.getByRole('button', { name: /Instalar App/i });
 
       // Clicking opens the install guide modal when beforeinstallprompt hasn't fired
       await act(async () => {
-        fireEvent.click(headerInstallBtn);
+        fireEvent.click(installBtn);
       });
       screen.getByText('Instalar DeGira en tu Celular');
       screen.getByText(/En Android \(Chrome \/ Edge \/ Brave\):/);
@@ -409,7 +407,7 @@ describe('ActivityToolbar & RoleIconMenuModal', () => {
           </SessionProvider>
         );
       });
-      assert.strictEqual(screen.queryByRole('button', { name: /Instalar aplicación/i }), null);
+      assert.strictEqual(screen.queryByRole('button', { name: /Instalar App/i }), null);
       assert.strictEqual(screen.queryByText('Instalá la App DeGira'), null);
     } finally {
       (window as any).matchMedia = origMatchMedia;

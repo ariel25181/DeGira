@@ -3869,33 +3869,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* Cerrar sesión */}
-      {onSignOut && !viewingTarget && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center items-stretch justify-between gap-3 shadow-md">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
-              <LogOut className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h4 className="text-xs font-bold text-white break-words">
-                Sesión iniciada como {userDisplayName}
-              </h4>
-              <p className="text-[11px] text-slate-400">
-                Cerrá tu sesión actual de forma segura.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="px-3.5 py-2.5 sm:py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 border border-rose-500/30 text-rose-300 hover:text-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Cerrar sesión</span>
-          </button>
-        </div>
-      )}
-
       {/* Modales por evento y de reputación */}
       <BarDoorCheckInModal
         isOpen={Boolean(doorCheckInEvent)}

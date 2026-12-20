@@ -380,21 +380,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <span className="hidden sm:inline text-slate-200 font-semibold">• Bienvenida</span>
             </span>
 
-            {/* Quick utility buttons: Instalar, Compartir and Feedback */}
+            {/* Quick utility buttons: Compartir, Feedback and Push */}
             <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
-              {!isInstalled && (
-                <button
-                  type="button"
-                  onClick={handleInstallAction}
-                  aria-label="Instalar aplicación"
-                  className="flex items-center justify-center gap-1 w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition-all active:scale-95"
-                  title="Instalar DeGira en tu celular o computadora"
-                >
-                  <Download className="w-3.5 h-3.5 stroke-[2.3] text-amber-400" />
-                  <span className="hidden sm:inline">Instalar</span>
-                </button>
-              )}
-
               {onOpenShare && (
                 <button
                   type="button"
@@ -617,57 +604,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </button>
             </div>
 
-            {/* Banner destacado: Compartir la App con otros usuarios */}
-            <div className="pt-1">
-              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-3 text-left w-full sm:w-auto">
-                  <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-amber-400 shrink-0">
-                    <Share2 className="w-5 h-5 stroke-[2.2]" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>¿Querés invitar a tu banda, colegas o un anfitrión?</span>
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Compartí el enlace por WhatsApp, Telegram, X o código QR
-                    </p>
-                  </div>
-                </div>
-
-                {onOpenShare && (
-                  <button
-                    type="button"
-                    onClick={onOpenShare}
-                    className="w-full sm:w-auto px-4 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all shrink-0 active:scale-95"
-                  >
-                    <Share2 className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Compartir app</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Acciones secundarias: explorar sin configurar y feedback */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 px-1">
+            {/* Acción secundaria: explorar cartelera sin cuenta */}
+            <div className="flex items-center justify-center text-xs text-slate-400 pt-1 px-1">
               <button
                 type="button"
                 onClick={() => handleSelectRole('espectador')}
-                className="hover:text-white transition-colors flex items-center gap-1 font-semibold"
+                className="hover:text-white transition-colors flex items-center gap-1.5 font-semibold"
               >
                 <span>Explorar cartelera sin cuenta</span>
-                <ArrowRight className="w-3 h-3" />
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
-
-              {onOpenFeedback && (
-                <button
-                  type="button"
-                  onClick={onOpenFeedback}
-                  className="hover:text-white flex items-center gap-1 transition-colors text-slate-400 font-medium"
-                >
-                  <Wrench className="w-3 h-3" />
-                  <span>Reportar bug / Feedback</span>
-                </button>
-              )}
             </div>
           </div>
         )}

@@ -9,11 +9,9 @@ import {
   HelpCircle,
   Wrench,
   LogOut,
-  Download,
   GitBranch,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
-import { usePWAInstall } from '../hooks/usePWAInstall.ts';
 
 interface HeaderProps {
   isMobileFrame: boolean;
@@ -36,22 +34,10 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectTab,
   onRestartTour,
   onOpenFeedback,
-  onOpenInstall,
   onSignOut,
   onOpenGithubPush,
 }) => {
   const { role, notifications, userDisplayName } = useApp();
-  const { isInstallable, isInstalled, install } = usePWAInstall();
-
-  const handleInstallClick = async () => {
-    if (isInstallable) {
-      const accepted = await install();
-      if (accepted) return;
-    }
-    if (onOpenInstall) {
-      onOpenInstall();
-    }
-  };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -114,18 +100,6 @@ export const Header: React.FC<HeaderProps> = ({
           data-testid="header-tools"
           className="flex items-center gap-1 sm:gap-1.5 shrink-0"
         >
-          {!isInstalled && (onOpenInstall || isInstallable) && (
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              aria-label="Instalar aplicación"
-              title="Instalar DeGira en tu celular o computadora"
-              className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 transition-colors shrink-0"
-            >
-              <Download className="w-4 h-4 stroke-[2]" />
-            </button>
-          )}
-
           {onOpenGithubPush && (
             <button
               type="button"
