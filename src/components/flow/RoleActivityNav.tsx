@@ -12,7 +12,6 @@ import {
   ArrowRight,
   LayoutGrid,
   Sparkles,
-  ChevronRight,
   RotateCcw,
   RefreshCw,
   LucideIcon,
@@ -269,7 +268,7 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-lg sm:max-w-xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto">
         <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/60 flex items-center gap-2">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-xl shrink-0">
@@ -333,92 +332,87 @@ export const RoleIconMenuModal: React.FC<RoleIconMenuModalProps> = ({
                       {activity.description}
                     </p>
                   </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs font-semibold">
-                    <span className={isCurrent ? 'text-amber-400' : 'text-slate-300'}>
-                      {isCurrent ? 'Activa ahora' : 'Abrir'}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-slate-500 group-hover:translate-x-0.5 transition-all" />
-                  </div>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="p-4 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-2.5 sm:px-4 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between sm:justify-center gap-1.5 sm:gap-2 flex-nowrap">
           <button
+            type="button"
             onClick={() => {
               onClose();
               onRestartTour();
             }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors"
+            className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+            <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>Tour</span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenGithubPush && (
-              <button
-                type="button"
-                data-testid="role-menu-github-push-btn"
-                onClick={() => {
-                  onClose();
-                  onOpenGithubPush();
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors whitespace-nowrap"
-                title="Subir cambios a GitHub"
-              >
-                <GitBranch className="w-3.5 h-3.5 text-amber-400" />
-                <span>Push</span>
-              </button>
-            )}
+          {onOpenGithubPush && (
+            <button
+              type="button"
+              data-testid="role-menu-github-push-btn"
+              onClick={() => {
+                onClose();
+                onOpenGithubPush();
+              }}
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              title="Subir cambios a GitHub"
+            >
+              <GitBranch className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Push</span>
+            </button>
+          )}
 
-            {onOpenShare && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenShare();
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors whitespace-nowrap"
-                title="Compartir DeGira"
-              >
-                <Share2 className="w-3.5 h-3.5 text-amber-400" />
-                <span>Compartir</span>
-              </button>
-            )}
+          {onOpenShare && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenShare();
+              }}
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              title="Compartir DeGira"
+            >
+              <Share2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Compartir</span>
+            </button>
+          )}
 
-            {onOpenFeedback && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenFeedback();
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 font-semibold transition-colors whitespace-nowrap"
-                title="Reportar bug o sugerir mejoras"
-              >
-                <Wrench className="w-3.5 h-3.5 text-slate-300" />
-                <span>Feedback</span>
-              </button>
-            )}
+          {onOpenFeedback && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenFeedback();
+              }}
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              title="Reportar bug o sugerir mejoras"
+            >
+              <Wrench className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+              <span>Feedback</span>
+            </button>
+          )}
 
-            {onSignOut && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onSignOut();
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 font-semibold transition-colors"
-                title="Cerrar sesión e ir a selección de cuenta"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Cerrar sesión</span>
-              </button>
-            )}
-          </div>
+          {onSignOut && (
+            <button
+              type="button"
+              aria-label="Cerrar sesión"
+              onClick={() => {
+                onClose();
+                onSignOut();
+              }}
+              className="flex-1 min-w-0 sm:flex-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 sm:px-2.5 py-2 rounded-xl sm:rounded-full bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+              title="Cerrar sesión e ir a selección de cuenta"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Salir</span>
+              <span className="hidden sm:inline">Cerrar sesión</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
