@@ -414,7 +414,7 @@ interface AppContextType {
   // Session & Authentication & Cloud Sync
   loginTriggerCount: number;
   markUserLoggedIn: () => void;
-  loginAsAccount: (account: TestAccount) => void;
+  loginAsAccount: (account: TestAccount, options?: { remember24h?: boolean }) => void;
   loginWithCustomAccount: (params: {
     role: UserRole;
     email: string;
@@ -5691,7 +5691,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const loginAsAccount = (account: TestAccount) => {
+  const loginAsAccount = (account: TestAccount, options?: { remember24h?: boolean }) => {
     setRole(account.role);
     setUserDisplayName(account.displayName);
     if (account.role === 'bar') {
@@ -5818,7 +5818,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       role: account.role,
       userName: account.displayName,
       userEmail: account.email,
-      remember24h: true,
+      remember24h: options?.remember24h !== false,
     });
     setLoginTriggerCount((c) => c + 1);
     setNotifications((prev) => [

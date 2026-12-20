@@ -1,6 +1,7 @@
 import './setup.ts';
 import React from 'react';
 import { describe, it, afterEach } from 'node:test';
+import { markSessionConfirmedInCurrentTab } from '../../src/lib/degiraSession.ts';
 import assert from 'node:assert/strict';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import App from '../../src/App.tsx';
@@ -38,17 +39,16 @@ describe('Cuenta y Orden, 1h Post-Show Popup, Borderaux Lock, Onboarding & Airbn
 
   it('shows 1h post-show popup for Bar, keeps Borderaux locked until confirmed with description, then unlocks 10% settlement + payouts + manual Bar invoice', async () => {
     localStorage.clear();
-    localStorage.setItem(
-      'degira:active_session:v2',
-      JSON.stringify({
-        role: 'bar',
-        userName: 'Bar Test 1',
-        userEmail: 'bar1@degira.com.ar',
-        remember24h: true,
-        expiresAt: Date.now() + 3600_000,
-        loginTimestamp: Date.now(),
-      })
-    );
+    const seededSession = {
+      role: 'bar' as const,
+      userName: 'Bar Test 1',
+      userEmail: 'bar1@degira.com.ar',
+      remember24h: true,
+      expiresAt: Date.now() + 3600_000,
+      loginTimestamp: Date.now(),
+    };
+    localStorage.setItem('degira:active_session:v2', JSON.stringify(seededSession));
+    markSessionConfirmedInCurrentTab(seededSession);
     localStorage.setItem('suena_ba_v3_role', 'bar');
     localStorage.setItem('suena_ba_v3_activeVenueId', 'venue-1');
     localStorage.setItem('suena_ba_v3_activeBarAccountId', 'venue-1');

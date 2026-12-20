@@ -98,7 +98,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     }
   };
   let setUserDisplayName: ((name: string) => void) | undefined;
-  let loginAsAccount: ((acc: TestAccount) => void) | undefined;
+  let loginAsAccount: ((acc: TestAccount, options?: { remember24h?: boolean }) => void) | undefined;
   let loginWithCustomAccount:
     | ((params: {
         role: UserRole;
@@ -229,7 +229,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
       // Valid test account
       if (loginAsAccount) {
-        loginAsAccount(testAccount);
+        loginAsAccount(testAccount, { remember24h });
       } else {
         if (setUserDisplayName) setUserDisplayName(testAccount.displayName);
         saveActiveSession({
@@ -321,7 +321,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
     if (autoLogin) {
       if (loginAsAccount) {
-        loginAsAccount(acc);
+        loginAsAccount(acc, { remember24h });
       } else {
         if (setUserDisplayName) setUserDisplayName(acc.displayName);
         saveActiveSession({
@@ -342,7 +342,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     const demoEmail = selectedRole === 'bar' ? 'bar1@degira.com.ar' : selectedRole === 'musico' ? 'musico1@degira.com.ar' : 'publico1@degira.com.ar';
     const demoAccount = findTestAccountByEmail(demoEmail);
     if (demoAccount && loginAsAccount) {
-      loginAsAccount(demoAccount);
+      loginAsAccount(demoAccount, { remember24h });
     } else {
       if (setUserDisplayName) setUserDisplayName(demoName);
       saveActiveSession({

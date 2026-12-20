@@ -23,6 +23,7 @@ import { ShareModal } from './components/modals/ShareModal.tsx';
 import { FeedbackModal } from './components/modals/FeedbackModal.tsx';
 import { GitHubPushModal } from './components/modals/GitHubPushModal.tsx';
 import { SignOutConfirmModal } from './components/modals/SignOutConfirmModal.tsx';
+import { SessionResumeModal } from './components/modals/SessionResumeModal.tsx';
 import { PWAInstallBanner, PWAInstallGuideModal } from './components/PWAInstallBanner.tsx';
 import { PWAUpdateBanner } from './components/PWAUpdateBanner.tsx';
 import { SessionProvider, useSession } from './context/SessionContext.tsx';
@@ -32,7 +33,13 @@ import { Wifi, Battery, Signal, Sparkles, LayoutGrid, HelpCircle, RefreshCw, Sha
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { OnboardingFlow } from './components/flow/OnboardingFlow.tsx';
 import { RoleIconMenuModal, ROLE_ACTIVITIES } from './components/flow/RoleActivityNav.tsx';
-import { getActiveSession } from './lib/degiraSession.ts';
+import {
+  getActiveSession,
+  isSessionConfirmedInCurrentTab,
+  markSessionConfirmedInCurrentTab,
+  shouldPromptSessionResume,
+  type StoredSession,
+} from './lib/degiraSession.ts';
 import { getPendingReviewsForRole, PendingReviewItem } from './utils/reviewEligibility.ts';
 import { isEventEligibleForPostShowConfirmation } from './domain/cuentaYOrdenRules.ts';
 import { captureAppScreenshotSync } from './utils/captureScreenshot.ts';
@@ -100,27 +107,51 @@ function MainApp() {
     }
   });
 
-  // Onboarding flow state: siempre pide perfil primero si no hay sesión activa de 24hs (salvo ?autostart=1 o retorno de Mercado Pago con reserva activa)
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
+  const initialSessionEntry = React.useMemo<{
+    pendingResume: StoredSession | null;
+    openOnboarding: boolean;
+  }>(() => {
     try {
+      let skipAutoPrompt = false;
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
-        if (params.get('autostart') === '1') return false;
+        if (params.get('autostart') === '1') {
+          return { pendingResume: null, openOnboarding: false };
+        }
         const parsedMp = parseMercadoPagoReturnParams(window.location.search);
         if (parsedMp.reservationId) {
           const rawRes = localStorage.getItem('suena_ba_v3_publicEventReservations');
           if (rawRes && rawRes.includes(parsedMp.reservationId)) {
-            return false;
+            skipAutoPrompt = true;
+            return { pendingResume: null, openOnboarding: false };
           }
         }
       }
       const activeSession = getActiveSession();
-      if (!activeSession) return true;
-      return false;
+      if (!activeSession) {
+        return { pendingResume: null, openOnboarding: true };
+      }
+      if (
+        shouldPromptSessionResume({
+          session: activeSession,
+          skipAutoPrompt,
+          isConfirmedInTab: isSessionConfirmedInCurrentTab(activeSession),
+        })
+      ) {
+        return { pendingResume: activeSession, openOnboarding: false };
+      }
+      return { pendingResume: null, openOnboarding: false };
     } catch {
-      return true;
+      return { pendingResume: null, openOnboarding: true };
     }
-  });
+  }, []);
+
+  // Onboarding flow state: siempre pide perfil primero si no hay sesión activa de 24hs (salvo ?autostart=1 o retorno de Mercado Pago con reserva activa)
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(initialSessionEntry.openOnboarding);
+  const [pendingResumeSession, setPendingResumeSession] = useState<StoredSession | null>(
+    initialSessionEntry.pendingResume
+  );
+  const isEntryBlocked = isOnboardingOpen || Boolean(pendingResumeSession);
   const [isTourOnly, setIsTourOnly] = useState<boolean>(false);
   const [verifiedMpApproval, setVerifiedMpApproval] = useState<{
     reservationId: string;
@@ -377,35 +408,35 @@ function MainApp() {
 
   const [isPostShowModalOpen, setIsPostShowModalOpen] = useState(false);
   const [postShowSelectedEventId, setPostShowSelectedEventId] = useState<string | null>(null);
-  const [pendingPostShowCheck, setPendingPostShowCheck] = useState<boolean>(() => !isOnboardingOpen);
+  const [pendingPostShowCheck, setPendingPostShowCheck] = useState<boolean>(() => !isEntryBlocked);
 
   // Recordatorio automático en pantalla al loguearse con calificaciones pendientes detalladas
   const [isPendingReviewsReminderOpen, setIsPendingReviewsReminderOpen] = useState(false);
-  const [pendingLoginReminderCheck, setPendingLoginReminderCheck] = useState<boolean>(() => !isOnboardingOpen);
+  const [pendingLoginReminderCheck, setPendingLoginReminderCheck] = useState<boolean>(() => !isEntryBlocked);
 
   useEffect(() => {
-    if (!isOnboardingOpen && loginTriggerCount > 0) {
+    if (!isEntryBlocked && loginTriggerCount > 0) {
       setPendingLoginReminderCheck(true);
       setPendingPostShowCheck(true);
     }
-  }, [loginTriggerCount, isOnboardingOpen]);
+  }, [loginTriggerCount, isEntryBlocked]);
 
   useEffect(() => {
-    if (!isOnboardingOpen && role === 'bar' && pendingPostShowEvents.length > 0 && pendingPostShowCheck) {
+    if (!isEntryBlocked && role === 'bar' && pendingPostShowEvents.length > 0 && pendingPostShowCheck) {
       setPendingPostShowCheck(false);
       setPostShowSelectedEventId(pendingPostShowEvents[0].id);
       setIsPostShowModalOpen(true);
     }
-  }, [isOnboardingOpen, role, pendingPostShowEvents, pendingPostShowCheck]);
+  }, [isEntryBlocked, role, pendingPostShowEvents, pendingPostShowCheck]);
 
   useEffect(() => {
-    if (!isOnboardingOpen && pendingLoginReminderCheck) {
+    if (!isEntryBlocked && pendingLoginReminderCheck) {
       setPendingLoginReminderCheck(false);
       if (pendingReviewsSummary.allEndedPending.length > 0 && pendingPostShowEvents.length === 0) {
         setIsPendingReviewsReminderOpen(true);
       }
     }
-  }, [isOnboardingOpen, pendingLoginReminderCheck, pendingReviewsSummary.allEndedPending.length, pendingPostShowEvents.length]);
+  }, [isEntryBlocked, pendingLoginReminderCheck, pendingReviewsSummary.allEndedPending.length, pendingPostShowEvents.length]);
 
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
@@ -525,8 +556,21 @@ function MainApp() {
     setIsSignOutConfirmOpen(true);
   };
 
+  const handleContinueResumeSession = () => {
+    if (!pendingResumeSession) return;
+    markSessionConfirmedInCurrentTab(pendingResumeSession);
+    setRole(pendingResumeSession.role);
+    if (pendingResumeSession.userName) {
+      setUserDisplayName(pendingResumeSession.userName);
+    }
+    setPendingResumeSession(null);
+    setPendingLoginReminderCheck(true);
+    setPendingPostShowCheck(true);
+  };
+
   const handleConfirmSignOut = async () => {
     setIsSignOutConfirmOpen(false);
+    setPendingResumeSession(null);
     setIsPendingReviewsReminderOpen(false);
     try {
       await signOut();
@@ -926,6 +970,12 @@ function MainApp() {
         userDisplayName={userDisplayName}
         onCancel={() => setIsSignOutConfirmOpen(false)}
         onConfirm={handleConfirmSignOut}
+      />
+
+      <SessionResumeModal
+        session={pendingResumeSession}
+        onContinue={handleContinueResumeSession}
+        onSwitchAccount={handleConfirmSignOut}
       />
 
       {/* Full Onboarding Flow: 1. Role Selection -> 2. Auth Gate -> 3. Guided Tour -> 4. Icon Menu */}
