@@ -102,12 +102,14 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
   );
   const [venuePhoto, setVenuePhoto] = useState<string>(defaultMusicianPhoto);
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
 
   const defaultMusicianLinks = buildDefaultEventDemoLinks(currentMusician);
 
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
+    setConfirmedSteps({});
     setTitle('');
     setDirectEventType('');
     setDirectLineupDescription(currentMusician?.stageName || '');
@@ -142,6 +144,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
   if (!isOpen) return null;
 
   const toggleGenre = (genre: MusicGenre) => {
+    setConfirmedSteps((prev) => (prev['direct-mus-step-4'] ? prev : { ...prev, 'direct-mus-step-4': true }));
     setSelectedGenres((prev) =>
       prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
     );
@@ -284,16 +287,27 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     onClose();
   };
 
-  const step1Done = Boolean(title.trim() && directEventType.trim() && directLineupDescription.trim());
-  const step2Done = Boolean(venueName.trim() && venueAddress.trim() && Number(totalCapacityText) >= 1);
-  const step3Done = Boolean(date && startTime && endTime);
-  const step4Done = selectedGenres.length > 0 && demoLinks.some((l) => l.trim().length > 0);
+  const markConfirmed = (id: string) => {
+    setConfirmedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+  const step1Valid = Boolean(title.trim() && directEventType.trim() && directLineupDescription.trim());
+  const step2Valid = Boolean(venueName.trim() && venueAddress.trim() && Number(totalCapacityText) >= 1);
+  const step3Valid = Boolean(date && startTime && endTime);
+  const step4Valid = selectedGenres.length > 0 && demoLinks.some((l) => l.trim().length > 0);
+  const step5Valid = true;
+
+  const step1Done = Boolean(confirmedSteps['direct-mus-step-1'] && step1Valid);
+  const step2Done = Boolean(confirmedSteps['direct-mus-step-2'] && step2Valid);
+  const step3Done = Boolean(confirmedSteps['direct-mus-step-3'] && step3Valid);
+  const step4Done = Boolean(confirmedSteps['direct-mus-step-4'] && step4Valid);
+  const step5Done = Boolean(confirmedSteps['direct-mus-step-5'] && step5Valid);
+
   const guideSteps = [
     { id: 'direct-mus-step-1', step: 1, label: 'Show', completed: step1Done },
     { id: 'direct-mus-step-2', step: 2, label: 'Lugar', completed: step2Done },
     { id: 'direct-mus-step-3', step: 3, label: 'Fecha', completed: step3Done },
     { id: 'direct-mus-step-4', step: 4, label: 'Música', completed: step4Done },
-    { id: 'direct-mus-step-5', step: 5, label: 'Pago', completed: true },
+    { id: 'direct-mus-step-5', step: 5, label: 'Pago', completed: step5Done },
   ];
   const nextStepId = guideSteps.find((s) => !s.completed)?.id;
   const jumpToStep = (id: string) => {
@@ -345,7 +359,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs text-slate-300 bg-slate-900">
           {/* Paso 1: Datos y bandas */}
-          <div id="direct-mus-step-1" className={`${cardCls(step1Done, nextStepId === 'direct-mus-step-1')} space-y-3`}>
+          <div
+            id="direct-mus-step-1"
+            onChange={() => markConfirmed('direct-mus-step-1')}
+            className={`${cardCls(step1Done, nextStepId === 'direct-mus-step-1')} space-y-3`}
+          >
             <CreationStepHeader
               step={1}
               title="Datos y bandas"
@@ -354,6 +372,8 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Título, tipo y bandas"
               completed={step1Done}
               isNext={nextStepId === 'direct-mus-step-1'}
+              canConfirm={step1Valid}
+              onConfirm={() => markConfirmed('direct-mus-step-1')}
             />
             <div className="space-y-2.5">
               <div>
@@ -405,7 +425,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 2: Lugar y capacidad */}
-          <div id="direct-mus-step-2" className={`${cardCls(step2Done, nextStepId === 'direct-mus-step-2')} space-y-2.5`}>
+          <div
+            id="direct-mus-step-2"
+            onChange={() => markConfirmed('direct-mus-step-2')}
+            className={`${cardCls(step2Done, nextStepId === 'direct-mus-step-2')} space-y-2.5`}
+          >
             <CreationStepHeader
               step={2}
               title="Lugar y capacidad"
@@ -414,6 +438,8 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Espacio, dirección y capacidad"
               completed={step2Done}
               isNext={nextStepId === 'direct-mus-step-2'}
+              canConfirm={step2Valid}
+              onConfirm={() => markConfirmed('direct-mus-step-2')}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
@@ -487,7 +513,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 3: Fecha y horario */}
-          <div id="direct-mus-step-3" className={`${cardCls(step3Done, nextStepId === 'direct-mus-step-3')} space-y-2.5`}>
+          <div
+            id="direct-mus-step-3"
+            onChange={() => markConfirmed('direct-mus-step-3')}
+            className={`${cardCls(step3Done, nextStepId === 'direct-mus-step-3')} space-y-2.5`}
+          >
             <CreationStepHeader
               step={3}
               title="Fecha y horario"
@@ -496,6 +526,8 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Día y horario del show"
               completed={step3Done}
               isNext={nextStepId === 'direct-mus-step-3'}
+              canConfirm={step3Valid}
+              onConfirm={() => markConfirmed('direct-mus-step-3')}
             />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="col-span-2 sm:col-span-1">
@@ -560,7 +592,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 4: Estilo, foto y demos */}
-          <div id="direct-mus-step-4" className={`${cardCls(step4Done, nextStepId === 'direct-mus-step-4')} space-y-3`}>
+          <div
+            id="direct-mus-step-4"
+            onChange={() => markConfirmed('direct-mus-step-4')}
+            className={`${cardCls(step4Done, nextStepId === 'direct-mus-step-4')} space-y-3`}
+          >
             <CreationStepHeader
               step={4}
               title="Estilo, foto y demos"
@@ -569,6 +605,8 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Géneros, portada y demos"
               completed={step4Done}
               isNext={nextStepId === 'direct-mus-step-4'}
+              canConfirm={step4Valid}
+              onConfirm={() => markConfirmed('direct-mus-step-4')}
             />
             <div className="space-y-1.5">
               <span className="block text-[11px] font-semibold text-slate-300">Géneros musicales:</span>
@@ -614,14 +652,21 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 5: Entrada y pago */}
-          <div id="direct-mus-step-5" className={`${cardCls(true, false)} space-y-2.5`}>
+          <div
+            id="direct-mus-step-5"
+            onChange={() => markConfirmed('direct-mus-step-5')}
+            className={`${cardCls(step5Done, nextStepId === 'direct-mus-step-5')} space-y-2.5`}
+          >
             <CreationStepHeader
               step={5}
               title="Entrada y pago"
               tooltip="Solo gratis o a la gorra ($ 0)."
               illustration={<PaymentCoinIllustration className="w-7 h-7" />}
               hint="Gratis o a la gorra ($ 0)"
-              completed={true}
+              completed={step5Done}
+              isNext={nextStepId === 'direct-mus-step-5'}
+              canConfirm={step5Valid}
+              onConfirm={() => markConfirmed('direct-mus-step-5')}
             />
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}

@@ -10,6 +10,9 @@ interface CreationStepHeaderProps {
   hint?: string;
   completed?: boolean;
   isNext?: boolean;
+  onConfirm?: () => void;
+  canConfirm?: boolean;
+  confirmLabel?: string;
   action?: React.ReactNode;
   align?: 'left' | 'right' | 'center';
 }
@@ -22,6 +25,9 @@ export const CreationStepHeader: React.FC<CreationStepHeaderProps> = ({
   hint,
   completed = false,
   isNext = false,
+  onConfirm,
+  canConfirm = false,
+  confirmLabel = 'Confirmar',
   action,
   align = 'left',
 }) => (
@@ -77,6 +83,24 @@ export const CreationStepHeader: React.FC<CreationStepHeaderProps> = ({
         )}
       </div>
     </div>
-    {action && <div className="shrink-0">{action}</div>}
+    {(action || (!completed && onConfirm && canConfirm)) && (
+      <div className="shrink-0 flex items-center gap-1.5">
+        {action}
+        {!completed && onConfirm && canConfirm && (
+          <button
+            type="button"
+            onClick={onConfirm}
+            className={`min-h-[28px] px-2.5 py-1 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 transition-all active:scale-[0.96] ${
+              isNext
+                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 shadow-sm'
+                : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border-emerald-500/40'
+            }`}
+          >
+            <Check className="w-3 h-3 stroke-[2.8]" />
+            <span>{confirmLabel}</span>
+          </button>
+        )}
+      </div>
+    )}
   </div>
 );

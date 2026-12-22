@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Check, ArrowRight } from 'lucide-react';
 
 export interface GuideStepItem {
@@ -21,13 +21,32 @@ export const CreationStepGuide: React.FC<CreationStepGuideProps> = ({
   const completedCount = steps.filter((s) => s.completed).length;
   const allDone = completedCount === steps.length && steps.length > 0;
   const progressPct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip || !nextStep) return;
+    const pill = pillRefs.current[nextStep.id];
+    if (!pill) return;
+    const pillLeft = pill.offsetLeft;
+    const pillRight = pillLeft + pill.offsetWidth;
+    const viewLeft = strip.scrollLeft;
+    const viewRight = viewLeft + strip.clientWidth;
+    if (pillLeft < viewLeft + 12 || pillRight > viewRight - 12) {
+      strip.scrollTo({
+        left: Math.max(0, pillLeft - 16),
+        behavior: 'smooth',
+      });
+    }
+  }, [nextStep?.id]);
 
   return (
     <div
       data-testid="creation-step-guide"
-      className="px-4 py-2.5 bg-slate-950/85 border-b border-slate-800 space-y-2 shrink-0"
+      className="py-2.5 bg-slate-950/85 border-b border-slate-800 space-y-2 shrink-0"
     >
-      <div className="flex items-center justify-between gap-2 text-[11px]">
+      <div className="px-4 flex items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5 min-w-0 font-semibold">
           {allDone ? (
             <span className="text-emerald-300 truncate flex items-center gap-1">
@@ -56,22 +75,30 @@ export const CreationStepGuide: React.FC<CreationStepGuideProps> = ({
       </div>
 
       {/* Slim progress bar */}
-      <div className="h-1 w-full rounded-full bg-slate-800 overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all duration-300 ${
-            allDone ? 'bg-emerald-400' : 'bg-amber-400'
-          }`}
-          style={{ width: `${progressPct}%` }}
-        />
+      <div className="px-4">
+        <div className="h-1 w-full rounded-full bg-slate-800 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              allDone ? 'bg-emerald-400' : 'bg-amber-400'
+            }`}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
       </div>
 
       {/* Tappable numbered roadmap */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+      <div
+        ref={stripRef}
+        className="flex items-center gap-1.5 overflow-x-auto px-4 scroll-px-4 pb-0.5 no-scrollbar"
+      >
         {steps.map((s) => {
           const isNext = nextStep?.id === s.id;
           return (
             <button
               key={s.id}
+              ref={(el) => {
+                pillRefs.current[s.id] = el;
+              }}
               type="button"
               onClick={() => onJumpToStep(s.id)}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold whitespace-nowrap shrink-0 transition-all active:scale-[0.96] ${
