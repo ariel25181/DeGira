@@ -70,6 +70,15 @@ import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
 import { AirbnbVenueOnboardingFields } from './common/AirbnbVenueOnboardingFields.tsx';
 import { MusicianTrustPayoutFields } from './common/MusicianTrustPayoutFields.tsx';
+import { CreationStepHeader } from './common/CreationStepHeader.tsx';
+import { CreationStepGuide } from './common/CreationStepGuide.tsx';
+import {
+  UserPassIllustration,
+  VinylHeartIllustration,
+  LocationStageIllustration,
+  VenueStageIllustration,
+  MusicianProfileIllustration,
+} from './common/ActionIllustrations.tsx';
 import { canPayReservationWithMercadoPago } from '../utils/mercadoPago.ts';
 import { DEFAULT_CANCELLATION_POLICY } from '../config/platformConfig.ts';
 import {
@@ -247,11 +256,97 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   );
   const [musicianSavedSuccess, setMusicianSavedSuccess] = useState(false);
 
+  const TEST_PAYOUT_BANK_DEFAULTS: Record<
+    string,
+    { payoutBankName: string; payoutBankAccountType: 'caja_ahorro'; payoutCbuOrAlias: string }
+  > = {
+    'venue-1': {
+      payoutBankName: 'Banco Santander',
+      payoutBankAccountType: 'caja_ahorro',
+      payoutCbuOrAlias: 'bar.test1.banco',
+    },
+    'venue-2': {
+      payoutBankName: 'Banco Galicia',
+      payoutBankAccountType: 'caja_ahorro',
+      payoutCbuOrAlias: 'bar.test2.banco',
+    },
+    'mus-1': {
+      payoutBankName: 'Banco Santander',
+      payoutBankAccountType: 'caja_ahorro',
+      payoutCbuOrAlias: 'musico1.banco',
+    },
+    'mus-2': {
+      payoutBankName: 'Banco Santander',
+      payoutBankAccountType: 'caja_ahorro',
+      payoutCbuOrAlias: 'musico2.banco',
+    },
+  };
+
+  const TEST_PAYOUT_MP_DEFAULTS: Record<string, string> = {
+    'venue-1': 'bar.test1.mp',
+    'venue-2': 'bar.test2.mp',
+    'mus-1': 'musico1.mp',
+    'mus-2': 'musico2.mp',
+  };
+
+  const applyTestPayoutSwitchDefaults = <T extends { payoutAccountType?: 'mercadopago' | 'banco'; payoutBankName?: string; payoutBankAccountType?: 'caja_ahorro' | 'cuenta_corriente'; payoutCbuOrAlias?: string }>(
+    entityId: string,
+    prev: T,
+    next: T
+  ): T => {
+    const bankDef = TEST_PAYOUT_BANK_DEFAULTS[entityId];
+    const mpDef = TEST_PAYOUT_MP_DEFAULTS[entityId];
+    if (!bankDef || !mpDef) return next;
+    const prevType = prev.payoutAccountType || 'mercadopago';
+    const nextType = next.payoutAccountType || 'mercadopago';
+    if (nextType === 'banco' && prevType !== 'banco') {
+      const currentAlias = String(next.payoutCbuOrAlias || '').trim();
+      return {
+        ...next,
+        payoutBankName: next.payoutBankName || bankDef.payoutBankName,
+        payoutBankAccountType: next.payoutBankAccountType || bankDef.payoutBankAccountType,
+        payoutCbuOrAlias:
+          !currentAlias || currentAlias.toLowerCase().endsWith('.mp')
+            ? bankDef.payoutCbuOrAlias
+            : currentAlias,
+      };
+    }
+    if (nextType === 'mercadopago' && prevType === 'banco') {
+      const currentAlias = String(next.payoutCbuOrAlias || '').trim();
+      return {
+        ...next,
+        payoutCbuOrAlias:
+          !currentAlias || currentAlias.toLowerCase().endsWith('.banco')
+            ? mpDef
+            : currentAlias,
+      };
+    }
+    return next;
+  };
+
+  useEffect(() => {
+    if (currentPublicUser) {
+      setCustomNameInput(currentPublicUser.name || userDisplayName);
+      setCustomEmailInput(currentPublicUser.email || 'publico1@degira.com.ar');
+      setCustomPhoneInput(
+        currentPublicUser.phone ||
+          (currentPublicUser.id === 'user-pub-2' ? '+54 9 11 5566-8899' : '+54 9 11 5566-7788')
+      );
+      if (currentPublicUser.favoriteGenres?.length) {
+        setSelectedGenres(currentPublicUser.favoriteGenres);
+      }
+      if (currentPublicUser.preferredNeighborhoods?.length) {
+        setSelectedHoods(currentPublicUser.preferredNeighborhoods);
+      }
+    }
+  }, [currentPublicUser?.id, currentPublicUser?.email, currentPublicUser?.phone, userDisplayName]);
+
   useEffect(() => {
     if (currentMusician) {
       setMusicianLinks(currentMusician.musicLinks || { spotifyUrl: '', youtubeUrl: '', bandcampUrl: '' });
       setMusicianInputList(currentMusician.defaultInputList || []);
       const existingTrust = musicianTrustProfiles[currentMusician.id];
+      const bankDef = TEST_PAYOUT_BANK_DEFAULTS[currentMusician.id];
       const fallbackMusPhoto = resolveEventPhotoUrl(
         existingTrust?.photoUrl || currentMusician.photos?.[0] || currentMusician.avatarUrl,
         DEFAULT_MUSICIAN_PHOTO
@@ -261,6 +356,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ? {
               ...existingTrust,
               photoUrl: fallbackMusPhoto,
+              streamingOrSocialUrl:
+                existingTrust.streamingOrSocialUrl ||
+                currentMusician.musicLinks?.spotifyUrl ||
+                currentMusician.instagramHandle ||
+                '',
+              technicalRiderSummary:
+                existingTrust.technicalRiderSummary || currentMusician.technicalRider || '',
+              payoutCuil:
+                existingTrust.payoutCuil ||
+                (currentMusician.id === 'mus-1'
+                  ? '20-33444555-3'
+                  : currentMusician.id === 'mus-2'
+                  ? '20-34555666-7'
+                  : ''),
+              fiscalCondition:
+                existingTrust.fiscalCondition ||
+                (currentMusician.id === 'mus-1' || currentMusician.id === 'mus-2'
+                  ? 'monotributo'
+                  : undefined),
+              ...(existingTrust.payoutAccountType === 'banco' && bankDef
+                ? {
+                    payoutBankName: existingTrust.payoutBankName || bankDef.payoutBankName,
+                    payoutBankAccountType:
+                      existingTrust.payoutBankAccountType || bankDef.payoutBankAccountType,
+                  }
+                : {}),
             }
           : {
               musicianId: currentMusician.id,
@@ -282,6 +403,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   useEffect(() => {
     if (currentVenue) {
       const existingFiscal = venueFiscalProfiles[currentVenue.id];
+      const bankDef = TEST_PAYOUT_BANK_DEFAULTS[currentVenue.id];
       const fallbackVenuePhoto = resolveEventPhotoUrl(
         existingFiscal?.photoUrl || currentVenue.coverPhoto || currentVenue.photos?.[0],
         DEFAULT_BAR_PHOTO
@@ -296,6 +418,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               neighborhood: existingFiscal.neighborhood || currentVenue.neighborhood,
               capacity: existingFiscal.capacity || currentVenue.capacity,
               payoutCbuOrAlias: existingFiscal.payoutCbuOrAlias || currentVenue.venueCbuAlias || '',
+              ...(existingFiscal.payoutAccountType === 'banco' && bankDef
+                ? {
+                    payoutBankName: existingFiscal.payoutBankName || bankDef.payoutBankName,
+                    payoutBankAccountType:
+                      existingFiscal.payoutBankAccountType || bankDef.payoutBankAccountType,
+                  }
+                : {}),
               defaultCancellationPolicy:
                 existingFiscal.defaultCancellationPolicy ||
                 currentVenue.cancellationPolicy ||
@@ -1441,177 +1570,240 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         })()}
 
         {/* TAB 2: MIS PREFERENCIAS & DATOS PERSONALES */}
-        {spectatorTab === 'preferencias' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-5 shadow-xl">
-            <div>
-              <h3 className="text-base font-bold text-white">
-                Mi Perfil y Preferencias Porteñas
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Validá tus datos personales de contacto, activá notificaciones push y personalizá tus barrios y géneros favoritos.
-              </p>
+        {spectatorTab === 'preferencias' && (() => {
+          const contactDone = Boolean(
+            customNameInput.trim() && customEmailInput.trim() && customPhoneInput.trim()
+          );
+          const genresDone = selectedGenres.length > 0;
+          const hoodsDone = selectedHoods.length > 0;
+          const spectatorSteps = [
+            { id: 'spec-step-datos', step: 1, label: 'Tus datos', completed: contactDone },
+            { id: 'spec-step-generos', step: 2, label: 'Géneros', completed: genresDone },
+            { id: 'spec-step-barrios', step: 3, label: 'Barrios', completed: hoodsDone },
+          ];
+          const nextSpectatorStepId = spectatorSteps.find((s) => !s.completed)?.id;
+          const jumpToSpectatorStep = (id: string) => {
+            document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          };
+          const stepCardClass = (done: boolean, isNext: boolean) =>
+            `scroll-mt-4 p-4 rounded-2xl border transition-colors ${
+              isNext
+                ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+                : done
+                ? 'bg-slate-950/70 border-emerald-500/35'
+                : 'bg-slate-950/70 border-slate-800'
+            }`;
+
+          return (
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
+            <div className="p-4 sm:p-5 flex items-center gap-3 border-b border-slate-800">
+              <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-sky-400/35 flex items-center justify-center shrink-0 shadow-sm">
+                <UserPassIllustration className="w-7 h-7" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-white leading-tight">
+                  Mi Perfil y Preferencias Porteñas
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Seguí los pasos para tener tus alertas y recomendaciones listas.
+                </p>
+              </div>
             </div>
 
-            {/* DATOS PERSONALES DEL ESPECTADOR (VALIDAR O CAMBIAR DATOS) */}
-            <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">
-                👤 Mis Datos Personales (Validar o Cambiar)
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Nombre completo:</label>
-                  <input
-                    type="text"
-                    value={customNameInput}
-                    onChange={(e) => setCustomNameInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                  />
+            <CreationStepGuide steps={spectatorSteps} onJumpToStep={jumpToSpectatorStep} />
+
+            <div className="p-4 sm:p-5 space-y-4">
+              {/* PASO 1: DATOS PERSONALES DEL ESPECTADOR */}
+              <div
+                id="spec-step-datos"
+                className={`${stepCardClass(contactDone, nextSpectatorStepId === 'spec-step-datos')} space-y-3`}
+              >
+                <CreationStepHeader
+                  step={1}
+                  title="Tus datos de contacto"
+                  tooltip="Usamos estos datos para enviarte tus pases QR y avisos."
+                  illustration={<UserPassIllustration className="w-7 h-7" />}
+                  hint="Nombre, correo y WhatsApp"
+                  completed={contactDone}
+                  isNext={nextSpectatorStepId === 'spec-step-datos'}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Nombre completo:</label>
+                    <input
+                      type="text"
+                      value={customNameInput}
+                      onChange={(e) => setCustomNameInput(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Correo electrónico:</label>
+                    <input
+                      type="email"
+                      value={customEmailInput}
+                      onChange={(e) => setCustomEmailInput(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Teléfono / WhatsApp:</label>
+                    <input
+                      type="tel"
+                      value={customPhoneInput}
+                      onChange={(e) => setCustomPhoneInput(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Correo electrónico:</label>
-                  <input
-                    type="email"
-                    value={customEmailInput}
-                    onChange={(e) => setCustomEmailInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Teléfono / WhatsApp:</label>
-                  <input
-                    type="tel"
-                    value={customPhoneInput}
-                    onChange={(e) => setCustomPhoneInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                  />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updatePublicUserProfile({
+                        name: customNameInput.trim() || userDisplayName,
+                        email: customEmailInput.trim(),
+                        phone: customPhoneInput.trim(),
+                      });
+                      setUserDataSavedFeedback(true);
+                      setTimeout(() => setUserDataSavedFeedback(false), 2500);
+                    }}
+                    className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
+                  >
+                    Guardar Datos de Contacto
+                  </button>
+                  {userDataSavedFeedback && (
+                    <span className="text-xs font-bold text-emerald-400 animate-in fade-in">
+                      ✓ Datos personales validados y guardados
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
+              {/* PASO 2: GÉNEROS MUSICALES FAVORITOS */}
+              <div
+                id="spec-step-generos"
+                className={`${stepCardClass(genresDone, nextSpectatorStepId === 'spec-step-generos')} space-y-3`}
+              >
+                <CreationStepHeader
+                  step={2}
+                  title="Géneros musicales favoritos"
+                  tooltip="Elegí la música que te gusta para mostrarte mejores shows."
+                  illustration={<VinylHeartIllustration className="w-7 h-7" />}
+                  hint={`${selectedGenres.length} seleccionado${selectedGenres.length === 1 ? '' : 's'}`}
+                  completed={genresDone}
+                  isNext={nextSpectatorStepId === 'spec-step-generos'}
+                />
+                <div className="flex flex-wrap gap-2">
+                  {allGenres.map((g) => {
+                    const isSelected = selectedGenres.includes(g);
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => toggleGenre(g)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                          isSelected
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-sm'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        {isSelected ? `✓ ${g}` : g}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* PASO 3: BARRIOS PORTEÑOS DE INTERÉS */}
+              <div
+                id="spec-step-barrios"
+                className={`${stepCardClass(hoodsDone, nextSpectatorStepId === 'spec-step-barrios')} space-y-3`}
+              >
+                <CreationStepHeader
+                  step={3}
+                  title="Barrios de interés"
+                  tooltip="Seleccioná tus zonas favoritas de Buenos Aires."
+                  illustration={<LocationStageIllustration className="w-7 h-7" />}
+                  hint={`${selectedHoods.length} seleccionado${selectedHoods.length === 1 ? '' : 's'}`}
+                  completed={hoodsDone}
+                  isNext={nextSpectatorStepId === 'spec-step-barrios'}
+                />
+                <div className="flex flex-wrap gap-2">
+                  {allHoods.map((h) => {
+                    const isSelected = selectedHoods.includes(h);
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => toggleHood(h)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                          isSelected
+                            ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold shadow-md'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        {isSelected ? `✓ ${h}` : h}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* NOTIFICACIONES PUSH PWA */}
+              <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span className="text-xs font-bold text-white truncate">
+                      Notificaciones Push en Tiempo Real
+                    </span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                    Activas
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Recibí alertas instantáneas sobre confirmaciones de reserva, recordatorios post-show y novedades.
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const { sendPushNotification } = await import('../lib/push.ts');
+                      sendPushNotification({
+                        title: '🔔 Notificación de Prueba DeGira',
+                        body: 'Las notificaciones push en tiempo real están sincronizadas con tu Service Worker.',
+                      });
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-amber-500/30 transition flex items-center gap-1.5"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>Probar Notificación Push</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    updatePublicUserProfile({
-                      name: customNameInput.trim() || userDisplayName,
-                      email: customEmailInput.trim(),
-                      phone: customPhoneInput.trim(),
-                    });
-                    setUserDataSavedFeedback(true);
-                    setTimeout(() => setUserDataSavedFeedback(false), 2500);
-                  }}
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
+                  onClick={handleSavePreferences}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg transition-all"
                 >
-                  Guardar Datos de Contacto
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <span>Guardar Preferencias</span>
                 </button>
-                {userDataSavedFeedback && (
+                {prefsSaved && (
                   <span className="text-xs font-bold text-emerald-400 animate-in fade-in">
-                    ✓ Datos personales validados y guardados
+                    ¡Preferencias actualizadas con éxito!
                   </span>
                 )}
               </div>
             </div>
-
-            {/* NOTIFICACIONES PUSH PWA */}
-            <div className="p-4 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-amber-400" />
-                  <span className="text-xs font-bold text-white">
-                    Notificaciones Push en Tiempo Real (Service Worker PWA)
-                  </span>
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  Activas
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Recibí alertas instantáneas en tu navegador sobre confirmaciones de reserva, recordatorios 1 hora post-show para calificar, y novedades de anfitriones y músicos.
-              </p>
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const { sendPushNotification } = await import('../lib/push.ts');
-                    sendPushNotification({
-                      title: '🔔 Notificación de Prueba DeGira',
-                      body: 'Las notificaciones push en tiempo real están sincronizadas con tu Service Worker.',
-                    });
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-amber-500/30 transition flex items-center gap-1.5"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span>Probar Notificación Push</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">
-                Géneros Musicales Favoritos
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {allGenres.map((g) => {
-                  const isSelected = selectedGenres.includes(g);
-                  return (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => toggleGenre(g)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                        isSelected
-                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-sm'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
-                      }`}
-                    >
-                      {isSelected ? `✓ ${g}` : g}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-slate-800">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">
-                Barrios Porteños de Interés (CABA)
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {allHoods.map((h) => {
-                  const isSelected = selectedHoods.includes(h);
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => toggleHood(h)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                        isSelected
-                          ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold shadow-md'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
-                      }`}
-                    >
-                      {isSelected ? `✓ ${h}` : h}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handleSavePreferences}
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg transition-all"
-              >
-                <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Guardar Preferencias</span>
-              </button>
-              {prefsSaved && (
-                <span className="text-xs font-bold text-emerald-400 animate-in fade-in">
-                  ¡Preferencias actualizadas con éxito!
-                </span>
-              )}
-            </div>
           </div>
-        )}
+          );
+        })()}
 
 
 
@@ -3385,10 +3577,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <div
                 data-testid="profile-bar-registration-summary"
-                className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 space-y-1.5"
+                className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 flex items-start gap-3"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="w-10 h-10 rounded-xl bg-slate-900 border border-amber-400/35 flex items-center justify-center shrink-0">
+                  <VenueStageIllustration className="w-7 h-7" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-bold text-white inline-flex items-center gap-1.5">
                       <FileText className="w-4 h-4 text-amber-400" />
                       <span>{registrationLabel}</span>
@@ -3405,18 +3600,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       )}
                     </span>
                   </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {barLocks.mandateLocked
+                      ? 'Podés editar tu foto, teléfono, cuenta de cobro, reglas, política de cancelación y datos del espacio. Titular responsable, DNI y declaración de anfitrión quedan bloqueados.'
+                      : 'Completá y guardá tu alta. Al aceptar, la declaración de anfitrión, titular y DNI quedarán bloqueados.'}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  {barLocks.mandateLocked
-                    ? 'Podés editar tu foto, teléfono, cuenta de cobro, reglas, política de cancelación y datos del espacio. Titular responsable, DNI y declaración de anfitrión quedan bloqueados.'
-                    : 'Completá y guardá tu alta. Al aceptar, la declaración de anfitrión, titular y DNI quedarán bloqueados.'}
-                </p>
               </div>
 
               <AirbnbVenueOnboardingFields
                 value={venueFiscalDraft}
                 onChange={(next) => {
-                  setVenueFiscalDraft(next);
+                  const enriched = applyTestPayoutSwitchDefaults(
+                    currentVenue.id,
+                    venueFiscalDraft,
+                    next
+                  );
+                  setVenueFiscalDraft(enriched);
                   setVenueFiscalFeedback(null);
                 }}
                 includeVenueDetails
@@ -3505,36 +3705,46 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <div
                 data-testid="profile-musician-registration-summary"
-                className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 space-y-1.5"
+                className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 flex items-start gap-3"
               >
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-bold text-white inline-flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span>{registrationLabel}</span>
-                  </span>
-                  <span className="text-slate-600">•</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-300">
-                    <span className="text-slate-400">Declaración de confianza:</span>
-                    {musLocks.trustLocked ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
-                        <Lock className="w-3 h-3" /> Firmada · bloqueada
-                      </span>
-                    ) : (
-                      <span className="font-semibold text-amber-300">Pendiente</span>
-                    )}
-                  </span>
+                <div className="w-10 h-10 rounded-xl bg-slate-900 border border-emerald-400/35 flex items-center justify-center shrink-0">
+                  <MusicianProfileIllustration className="w-7 h-7" />
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  {musLocks.trustLocked
-                    ? 'Podés editar tu foto, teléfono, links, rider, cuenta de cobro y zona base. El responsable, DNI y la declaración de confianza quedan bloqueados.'
-                    : 'Completá y guardá tu alta. Al aceptar, la declaración de confianza y tus datos de identidad quedarán bloqueados.'}
-                </p>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-white inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                      <span>{registrationLabel}</span>
+                    </span>
+                    <span className="text-slate-600">•</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-300">
+                      <span className="text-slate-400">Declaración de confianza:</span>
+                      {musLocks.trustLocked ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                          <Lock className="w-3 h-3" /> Firmada · bloqueada
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-amber-300">Pendiente</span>
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {musLocks.trustLocked
+                      ? 'Podés editar tu foto, teléfono, links, rider, cuenta de cobro y zona base. El responsable, DNI y la declaración de confianza quedan bloqueados.'
+                      : 'Completá y guardá tu alta. Al aceptar, la declaración de confianza y tus datos de identidad quedarán bloqueados.'}
+                  </p>
+                </div>
               </div>
 
               <MusicianTrustPayoutFields
                 value={musicianTrustDraft}
                 onChange={(next) => {
-                  setMusicianTrustDraft(next);
+                  const enriched = applyTestPayoutSwitchDefaults(
+                    currentMusician.id,
+                    musicianTrustDraft,
+                    next
+                  );
+                  setMusicianTrustDraft(enriched);
                   setMusicianTrustFeedback(null);
                 }}
                 testIdPrefix="profile-musician-trust"

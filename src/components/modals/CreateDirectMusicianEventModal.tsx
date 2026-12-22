@@ -25,7 +25,15 @@ import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
 import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
 import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
-import { DirectEventIllustration } from '../common/ActionIllustrations.tsx';
+import { CreationStepGuide } from '../common/CreationStepGuide.tsx';
+import {
+  DirectEventIllustration,
+  TitleNoteIllustration,
+  LocationStageIllustration,
+  CalendarClockIllustration,
+  MusicLinksIllustration,
+  PaymentCoinIllustration,
+} from '../common/ActionIllustrations.tsx';
 
 interface CreateDirectMusicianEventModalProps {
   isOpen: boolean;
@@ -276,17 +284,41 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     onClose();
   };
 
+  const step1Done = Boolean(title.trim() && directEventType.trim() && directLineupDescription.trim());
+  const step2Done = Boolean(venueName.trim() && venueAddress.trim() && Number(totalCapacityText) >= 1);
+  const step3Done = Boolean(date && startTime && endTime);
+  const step4Done = selectedGenres.length > 0 && demoLinks.some((l) => l.trim().length > 0);
+  const guideSteps = [
+    { id: 'direct-mus-step-1', step: 1, label: 'Show', completed: step1Done },
+    { id: 'direct-mus-step-2', step: 2, label: 'Lugar', completed: step2Done },
+    { id: 'direct-mus-step-3', step: 3, label: 'Fecha', completed: step3Done },
+    { id: 'direct-mus-step-4', step: 4, label: 'Música', completed: step4Done },
+    { id: 'direct-mus-step-5', step: 5, label: 'Pago', completed: true },
+  ];
+  const nextStepId = guideSteps.find((s) => !s.completed)?.id;
+  const jumpToStep = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const cardCls = (done: boolean, isNext: boolean) =>
+    `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
+      isNext
+        ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+        : done
+        ? 'bg-slate-950/70 border-emerald-500/35'
+        : 'bg-slate-950/70 border-slate-800'
+    }`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-direct-mus-title"
         data-testid="create-direct-musician-modal"
-        className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-xl max-h-[90vh] flex flex-col bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -309,13 +341,19 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900">
+        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} />
+
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs text-slate-300 bg-slate-900">
           {/* Paso 1: Datos y bandas */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="direct-mus-step-1" className={`${cardCls(step1Done, nextStepId === 'direct-mus-step-1')} space-y-3`}>
             <CreationStepHeader
               step={1}
               title="Datos y bandas"
               tooltip="Poné título, tipo de show y quiénes tocan."
+              illustration={<TitleNoteIllustration className="w-7 h-7" />}
+              hint="Título, tipo y bandas"
+              completed={step1Done}
+              isNext={nextStepId === 'direct-mus-step-1'}
             />
             <div className="space-y-2.5">
               <div>
@@ -367,11 +405,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 2: Lugar y capacidad */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="direct-mus-step-2" className={`${cardCls(step2Done, nextStepId === 'direct-mus-step-2')} space-y-2.5`}>
             <CreationStepHeader
               step={2}
               title="Lugar y capacidad"
               tooltip="Indicá dónde es y cuánta gente entra."
+              illustration={<LocationStageIllustration className="w-7 h-7" />}
+              hint="Espacio, dirección y capacidad"
+              completed={step2Done}
+              isNext={nextStepId === 'direct-mus-step-2'}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
@@ -445,11 +487,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 3: Fecha y horario */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="direct-mus-step-3" className={`${cardCls(step3Done, nextStepId === 'direct-mus-step-3')} space-y-2.5`}>
             <CreationStepHeader
               step={3}
               title="Fecha y horario"
               tooltip="Elegí día, inicio, cierre y plazo."
+              illustration={<CalendarClockIllustration className="w-7 h-7" />}
+              hint="Día y horario del show"
+              completed={step3Done}
+              isNext={nextStepId === 'direct-mus-step-3'}
             />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="col-span-2 sm:col-span-1">
@@ -514,11 +560,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 4: Estilo, foto y demos */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="direct-mus-step-4" className={`${cardCls(step4Done, nextStepId === 'direct-mus-step-4')} space-y-3`}>
             <CreationStepHeader
               step={4}
               title="Estilo, foto y demos"
               tooltip="Sumá géneros, imagen y links de música."
+              illustration={<MusicLinksIllustration className="w-7 h-7" />}
+              hint="Géneros, portada y demos"
+              completed={step4Done}
+              isNext={nextStepId === 'direct-mus-step-4'}
             />
             <div className="space-y-1.5">
               <span className="block text-[11px] font-semibold text-slate-300">Géneros musicales:</span>
@@ -564,11 +614,14 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
 
           {/* Paso 5: Entrada y pago */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="direct-mus-step-5" className={`${cardCls(true, false)} space-y-2.5`}>
             <CreationStepHeader
               step={5}
               title="Entrada y pago"
               tooltip="Solo gratis o a la gorra ($ 0)."
+              illustration={<PaymentCoinIllustration className="w-7 h-7" />}
+              hint="Gratis o a la gorra ($ 0)"
+              completed={true}
             />
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}

@@ -71,6 +71,7 @@ export const INITIAL_MUSICIANS: MusicianProfile[] = [
     musicLinks: {
       spotifyUrl: 'https://open.spotify.com/artist/degira-mus-2',
       youtubeUrl: 'https://youtube.com/@musicotest2',
+      bandcampUrl: 'https://musicotest2.bandcamp.com',
       soundcloudUrl: 'https://soundcloud.com/musicotest2',
     },
     defaultInputList: [
@@ -99,6 +100,7 @@ export const INITIAL_PUBLIC_USERS: PublicUserProfile[] = [
     id: 'user-pub-1',
     name: 'Usuario Público 1',
     email: 'publico1@degira.com.ar',
+    phone: '+54 9 11 5566-7788',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
     favoriteGenres: ['Jazz', 'Blues & Soul'],
     preferredNeighborhoods: ['Palermo Soho', 'Palermo Hollywood'],
@@ -108,6 +110,7 @@ export const INITIAL_PUBLIC_USERS: PublicUserProfile[] = [
     id: 'user-pub-2',
     name: 'Usuario Público 2',
     email: 'publico2@degira.com.ar',
+    phone: '+54 9 11 5566-8899',
     avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&auto=format&fit=crop&q=80',
     favoriteGenres: ['Rock', 'Indie'],
     preferredNeighborhoods: ['San Telmo', 'Colegiales'],

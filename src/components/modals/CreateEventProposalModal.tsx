@@ -43,12 +43,18 @@ import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
 import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
 import { AirbnbVenueOnboardingFields } from '../common/AirbnbVenueOnboardingFields.tsx';
 import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
+import { CreationStepGuide } from '../common/CreationStepGuide.tsx';
 import {
   CallsSearchIllustration,
   DirectEventIllustration,
   VenueStageIllustration,
   CreateEventIllustration,
   MusicianProposalsIllustration,
+  TitleNoteIllustration,
+  PaymentCoinIllustration,
+  MusicLinksIllustration,
+  CalendarClockIllustration,
+  GuitarAmpIllustration,
 } from '../common/ActionIllustrations.tsx';
 import {
   AIRBNB_POLICY_DETAILS,
@@ -664,12 +670,50 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     onClose();
   };
 
+  const stepVenueDone = isCreatingNewVenue ? Boolean(newVenueName.trim()) : Boolean(selectedVenueId || previewVenue?.id);
+  const stepDataDone = Boolean(
+    title.trim() &&
+      date &&
+      startTime &&
+      endTime &&
+      (creationMode === 'convocatoria' || (directEventType.trim() && directLineupDescription.trim()))
+  );
+  const stepMusicDone = selectedGenres.length > 0;
+  const stepSlotsDone = slots.length > 0;
+  const stepRiderDone = Boolean(stageSize.trim() && soundSystem.trim());
+
+  const guideSteps = [
+    { id: 'bar-event-step-1', step: 1, label: 'Modalidad', completed: true },
+    { id: 'bar-event-step-2', step: 2, label: 'Local', completed: stepVenueDone },
+    { id: 'bar-event-step-3', step: 3, label: 'Evento', completed: stepDataDone },
+    { id: 'bar-event-step-4', step: 4, label: 'Pago', completed: true },
+    { id: 'bar-event-step-5', step: 5, label: 'Música', completed: stepMusicDone },
+    ...(creationMode === 'convocatoria'
+      ? [
+          { id: 'bar-event-step-6', step: 6, label: 'Horarios', completed: stepSlotsDone },
+          { id: 'bar-event-step-7', step: 7, label: 'Rider', completed: stepRiderDone },
+        ]
+      : []),
+  ];
+  const nextStepId = guideSteps.find((s) => !s.completed)?.id;
+  const jumpToStep = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const cardCls = (done: boolean, isNext: boolean) =>
+    `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
+      isNext
+        ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+        : done
+        ? 'bg-slate-950/70 border-emerald-500/35'
+        : 'bg-slate-950/70 border-slate-800'
+    }`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+      <div className="w-full max-w-lg max-h-[90vh] flex flex-col bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -697,14 +741,25 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
         </div>
 
+        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} />
+
         {/* Content Form */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[78vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs text-slate-300">
           {/* Paso 1: Modalidad (orden vertical con botones ilustrados) */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="bar-event-step-1" className={`${cardCls(true, false)} space-y-2.5`}>
             <CreationStepHeader
               step={1}
               title="Modalidad del evento"
               tooltip="Elegí si buscás bandas o si ya tenés fecha cerrada."
+              illustration={
+                creationMode === 'directo' ? (
+                  <DirectEventIllustration className="w-7 h-7" />
+                ) : (
+                  <CallsSearchIllustration className="w-7 h-7" />
+                )
+              }
+              hint={creationMode === 'directo' ? 'Cartelera directa' : 'Con convocatoria'}
+              completed={true}
             />
             <div className="flex flex-col gap-2.5">
               <button
@@ -780,11 +835,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
 
           {/* Paso 2: Local / Sala (orden vertical con botones ilustrados) */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="bar-event-step-2" className={`${cardCls(stepVenueDone, nextStepId === 'bar-event-step-2')} space-y-2.5`}>
             <CreationStepHeader
               step={2}
               title="Local o sala"
               tooltip="Elegí un local guardado o registrá uno nuevo."
+              illustration={<VenueStageIllustration className="w-7 h-7" />}
+              hint={isCreatingNewVenue ? 'Nuevo espacio' : 'Sala existente'}
+              completed={stepVenueDone}
+              isNext={nextStepId === 'bar-event-step-2'}
             />
             <div className="flex flex-col gap-2.5">
               <button
@@ -926,11 +985,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
 
           {/* Paso 3: Datos del evento */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="bar-event-step-3" className={`${cardCls(stepDataDone, nextStepId === 'bar-event-step-3')} space-y-3`}>
             <CreationStepHeader
               step={3}
               title="Datos del evento"
               tooltip="Poné título, foto, fecha y horario."
+              illustration={<TitleNoteIllustration className="w-7 h-7" />}
+              hint="Título, portada y fecha"
+              completed={stepDataDone}
+              isNext={nextStepId === 'bar-event-step-3'}
             />
 
             {/* Title */}
@@ -1045,11 +1108,14 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
           {/* Paso 4: Pago y entradas */}
           {creationMode === 'directo' ? (
-            <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <div id="bar-event-step-4" className={`${cardCls(true, false)} space-y-3`}>
               <CreationStepHeader
                 step={4}
                 title="Pago y entradas"
                 tooltip="Definí capacidad y precio de entrada."
+                illustration={<PaymentCoinIllustration className="w-7 h-7" />}
+                hint="Capacidad y entrada paga"
+                completed={true}
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
@@ -1109,11 +1175,14 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </div>
             </div>
           ) : (
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="bar-event-step-4" className={`${cardCls(true, false)} space-y-3`}>
             <CreationStepHeader
               step={4}
               title="Pago y entradas"
               tooltip="Definí cómo se paga al músico y el precio."
+              illustration={<PaymentCoinIllustration className="w-7 h-7" />}
+              hint="Caché y entradas"
+              completed={true}
             />
             <label className="block text-[11px] font-bold text-slate-300">
               Modalidad de remuneración al músico:
@@ -1573,11 +1642,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           )}
 
           {/* Paso 5: Música y demos */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="bar-event-step-5" className={`${cardCls(stepMusicDone, nextStepId === 'bar-event-step-5')} space-y-3`}>
             <CreationStepHeader
               step={5}
               title="Música y demos"
               tooltip="Indicá el estilo y links para escuchar."
+              illustration={<MusicLinksIllustration className="w-7 h-7" />}
+              hint={`${selectedGenres.length} género${selectedGenres.length === 1 ? '' : 's'}`}
+              completed={stepMusicDone}
+              isNext={nextStepId === 'bar-event-step-5'}
             />
             <EventDemoLinksEditor
               links={demoLinks}
@@ -1616,11 +1689,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
           {/* Paso 6: Horarios y músicos (only when Con convocatoria) */}
           {creationMode === 'convocatoria' && (
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="bar-event-step-6" className={`${cardCls(stepSlotsDone, nextStepId === 'bar-event-step-6')} space-y-3`}>
             <CreationStepHeader
               step={6}
               title={`Horarios y músicos (${slots.length})`}
               tooltip="Armá los turnos de bandas que necesitás."
+              illustration={<CalendarClockIllustration className="w-7 h-7" />}
+              hint={`${slots.length} turno${slots.length === 1 ? '' : 's'}`}
+              completed={stepSlotsDone}
+              isNext={nextStepId === 'bar-event-step-6'}
               action={
                 <button
                   type="button"
@@ -1684,11 +1761,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
           {/* Paso 7: Rider técnico (only when Con convocatoria) */}
           {creationMode === 'convocatoria' && (
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="bar-event-step-7" className={`${cardCls(stepRiderDone, nextStepId === 'bar-event-step-7')} space-y-2.5`}>
             <CreationStepHeader
               step={7}
               title="Rider técnico"
               tooltip="Detallá sonido, luces e instrumentos."
+              illustration={<GuitarAmpIllustration className="w-7 h-7" />}
+              hint="Escenario, sonido y backline"
+              completed={stepRiderDone}
+              isNext={nextStepId === 'bar-event-step-7'}
               action={
                 currentVenue?.defaultRiderTemplate ? (
                   <button

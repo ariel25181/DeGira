@@ -76,6 +76,7 @@ export function buildFallbackPublicUserProfile(
     id: userId,
     name: cleanName,
     email: email?.trim() || `${userId}@degira.com.ar`,
+    phone: userId === 'user-pub-2' ? '+54 9 11 5566-8899' : '+54 9 11 5566-7788',
     avatarUrl:
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
     favoriteGenres: ['Jazz', 'Rock'],

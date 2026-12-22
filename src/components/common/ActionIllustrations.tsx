@@ -167,3 +167,201 @@ export const MusicianProfileIllustration: React.FC<IllustrationProps> = ({
     <circle cx="40" cy="10" r="1.8" fill="#34D399" />
   </svg>
 );
+
+/**
+ * Illustrated glowing stage note / marquee for "Tu propuesta / Título".
+ */
+export const TitleNoteIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="7" y="10" width="34" height="28" rx="5" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.8" />
+    <rect x="13" y="16" width="14" height="3.2" rx="1.6" fill="#FDE68A" />
+    <rect x="13" y="23" width="22" height="3" rx="1.5" fill="#475569" />
+    <rect x="13" y="29.5" width="15" height="3" rx="1.5" fill="#475569" />
+    <circle cx="35" cy="14" r="5" fill="#F59E0B" />
+    <path d="M33.5 16.2L35 12L36.5 16.2M34 15H36" stroke="#0F172A" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="33" cy="31" r="2.2" fill="#34D399" />
+    <path d="M35.2 31V24L40 22.5V28.5" stroke="#34D399" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="38" cy="29.5" r="2" fill="#34D399" />
+  </svg>
+);
+
+/**
+ * Illustrated vintage guitar amplifier for "Equipamiento / Rider técnico".
+ */
+export const GuitarAmpIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="6" y="11" width="36" height="29" rx="5" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.8" />
+    <path d="M16 11V8C16 6.89543 16.8954 6 18 6H30C31.1046 6 32 6.89543 32 8V11" stroke="#FDE68A" strokeWidth="2.2" strokeLinecap="round" />
+    <rect x="10" y="15" width="28" height="6" rx="2" fill="#0F172A" stroke="#334155" strokeWidth="1.2" />
+    <circle cx="15" cy="18" r="1.6" fill="#FBBF24" />
+    <circle cx="21" cy="18" r="1.6" fill="#FBBF24" />
+    <circle cx="27" cy="18" r="1.6" fill="#34D399" />
+    <circle cx="33" cy="18" r="1.5" fill="#EF4444" />
+    <rect x="10" y="24" width="28" height="12" rx="3" fill="#0F172A" stroke="#78350F" strokeWidth="1.4" />
+    <circle cx="18" cy="30" r="4" stroke="#F59E0B" strokeWidth="1.4" strokeDasharray="2 2" />
+    <circle cx="30" cy="30" r="4" stroke="#F59E0B" strokeWidth="1.4" strokeDasharray="2 2" />
+    <circle cx="18" cy="30" r="1.4" fill="#FDE68A" />
+    <circle cx="30" cy="30" r="1.4" fill="#FDE68A" />
+  </svg>
+);
+
+/**
+ * Illustrated headphones with glowing soundwave link for "Links de demos / Música".
+ */
+export const MusicLinksIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M10 27V22C10 14.268 16.268 8 24 8C31.732 8 38 14.268 38 22V27" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+    <rect x="7" y="24" width="8" height="14" rx="4" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.4" />
+    <rect x="33" y="24" width="8" height="14" rx="4" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.4" />
+    <circle cx="24" cy="27" r="7" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.8" />
+    <path d="M22 23.5L28 27L22 30.5V23.5Z" fill="#34D399" />
+  </svg>
+);
+
+/**
+ * Illustrated glowing date calendar with clock badge for "Fechas y horarios".
+ */
+export const CalendarClockIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="6" y="10" width="30" height="30" rx="5" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.7" />
+    <path d="M6 15C6 12.2386 8.23858 10 11 10H31C33.7614 10 36 12.2386 36 15V19H6V15Z" fill="#F59E0B" />
+    <rect x="12" y="6" width="3.5" height="7" rx="1.75" fill="#FEF3C7" />
+    <rect x="26.5" y="6" width="3.5" height="7" rx="1.75" fill="#FEF3C7" />
+    <rect x="11" y="24" width="6" height="5" rx="1.2" fill="#FDE68A" />
+    <rect x="19" y="24" width="6" height="5" rx="1.2" fill="#334155" />
+    <rect x="11" y="31" width="6" height="5" rx="1.2" fill="#334155" />
+    <circle cx="35" cy="34" r="8.5" fill="#0F172A" stroke="#34D399" strokeWidth="2" />
+    <path d="M35 29.5V34L38 36" stroke="#34D399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/**
+ * Illustrated golden coin & stage ticket for "Modalidad de pago y entradas".
+ */
+export const PaymentCoinIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="6" y="14" width="29" height="20" rx="4" fill="#059669" stroke="#A7F3D0" strokeWidth="1.6" />
+    <circle cx="20.5" cy="24" r="5" fill="#065F46" stroke="#A7F3D0" strokeWidth="1.4" />
+    <path d="M11 20H13M11 28H13" stroke="#ECFDF5" strokeWidth="1.6" strokeLinecap="round" />
+    <circle cx="33" cy="31" r="9.5" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.8" />
+    <path d="M33 25.5V36.5M35.5 28C35.5 27 34.4 26.5 33 26.5C31.5 26.5 30.5 27.2 30.5 28.4C30.5 31 35.5 30.5 35.5 33.4C35.5 34.7 34.4 35.5 33 35.5C31.5 35.5 30.4 34.8 30.4 33.8" stroke="#451A03" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * Illustrated glowing location pin with stage roof for "Lugar y capacidad".
+ */
+export const LocationStageIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <ellipse cx="24" cy="40" rx="14" ry="4" fill="#0F172A" stroke="#334155" strokeWidth="1.4" />
+    <path
+      d="M24 6C16.8203 6 11 11.8203 11 19C11 27.5 24 39 24 39C24 39 37 27.5 37 19C37 11.8203 31.1797 6 24 6Z"
+      fill="#1E293B"
+      stroke="#F59E0B"
+      strokeWidth="2"
+    />
+    <circle cx="24" cy="19" r="7" fill="#F59E0B" />
+    <circle cx="22.8" cy="21" r="1.8" fill="#0F172A" />
+    <path d="M24.6 21V15.5L28 14.5V18.5" stroke="#0F172A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="26.5" cy="19.2" r="1.5" fill="#0F172A" />
+  </svg>
+);
+
+/**
+ * Illustrated backstage pass badge for spectator personal data and profile onboarding.
+ */
+export const UserPassIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="9" y="11" width="30" height="30" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.8" />
+    <rect x="18" y="6" width="12" height="7" rx="3" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.6" />
+    <circle cx="24" cy="22" r="5" fill="#F59E0B" />
+    <path d="M15 35C15 30.8 19 28.5 24 28.5C29 28.5 33 30.8 33 35" stroke="#38BDF8" strokeWidth="2.4" strokeLinecap="round" />
+    <circle cx="36" cy="14" r="4" fill="#10B981" stroke="#0F172A" strokeWidth="1.5" />
+    <path d="M34.5 14L35.6 15.1L37.8 12.9" stroke="#0F172A" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/**
+ * Illustrated vinyl record with heart accent for favorite music genres.
+ */
+export const VinylHeartIllustration: React.FC<IllustrationProps> = ({
+  className = 'w-7 h-7',
+}) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="22" cy="24" r="16" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.8" />
+    <circle cx="22" cy="24" r="11" stroke="#334155" strokeWidth="1.4" strokeDasharray="6 4" />
+    <circle cx="22" cy="24" r="6" fill="#F59E0B" />
+    <circle cx="22" cy="24" r="2" fill="#0F172A" />
+    <path
+      d="M36 16C36 13.8 37.8 12 39.8 12C41.1 12 42.1 12.7 42.6 13.6C43.1 12.7 44.1 12 45.4 12C47.4 12 49 13.8 49 16C49 19.5 42.6 23 42.6 23C42.6 23 36 19.5 36 16Z"
+      transform="translate(-4 0) scale(0.95)"
+      fill="#FB7185"
+      stroke="#0F172A"
+      strokeWidth="1.4"
+    />
+  </svg>
+);
+
+

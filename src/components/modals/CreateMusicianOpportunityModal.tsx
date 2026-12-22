@@ -20,8 +20,18 @@ import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { canMusicianUseEntryMode } from '../../domain/cuentaYOrdenRules.ts';
 import type { OpportunityPrefillDraft } from '../../utils/directEvents.ts';
+import { buildDefaultEventDemoLinks } from '../../utils/eventDemoLinks.ts';
 import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
-import { MusicianProposalsIllustration } from '../common/ActionIllustrations.tsx';
+import { CreationStepGuide } from '../common/CreationStepGuide.tsx';
+import {
+  MusicianProposalsIllustration,
+  TitleNoteIllustration,
+  GuitarAmpIllustration,
+  MusicLinksIllustration,
+  MusicianProfileIllustration,
+  CalendarClockIllustration,
+  PaymentCoinIllustration,
+} from '../common/ActionIllustrations.tsx';
 
 interface CreateMusicianOpportunityModalProps {
   isOpen: boolean;
@@ -96,11 +106,12 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
       return;
     }
     setTitle('');
-    setMembersCountText('3');
+    setMembersCountText(String(currentMusician?.membersCount || 3));
     setTechnicalRequirements(
       currentMusician?.technicalRider || 'Equipos propios, amplificador de guitarra, micrófonos vocales'
     );
-    setDemoLinks(['']);
+    const defaultLinks = buildDefaultEventDemoLinks(currentMusician).slice(0, 3);
+    setDemoLinks(defaultLinks.length > 0 ? defaultLinks : ['']);
     setProposedDates(makeDefaultProposedDates());
     setPublicEntryMode('a_la_gorra');
     setExpectedTicketPriceARS(0);
@@ -206,16 +217,46 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   const ratingValue = currentMusician?.rating ?? 0;
   const reviewCount = currentMusician?.reviewCount ?? 0;
 
+  const step1Done = Boolean(title.trim() && Number(membersCountText) >= 1);
+  const step2Done = Boolean(technicalRequirements.trim());
+  const step3Done = demoLinks.some((l) => l.trim().length > 0);
+  const stepDatesDone = proposedDates.some((d) => Boolean(d.date && d.slots.length > 0));
+  const datesStepNum = currentMusician ? 5 : 4;
+  const payStepNum = currentMusician ? 6 : 5;
+
+  const guideSteps = [
+    { id: 'opp-step-1', step: 1, label: 'Propuesta', completed: step1Done },
+    { id: 'opp-step-2', step: 2, label: 'Equipos', completed: step2Done },
+    { id: 'opp-step-3', step: 3, label: 'Demos', completed: step3Done },
+    ...(currentMusician
+      ? [{ id: 'opp-step-4', step: 4, label: 'Perfil', completed: true }]
+      : []),
+    { id: 'opp-step-dates', step: datesStepNum, label: 'Fechas', completed: stepDatesDone },
+    { id: 'opp-step-pay', step: payStepNum, label: 'Pago', completed: true },
+  ];
+  const nextStepId = guideSteps.find((s) => !s.completed)?.id;
+  const jumpToStep = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const cardCls = (done: boolean, isNext: boolean) =>
+    `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
+      isNext
+        ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+        : done
+        ? 'bg-slate-950/70 border-emerald-500/35'
+        : 'bg-slate-950/70 border-slate-800'
+    }`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-opp-modal-title"
-        className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-xl max-h-[90vh] flex flex-col bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -238,12 +279,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           </div>
         </div>
 
+        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} />
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleAction(true);
           }}
-          className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900"
+          className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs text-slate-300 bg-slate-900"
         >
           {initialDraft && (
             <div
@@ -255,11 +298,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           )}
 
           {/* Paso 1: Tu propuesta */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div id="opp-step-1" className={`${cardCls(step1Done, nextStepId === 'opp-step-1')} space-y-3`}>
             <CreationStepHeader
               step={1}
               title="Tu propuesta"
               tooltip="Título del show y cuántos músicos son."
+              illustration={<TitleNoteIllustration className="w-7 h-7" />}
+              hint="Título y cantidad de músicos"
+              completed={step1Done}
+              isNext={nextStepId === 'opp-step-1'}
             />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
@@ -298,11 +345,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           </div>
 
           {/* Paso 2: Equipamiento */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="opp-step-2" className={`${cardCls(step2Done, nextStepId === 'opp-step-2')} space-y-2.5`}>
             <CreationStepHeader
               step={2}
               title="Equipamiento"
               tooltip="Contá qué instrumentos o equipos llevás."
+              illustration={<GuitarAmpIllustration className="w-7 h-7" />}
+              hint="Tu rider o backline"
+              completed={step2Done}
+              isNext={nextStepId === 'opp-step-2'}
             />
             <textarea
               id="opp-tech-req"
@@ -317,11 +368,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           </div>
 
           {/* Paso 3: Links a demos */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="opp-step-3" className={`${cardCls(step3Done, nextStepId === 'opp-step-3')} space-y-2.5`}>
             <CreationStepHeader
               step={3}
               title="Links de demos"
               tooltip="Agregá de 1 a 3 links para escucharte."
+              illustration={<MusicLinksIllustration className="w-7 h-7" />}
+              hint={`${demoLinks.filter((l) => l.trim()).length}/3 cargados`}
+              completed={step3Done}
+              isNext={nextStepId === 'opp-step-3'}
               action={
                 demoLinks.length < 3 ? (
                   <button
@@ -371,13 +426,17 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           {/* Paso 4: Perfil y rating del músico */}
           {currentMusician && (
             <div
+              id="opp-step-4"
               data-testid="opp-musician-profile-preview"
-              className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5"
+              className={`${cardCls(true, false)} space-y-2.5`}
             >
               <CreationStepHeader
                 step={4}
                 title="Tu perfil visible"
                 tooltip="Así te verán los anfitriones."
+                illustration={<MusicianProfileIllustration className="w-7 h-7" />}
+                hint="Cargado automáticamente"
+                completed={true}
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
@@ -403,11 +462,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           )}
 
           {/* Paso 5: Fechas y horarios propuestos */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="opp-step-dates" className={`${cardCls(stepDatesDone, nextStepId === 'opp-step-dates')} space-y-2.5`}>
             <CreationStepHeader
-              step={currentMusician ? 5 : 4}
+              step={datesStepNum}
               title="Fechas y horarios"
               tooltip="Proponé hasta 3 fechas posibles."
+              illustration={<CalendarClockIllustration className="w-7 h-7" />}
+              hint={`${proposedDates.length}/3 opción${proposedDates.length === 1 ? '' : 'es'}`}
+              completed={stepDatesDone}
+              isNext={nextStepId === 'opp-step-dates'}
               action={
                 proposedDates.length < 3 ? (
                   <button
@@ -563,11 +626,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
           </div>
 
           {/* Paso 6: Modalidad de pago */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+          <div id="opp-step-pay" className={`${cardCls(true, false)} space-y-2.5`}>
             <CreationStepHeader
-              step={currentMusician ? 6 : 5}
+              step={payStepNum}
               title="Modalidad de pago"
               tooltip="Indicá qué entrada y pago proponés."
+              illustration={<PaymentCoinIllustration className="w-7 h-7" />}
+              hint="Entrada y acuerdo económico"
+              completed={true}
             />
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
