@@ -527,6 +527,10 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     ownerDni: '30111222',
     ownerPhone: '+54 9 11 4000-1111',
     photoUrl: DEFAULT_BAR_PHOTO,
+    cuit: '30-71112223-4',
+    razonSocial: 'Bar Test 1 S.R.L.',
+    ivaCondition: 'responsable_inscripto',
+    puntoVenta: '0001',
     payoutAccountType: 'mercadopago',
     payoutCbuOrAlias: 'bar.test1.mp',
     payoutHolderName: 'Responsable Bar Test 1',
@@ -538,9 +542,16 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     capacity: 110,
     photoCount: 1,
     houseRules: 'Prueba de sonido 19:00 hs, apertura de puertas 20:30 hs.',
+    backlineSummary:
+      'Consola digital 16 canales, PA estéreo, 3 micrófonos, 2 monitores, ampli guitarra 40W y batería 4 cuerpos.',
     jurisdiction: 'caba',
     spaceType: 'local_comercial',
     tenureType: 'titular',
+    licenseNumber: 'CABA-HAB-2026-0111',
+    insuranceProvider: 'La Caja Seguros',
+    insurancePolicyNumber: 'POL-RC-1104500',
+    insuranceExpiresAt: '2027-12-31',
+    existing: { complianceVerificationStatus: 'verificado' },
     nowIso: ACCOUNTS_BLANK_SLATE_ISO,
   }),
   'venue-2': createLightweightVenueRegistration({
@@ -550,6 +561,10 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     ownerDni: '31222333',
     ownerPhone: '+54 9 11 4000-2222',
     photoUrl: DEFAULT_BAR_PHOTO,
+    cuit: '30-72223334-5',
+    razonSocial: 'Bar Test 2 S.A.',
+    ivaCondition: 'monotributo',
+    puntoVenta: '0002',
     payoutAccountType: 'banco',
     payoutBankName: 'Banco Galicia',
     payoutBankAccountType: 'caja_ahorro',
@@ -563,18 +578,45 @@ const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
     capacity: 85,
     photoCount: 1,
     houseRules: 'Carga por ingreso principal, backline básico incluido.',
+    backlineSummary:
+      'Consola 12 canales, 2 bafles potenciados 15", 2 micrófonos, 2 cajas directas (DI), ampli bajo 100W y pie de teclado.',
     jurisdiction: 'caba',
     spaceType: 'local_comercial',
     tenureType: 'inquilino',
+    licenseNumber: 'CABA-HAB-2026-0222',
+    insuranceProvider: 'Sancor Seguros',
+    insurancePolicyNumber: 'POL-RC-850850',
+    insuranceExpiresAt: '2027-12-31',
+    ownerAuthorizationDeclared: true,
+    existing: { complianceVerificationStatus: 'verificado' },
     nowIso: ACCOUNTS_BLANK_SLATE_ISO,
   }),
 };
 
 const TEST_VENUE_DEFAULT_DETAILS: Record<
   string,
-  { backline: string[]; acousticCharacteristics: string; hospitality: string }
+  {
+    bio: string;
+    address: string;
+    neighborhood: NeighborhoodBA;
+    capacity: number;
+    backline: string[];
+    acousticCharacteristics: string;
+    hospitality: string;
+    defaultRiderTemplate: {
+      stageSize: string;
+      soundSystem: string;
+      micCount: number;
+      backline: string[];
+      lighting: string;
+    };
+  }
 > = {
   'venue-1': {
+    bio: 'Club de Jazz y música acústica en vivo en Palermo Soho con sonido profesional y programación semanal.',
+    address: 'Gorriti 4500',
+    neighborhood: 'Palermo Soho',
+    capacity: 110,
     backline: [
       'Consola digital 16 canales + PA estéreo 2x12"',
       '3 micrófonos dinámicos de voz con pie y cable',
@@ -585,8 +627,23 @@ const TEST_VENUE_DEFAULT_DETAILS: Record<
     acousticCharacteristics:
       'Sala cerrada con tratamiento acústico básico y escenario elevado de 4m x 2.5m. Límite sugerido 95 dB.',
     hospitality: '2 bebidas de cortesía por integrante + camarín compartido con agua fría.',
+    defaultRiderTemplate: {
+      stageSize: '4x2.5 metros',
+      soundSystem: 'Consola digital 16 canales + PA estéreo 2x12"',
+      micCount: 3,
+      backline: [
+        '2 monitores de piso activos',
+        'Amplificador de guitarra valvular 40W',
+        'Batería acústica 4 cuerpos',
+      ],
+      lighting: 'Tachos LED cálidos dimeables para escenario',
+    },
   },
   'venue-2': {
+    bio: 'Escenario íntimo y cervecería artesanal en San Telmo para ciclos de rock, indie y formatos acústicos.',
+    address: 'Defensa 850',
+    neighborhood: 'San Telmo',
+    capacity: 85,
     backline: [
       'Consola 12 canales + 2 bafles potenciados 15"',
       '2 micrófonos de voz + 2 cajas directas (DI)',
@@ -596,6 +653,17 @@ const TEST_VENUE_DEFAULT_DETAILS: Record<
     acousticCharacteristics:
       'Salón íntimo estilo bodegón con cortinado acústico, ideal para formatos acústicos, dúos y tríos.',
     hospitality: 'Consumición de cortesía para la banda y espacio para guardar instrumentos durante la noche.',
+    defaultRiderTemplate: {
+      stageSize: '3.5x2 metros',
+      soundSystem: 'Consola 12 canales + 2 bafles potenciados 15"',
+      micCount: 2,
+      backline: [
+        '2 cajas directas (DI)',
+        'Amplificador de bajo 100W',
+        'Pie de teclado doble',
+      ],
+      lighting: 'Luces cálidas de sala y reflector frontal de escenario',
+    },
   },
 };
 
@@ -678,16 +746,37 @@ function hydrateTestVenueDefaults(venue: VenueProfile): VenueProfile {
   if (seedFiscal && !next.venueCbuAlias && seedFiscal.payoutCbuOrAlias) {
     next = { ...next, venueCbuAlias: seedFiscal.payoutCbuOrAlias };
   }
+  if (seedFiscal && !next.cancellationPolicy && seedFiscal.defaultCancellationPolicy) {
+    next = { ...next, cancellationPolicy: seedFiscal.defaultCancellationPolicy };
+  }
   if (testDetails) {
+    const needsBio = !String(next.bio || '').trim();
+    const needsAddress = !String(next.address || '').trim() || next.address === 'Buenos Aires';
+    const needsCapacity = !Number.isFinite(Number(next.capacity)) || Number(next.capacity) <= 0;
     const needsBackline = !Array.isArray(next.backline) || next.backline.length === 0;
     const needsAcoustics = !String(next.acousticCharacteristics || '').trim();
     const needsHospitality = !String(next.hospitality || '').trim();
-    if (needsBackline && needsAcoustics && needsHospitality) {
+    const needsRider = !next.defaultRiderTemplate;
+    if (
+      needsBio ||
+      needsAddress ||
+      needsCapacity ||
+      needsBackline ||
+      needsAcoustics ||
+      needsHospitality ||
+      needsRider
+    ) {
       next = {
         ...next,
-        backline: [...testDetails.backline],
-        acousticCharacteristics: testDetails.acousticCharacteristics,
-        hospitality: testDetails.hospitality,
+        ...(needsBio ? { bio: testDetails.bio } : {}),
+        ...(needsAddress
+          ? { address: testDetails.address, neighborhood: testDetails.neighborhood }
+          : {}),
+        ...(needsCapacity ? { capacity: testDetails.capacity } : {}),
+        ...(needsBackline ? { backline: [...testDetails.backline] } : {}),
+        ...(needsAcoustics ? { acousticCharacteristics: testDetails.acousticCharacteristics } : {}),
+        ...(needsHospitality ? { hospitality: testDetails.hospitality } : {}),
+        ...(needsRider ? { defaultRiderTemplate: { ...testDetails.defaultRiderTemplate, backline: [...testDetails.defaultRiderTemplate.backline] } } : {}),
       };
     }
   }
@@ -1202,7 +1291,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setCloudSyncError(getFriendlyCloudSyncError(err));
           },
           onVenues: (cloudVenues) => {
-            const normalizedCloud = cloudVenues.map(normalizeCloudVenue);
+            const normalizedCloud = cloudVenues.map((v) =>
+              hydrateTestVenueDefaults(normalizeCloudVenue(v))
+            );
             setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
             if (isBrowserOnline()) {
               setCloudSyncError(null);

@@ -805,6 +805,9 @@ export function createLightweightVenueRegistration(
     ...(params.capacity !== undefined ? { capacity: Number(params.capacity) } : {}),
     ...(params.photoCount !== undefined ? { photoCount: Number(params.photoCount) } : { photoCount: 1 }),
     ...(params.houseRules !== undefined ? { houseRules: String(params.houseRules).trim() } : {}),
+    ...(params.backlineSummary !== undefined
+      ? { backlineSummary: String(params.backlineSummary).trim() }
+      : {}),
     ...pickVenueComplianceAndPayoutFields(params, params.existing || undefined),
     updatedAt: nowIso,
   };

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Ticket, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
   CachetMode,
@@ -24,6 +24,8 @@ import {
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
 import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
+import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
+import { DirectEventIllustration } from '../common/ActionIllustrations.tsx';
 
 interface CreateDirectMusicianEventModalProps {
   isOpen: boolean;
@@ -284,88 +286,93 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
         className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-              <Ticket className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 id="create-direct-mus-title" className="text-base font-bold text-white truncate">
-                Publicar Evento Directo (Ticketera)
-              </h2>
-              <p className="text-xs text-slate-400 truncate">
-                {currentMusician?.stageName || 'Músico / Banda'} · Sin convocatoria abierta
-              </p>
-            </div>
-          </div>
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar modal"
-            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
+            aria-label="Volver"
+            className="min-h-[38px] px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/80 flex items-center justify-center gap-1.5 text-slate-200 hover:text-white text-xs font-semibold shrink-0 transition-all active:scale-[0.97]"
           >
-            <X className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver</span>
           </button>
+          <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-emerald-500/35 flex items-center justify-center shadow-sm shrink-0">
+            <DirectEventIllustration className="w-7 h-7" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="create-direct-mus-title" className="text-sm sm:text-base font-extrabold text-white truncate">
+              Evento Directo
+            </h2>
+            <p className="text-[11px] text-slate-400 truncate">
+              {currentMusician?.stageName || 'Músico / Banda'} · Sin convocatoria
+            </p>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[80vh] overflow-y-auto bg-slate-900">
-          <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-200 leading-relaxed">
-            Subí tu evento gratuito o a la gorra ($ 0) directamente a <strong className="text-white">Cartelera y Ticketera</strong>. Solo los anfitriones habilitados por cuenta y orden pueden vender entradas pagas.
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="direct-mus-title-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                Título del evento
-              </label>
-              <input
-                id="direct-mus-title-input"
-                data-testid="direct-mus-title-input"
-                type="text"
-                required
-                placeholder="Ej: Fiesta Clapper - Fecha Propia"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="direct-mus-type-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                Tipo de evento
-              </label>
-              <input
-                id="direct-mus-type-input"
-                data-testid="direct-mus-type-input"
-                type="text"
-                required
-                placeholder="Ej: Fiesta / Recital propio / Lanzamiento"
-                value={directEventType}
-                onChange={(e) => setDirectEventType(e.target.value)}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="direct-mus-lineup-input" className="block text-xs font-semibold text-slate-200 mb-1">
-              Bandas o músicos que van a tocar
-            </label>
-            <textarea
-              id="direct-mus-lineup-input"
-              data-testid="direct-mus-lineup-input"
-              required
-              rows={2}
-              placeholder="Ej: Clapper Band + DJ Set invitado"
-              value={directLineupDescription}
-              onChange={(e) => setDirectLineupDescription(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+          {/* Paso 1: Datos y bandas */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <CreationStepHeader
+              step={1}
+              title="Datos y bandas"
+              tooltip="Poné título, tipo de show y quiénes tocan."
             />
+            <div className="space-y-2.5">
+              <div>
+                <label htmlFor="direct-mus-title-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Título del evento
+                </label>
+                <input
+                  id="direct-mus-title-input"
+                  data-testid="direct-mus-title-input"
+                  type="text"
+                  required
+                  placeholder="Ej: Fiesta Clapper - Fecha Propia"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="direct-mus-type-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Tipo de evento
+                </label>
+                <input
+                  id="direct-mus-type-input"
+                  data-testid="direct-mus-type-input"
+                  type="text"
+                  required
+                  placeholder="Ej: Fiesta / Recital propio / Lanzamiento"
+                  value={directEventType}
+                  onChange={(e) => setDirectEventType(e.target.value)}
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="direct-mus-lineup-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Bandas o músicos que van a tocar
+                </label>
+                <textarea
+                  id="direct-mus-lineup-input"
+                  data-testid="direct-mus-lineup-input"
+                  required
+                  rows={2}
+                  placeholder="Ej: Clapper Band + DJ Set invitado"
+                  value={directLineupDescription}
+                  onChange={(e) => setDirectLineupDescription(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
-            <span className="block text-[11px] font-bold text-amber-400 uppercase tracking-wide">
-              Lugar / Local donde se realiza
-            </span>
+          {/* Paso 2: Lugar y capacidad */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={2}
+              title="Lugar y capacidad"
+              tooltip="Indicá dónde es y cuánta gente entra."
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="direct-mus-venue-name" className="block text-[11px] text-slate-300 mb-1">
@@ -437,113 +444,132 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="col-span-2 sm:col-span-1">
-              <label htmlFor="direct-mus-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Fecha
-              </label>
-              <input
-                id="direct-mus-date"
-                data-testid="direct-mus-date"
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="direct-mus-start-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Inicio
-              </label>
-              <input
-                id="direct-mus-start-time"
-                data-testid="direct-mus-start-time"
-                type="time"
-                required
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="direct-mus-end-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Cierre
-              </label>
-              <input
-                id="direct-mus-end-time"
-                data-testid="direct-mus-end-time"
-                type="time"
-                required
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="direct-mus-cancel-days" className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Días p/ cancelar
-              </label>
-              <input
-                id="direct-mus-cancel-days"
-                data-testid="direct-mus-cancel-days"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={365}
-                value={cancelDaysBeforeText}
-                onChange={(e) => setCancelDaysBeforeText(sanitizeNumericInput(e.target.value))}
-                className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-amber-500"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-200">Géneros musicales:</span>
-            <div className="flex flex-wrap gap-1.5">
-              {AVAILABLE_GENRES.map((g) => {
-                const active = selectedGenres.includes(g);
-                return (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => toggleGenre(g)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all ${
-                      active
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
-                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
-                    }`}
-                  >
-                    {active ? `✓ ${g}` : g}
-                  </button>
-                );
-              })}
+          {/* Paso 3: Fecha y horario */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={3}
+              title="Fecha y horario"
+              tooltip="Elegí día, inicio, cierre y plazo."
+            />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="col-span-2 sm:col-span-1">
+                <label htmlFor="direct-mus-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Fecha
+                </label>
+                <input
+                  id="direct-mus-date"
+                  data-testid="direct-mus-date"
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label htmlFor="direct-mus-start-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Inicio
+                </label>
+                <input
+                  id="direct-mus-start-time"
+                  data-testid="direct-mus-start-time"
+                  type="time"
+                  required
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label htmlFor="direct-mus-end-time" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Cierre
+                </label>
+                <input
+                  id="direct-mus-end-time"
+                  data-testid="direct-mus-end-time"
+                  type="time"
+                  required
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label htmlFor="direct-mus-cancel-days" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Días p/ cancelar
+                </label>
+                <input
+                  id="direct-mus-cancel-days"
+                  data-testid="direct-mus-cancel-days"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={365}
+                  value={cancelDaysBeforeText}
+                  onChange={(e) => setCancelDaysBeforeText(sanitizeNumericInput(e.target.value))}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-amber-500"
+                />
+              </div>
             </div>
           </div>
 
-          <EventPhotoEditor
-            photoUrl={venuePhoto}
-            onChange={setVenuePhoto}
-            defaultPhotoUrl={defaultMusicianPhoto}
-            label="Foto del evento en Cartelera"
-            helperText="Se usa tu foto de perfil por defecto, pero podés subir otra imagen o pegar una URL."
-            testIdPrefix="direct-mus-photo"
-            accent="cyan"
-          />
+          {/* Paso 4: Estilo, foto y demos */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <CreationStepHeader
+              step={4}
+              title="Estilo, foto y demos"
+              tooltip="Sumá géneros, imagen y links de música."
+            />
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-semibold text-slate-300">Géneros musicales:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {AVAILABLE_GENRES.map((g) => {
+                  const active = selectedGenres.includes(g);
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => toggleGenre(g)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                        active
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {active ? `✓ ${g}` : g}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-          <EventDemoLinksEditor
-            links={demoLinks}
-            onChange={setDemoLinks}
-            defaultLinks={defaultMusicianLinks}
-            accent="cyan"
-            testIdPrefix="direct-mus-demos"
-            helperText="Se precargan los links de tu perfil como base. Podés modificarlos, eliminar los que no apliquen o agregar más enlaces de Spotify/YouTube."
-          />
+            <EventPhotoEditor
+              photoUrl={venuePhoto}
+              onChange={setVenuePhoto}
+              defaultPhotoUrl={defaultMusicianPhoto}
+              label="Foto del evento en Cartelera"
+              helperText="Usamos tu foto por defecto; podés cambiarla."
+              testIdPrefix="direct-mus-photo"
+              accent="cyan"
+            />
 
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-200">
-              Modalidad de pago y entrada al público
-            </span>
+            <EventDemoLinksEditor
+              links={demoLinks}
+              onChange={setDemoLinks}
+              defaultLinks={defaultMusicianLinks}
+              accent="cyan"
+              testIdPrefix="direct-mus-demos"
+              helperText="Sumá links de Spotify o YouTube."
+            />
+          </div>
+
+          {/* Paso 5: Entrada y pago */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={5}
+              title="Entrada y pago"
+              tooltip="Solo gratis o a la gorra ($ 0)."
+            />
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
               onChangePublicEntryMode={setPublicEntryMode}
@@ -572,10 +598,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           <button
             type="submit"
             data-testid="direct-mus-submit-btn"
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="w-full min-h-[54px] py-2.5 px-3.5 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 border border-amber-300/80 text-slate-950 font-black text-xs sm:text-[13px] flex items-center justify-between gap-3 transition-all shadow-lg shadow-amber-500/20 ring-1 ring-inset ring-white/30 active:scale-[0.98]"
           >
-            <span>Publicar Directo en Cartelera</span>
-            <ArrowRight className="w-4 h-4" />
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-amber-200/30 flex items-center justify-center shrink-0">
+                <DirectEventIllustration className="w-6 h-6" />
+              </div>
+              <span>Publicar Directo en Cartelera</span>
+            </div>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </form>
       </div>

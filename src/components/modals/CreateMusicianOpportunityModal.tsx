@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X,
-  Sparkles,
+  ArrowLeft,
   Plus,
   Trash2,
   Star,
   ExternalLink,
-  Link2,
   Calendar,
   Clock,
   Send,
@@ -22,6 +20,8 @@ import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts
 import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { canMusicianUseEntryMode } from '../../domain/cuentaYOrdenRules.ts';
 import type { OpportunityPrefillDraft } from '../../utils/directEvents.ts';
+import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
+import { MusicianProposalsIllustration } from '../common/ActionIllustrations.tsx';
 
 interface CreateMusicianOpportunityModalProps {
   isOpen: boolean;
@@ -215,28 +215,27 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
         className="w-full max-w-xl bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 id="create-opp-modal-title" className="text-base font-bold text-white truncate">
-                Crear oportunidad para anfitriones
-              </h2>
-              <p className="text-xs text-slate-400 truncate">
-                {currentMusician?.stageName || 'Músico'} · Propuesta simple de fechas y modalidad de pago
-              </p>
-            </div>
-          </div>
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar modal"
-            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
+            aria-label="Volver"
+            className="min-h-[38px] px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/80 flex items-center justify-center gap-1.5 text-slate-200 hover:text-white text-xs font-semibold shrink-0 transition-all active:scale-[0.97]"
           >
-            <X className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver</span>
           </button>
+          <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-amber-400/35 flex items-center justify-center shadow-sm shrink-0">
+            <MusicianProposalsIllustration className="w-7 h-7" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="create-opp-modal-title" className="text-sm sm:text-base font-extrabold text-white truncate">
+              Publicar oportunidad
+            </h2>
+            <p className="text-[11px] text-slate-400 truncate">
+              {currentMusician?.stageName || 'Músico'} · Propuesta para anfitriones
+            </p>
+          </div>
         </div>
 
         <form
@@ -254,47 +253,57 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               Prellenado desde tu evento directo <strong className="text-white">"{initialDraft.title}"</strong> para recibir propuestas de anfitriones.
             </div>
           )}
-          {/* 1 & 2. Título del evento + Cantidad de músicos */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label htmlFor="opp-title-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                1. Título del evento
-              </label>
-              <input
-                id="opp-title-input"
-                data-testid="opp-title-input"
-                type="text"
-                required
-                placeholder="Ej: Noche de Rock & Blues en vivo"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-              />
-            </div>
 
-            <div>
-              <label htmlFor="opp-members-input" className="block text-xs font-semibold text-slate-200 mb-1">
-                2. Cuántos músicos
-              </label>
-              <input
-                id="opp-members-input"
-                data-testid="opp-members-input"
-                type="number"
-                required
-                min={1}
-                max={50}
-                value={membersCountText}
-                onChange={(e) => setMembersCountText(sanitizeNumericInput(e.target.value))}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums focus:border-amber-500 outline-none"
-              />
+          {/* Paso 1: Tu propuesta */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <CreationStepHeader
+              step={1}
+              title="Tu propuesta"
+              tooltip="Título del show y cuántos músicos son."
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label htmlFor="opp-title-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Título del evento
+                </label>
+                <input
+                  id="opp-title-input"
+                  data-testid="opp-title-input"
+                  type="text"
+                  required
+                  placeholder="Ej: Noche de Rock & Blues en vivo"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="opp-members-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Cuántos músicos
+                </label>
+                <input
+                  id="opp-members-input"
+                  data-testid="opp-members-input"
+                  type="number"
+                  required
+                  min={1}
+                  max={50}
+                  value={membersCountText}
+                  onChange={(e) => setMembersCountText(sanitizeNumericInput(e.target.value))}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 tabular-nums focus:border-amber-500 outline-none"
+                />
+              </div>
             </div>
           </div>
 
-          {/* 3. Qué equipamiento lleva */}
-          <div>
-            <label htmlFor="opp-tech-req" className="block text-xs font-semibold text-slate-200 mb-1">
-              3. Qué equipamiento llevás
-            </label>
+          {/* Paso 2: Equipamiento */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={2}
+              title="Equipamiento"
+              tooltip="Contá qué instrumentos o equipos llevás."
+            />
             <textarea
               id="opp-tech-req"
               data-testid="opp-tech-req"
@@ -307,25 +316,26 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             />
           </div>
 
-          {/* 4. Links a demos de canciones (1 a 3) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-amber-400" />
-                <span>4. Links a demos de canciones (mín. 1, máx. 3)</span>
-              </span>
-              {demoLinks.length < 3 && (
-                <button
-                  type="button"
-                  data-testid="opp-add-demo-btn"
-                  onClick={handleAddDemo}
-                  className="text-xs font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Agregar demo</span>
-                </button>
-              )}
-            </div>
+          {/* Paso 3: Links a demos */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={3}
+              title="Links de demos"
+              tooltip="Agregá de 1 a 3 links para escucharte."
+              action={
+                demoLinks.length < 3 ? (
+                  <button
+                    type="button"
+                    data-testid="opp-add-demo-btn"
+                    onClick={handleAddDemo}
+                    className="text-xs font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agregar</span>
+                  </button>
+                ) : null
+              }
+            />
 
             <div className="space-y-2">
               {demoLinks.map((linkVal, idx) => (
@@ -358,17 +368,19 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             </div>
           </div>
 
-          {/* 5. Perfil y rating del músico en la app */}
+          {/* Paso 4: Perfil y rating del músico */}
           {currentMusician && (
             <div
               data-testid="opp-musician-profile-preview"
-              className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2"
+              className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5"
             >
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-[11px] font-semibold text-slate-400">
-                  5. Tu perfil y calificaciones visibles para anfitriones
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+              <CreationStepHeader
+                step={4}
+                title="Tu perfil visible"
+                tooltip="Así te verán los anfitriones."
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
                   <strong className="text-white">{currentMusician.stageName}</strong>
                   <span className="inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -377,53 +389,55 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                     </span>
                   </span>
                 </div>
+                <button
+                  type="button"
+                  data-testid="opp-musician-profile-link"
+                  onClick={() => onViewMusician?.(currentMusician.id)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Ver perfil</span>
+                </button>
               </div>
-              <button
-                type="button"
-                data-testid="opp-musician-profile-link"
-                onClick={() => onViewMusician?.(currentMusician.id)}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Ver perfil</span>
-              </button>
             </div>
           )}
 
-          {/* 6. Hasta 3 fechas propuestas y por cada fecha hasta 3 horarios */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                <span>6. Fechas y horarios propuestos (1 a 3 fechas · 1 a 3 horarios c/u)</span>
-              </span>
-              {proposedDates.length < 3 && (
-                <button
-                  type="button"
-                  data-testid="opp-add-date-btn"
-                  onClick={handleAddDate}
-                  className="text-xs font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Agregar fecha</span>
-                </button>
-              )}
-            </div>
+          {/* Paso 5: Fechas y horarios propuestos */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={currentMusician ? 5 : 4}
+              title="Fechas y horarios"
+              tooltip="Proponé hasta 3 fechas posibles."
+              action={
+                proposedDates.length < 3 ? (
+                  <button
+                    type="button"
+                    data-testid="opp-add-date-btn"
+                    onClick={handleAddDate}
+                    className="text-xs font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agregar fecha</span>
+                  </button>
+                ) : null
+              }
+            />
 
             <div className="space-y-3">
               {proposedDates.map((dateOpt, dIdx) => (
                 <div
                   key={dateOpt.id}
                   data-testid={`opp-date-group-${dIdx}`}
-                  className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5"
+                  className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex-1">
                       <label
                         htmlFor={`opp-date-input-${dIdx}`}
-                        className="block text-[11px] font-semibold text-slate-300 mb-1"
+                        className="flex items-center gap-1 text-[11px] font-semibold text-slate-300 mb-1"
                       >
-                        Fecha opción #{dIdx + 1}
+                        <Calendar className="w-3 h-3 text-amber-400" />
+                        <span>Fecha opción #{dIdx + 1}</span>
                       </label>
                       <input
                         id={`opp-date-input-${dIdx}`}
@@ -446,16 +460,16 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                         onClick={() => handleRemoveDate(dIdx)}
                         className="mt-5 px-2.5 min-h-[44px] rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 text-[11px] font-semibold shrink-0"
                       >
-                        Quitar fecha
+                        Quitar
                       </button>
                     )}
                   </div>
 
-                  <div className="space-y-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <div className="space-y-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        <span>Horarios posibles ({dateOpt.slots.length}/3)</span>
+                        <span>Horarios ({dateOpt.slots.length}/3)</span>
                       </span>
                       {dateOpt.slots.length < 3 && (
                         <button
@@ -548,11 +562,13 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             </div>
           </div>
 
-          {/* 7. Modalidad de pago a proponer al anfitrión (simplificada) */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-200">
-              7. Modalidad de pago a proponer al anfitrión
-            </span>
+          {/* Paso 6: Modalidad de pago */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={currentMusician ? 6 : 5}
+              title="Modalidad de pago"
+              tooltip="Indicá qué entrada y pago proponés."
+            />
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
               onChangePublicEntryMode={setPublicEntryMode}
@@ -578,23 +594,30 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          {/* Action buttons ordered vertically with illustrated icon tiles */}
+          <div className="flex flex-col gap-2.5 pt-1">
+            <button
+              type="submit"
+              data-testid="opp-publish-btn"
+              className="w-full min-h-[54px] py-2.5 px-3.5 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 border border-amber-300/80 text-slate-950 font-black text-xs sm:text-[13px] flex items-center justify-between gap-3 transition-all shadow-lg shadow-amber-500/20 ring-1 ring-inset ring-white/30 active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-amber-200/30 flex items-center justify-center shrink-0">
+                  <Send className="w-4 h-4 text-amber-400" />
+                </div>
+                <span>Publicar para anfitriones</span>
+              </div>
+            </button>
             <button
               type="button"
               data-testid="opp-save-draft-btn"
               onClick={() => handleAction(false)}
-              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+              className="w-full min-h-[50px] py-2.5 px-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800/90 border border-slate-700/80 hover:border-slate-500 text-slate-200 font-bold text-xs flex items-center gap-3 transition-all active:scale-[0.98]"
             >
-              <Save className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0">
+                <Save className="w-4 h-4 text-slate-300" />
+              </div>
               <span>Guardar como borrador</span>
-            </button>
-            <button
-              type="submit"
-              data-testid="opp-publish-btn"
-              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
-            >
-              <Send className="w-4 h-4" />
-              <span>Publicar para anfitriones</span>
             </button>
           </div>
         </form>

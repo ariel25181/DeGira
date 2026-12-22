@@ -291,7 +291,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ? {
               ...existingFiscal,
               photoUrl: fallbackVenuePhoto,
-              houseRules: existingFiscal.houseRules ?? currentVenue.hospitality ?? '',
+              houseRules: existingFiscal.houseRules || currentVenue.hospitality || '',
+              address: existingFiscal.address || currentVenue.address,
+              neighborhood: existingFiscal.neighborhood || currentVenue.neighborhood,
+              capacity: existingFiscal.capacity || currentVenue.capacity,
+              payoutCbuOrAlias: existingFiscal.payoutCbuOrAlias || currentVenue.venueCbuAlias || '',
+              defaultCancellationPolicy:
+                existingFiscal.defaultCancellationPolicy ||
+                currentVenue.cancellationPolicy ||
+                DEFAULT_CANCELLATION_POLICY,
             }
           : {
               venueId: currentVenue.id,

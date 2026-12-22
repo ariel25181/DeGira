@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X,
-  Calendar,
-  Clock,
-  Users,
-  DollarSign,
+  ArrowLeft,
   Plus,
   Trash2,
-  Speaker,
-  Music,
   Sparkles,
   ArrowRight,
+  Check,
+  DollarSign,
+  Percent,
+  Ticket,
+  Music,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
@@ -43,6 +42,14 @@ import { EconomicTermsEditor } from '../common/EconomicTermsEditor.tsx';
 import { EventDemoLinksEditor } from '../common/EventDemoLinksEditor.tsx';
 import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
 import { AirbnbVenueOnboardingFields } from '../common/AirbnbVenueOnboardingFields.tsx';
+import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
+import {
+  CallsSearchIllustration,
+  DirectEventIllustration,
+  VenueStageIllustration,
+  CreateEventIllustration,
+  MusicianProposalsIllustration,
+} from '../common/ActionIllustrations.tsx';
 import {
   AIRBNB_POLICY_DETAILS,
   canBarPublishEventToCartelera,
@@ -662,70 +669,104 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-              <Calendar className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">
-                Proponer Nuevo Evento Musical
-              </h3>
-              <p className="text-xs text-slate-400">
-                {isCreatingNewVenue
-                  ? newVenueName || 'Nuevo Local'
-                  : barOwnedVenues.find((v) => v.id === selectedVenueId)?.name ||
-                    currentVenue?.name ||
-                    'Seleccioná un local'}{' '}
-                • Estado inicial: Propuesta
-              </p>
-            </div>
-          </div>
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
           <button
+            type="button"
             onClick={onClose}
-            aria-label="Cerrar modal"
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
+            aria-label="Volver"
+            className="min-h-[38px] px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/80 flex items-center justify-center gap-1.5 text-slate-200 hover:text-white text-xs font-semibold shrink-0 transition-all active:scale-[0.97]"
           >
-            <X className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver</span>
           </button>
+          <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-amber-400/35 flex items-center justify-center shadow-sm shrink-0">
+            <CreateEventIllustration className="w-7 h-7" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
+              Crear evento
+            </h3>
+            <p className="text-[11px] text-slate-400 truncate">
+              {isCreatingNewVenue
+                ? newVenueName || 'Nuevo Local'
+                : barOwnedVenues.find((v) => v.id === selectedVenueId)?.name ||
+                  currentVenue?.name ||
+                  'Seleccioná un local'}{' '}
+              • {creationMode === 'directo' ? 'Cartelera directa' : 'Propuesta'}
+            </p>
+          </div>
         </div>
 
         {/* Content Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs text-slate-300 max-h-[75vh] overflow-y-auto">
-          {/* Creation Mode: Con convocatoria vs Sin convocatoria */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2">
-            <span className="block text-[11px] font-bold text-slate-200 uppercase tracking-wide">
-              Modalidad de Creación del Evento:
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 text-xs text-slate-300 max-h-[78vh] overflow-y-auto">
+          {/* Paso 1: Modalidad (orden vertical con botones ilustrados) */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
+            <CreationStepHeader
+              step={1}
+              title="Modalidad del evento"
+              tooltip="Elegí si buscás bandas o si ya tenés fecha cerrada."
+            />
+            <div className="flex flex-col gap-2.5">
               <button
                 type="button"
                 data-testid="bar-create-mode-convocatoria"
+                aria-pressed={creationMode === 'convocatoria'}
                 onClick={() => setCreationMode('convocatoria')}
-                className={`min-h-[42px] py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`group w-full min-h-[62px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   creationMode === 'convocatoria'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-amber-400 to-amber-500 border-amber-300/80 text-slate-950 shadow-lg shadow-amber-500/20 ring-1 ring-inset ring-white/30'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200'
                 }`}
               >
-                Con convocatoria (Negociación)
+                <div className="w-11 h-11 rounded-xl bg-slate-950/90 border border-amber-200/25 flex items-center justify-center shadow-sm shrink-0">
+                  <CallsSearchIllustration className="w-8 h-8" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className={`text-xs sm:text-[13px] font-black leading-tight ${creationMode === 'convocatoria' ? 'text-slate-950' : 'text-white'}`}>
+                    Con convocatoria
+                  </div>
+                  <div className={`text-[11px] leading-snug mt-0.5 ${creationMode === 'convocatoria' ? 'text-slate-900/85 font-medium' : 'text-slate-400'}`}>
+                    Recibí propuestas y negociá horarios.
+                  </div>
+                </div>
+                {creationMode === 'convocatoria' && (
+                  <span className="w-6 h-6 rounded-full bg-slate-950 text-amber-400 flex items-center justify-center shrink-0">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 data-testid="bar-create-mode-directo"
+                aria-pressed={creationMode === 'directo'}
                 onClick={() => {
                   setCreationMode('directo');
                   if (cancelDaysBeforeText === '') {
                     setCancelDaysBeforeText('2');
                   }
                 }}
-                className={`min-h-[42px] py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`group w-full min-h-[62px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   creationMode === 'directo'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-emerald-500/30 to-slate-900 border-emerald-400/75 text-white shadow-lg shadow-emerald-500/15 ring-1 ring-inset ring-emerald-400/25'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-emerald-500/45 text-slate-200'
                 }`}
               >
-                Sin convocatoria (Cartelera y Ticketera)
+                <div className="w-11 h-11 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-center shadow-sm shrink-0">
+                  <DirectEventIllustration className="w-8 h-8" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs sm:text-[13px] font-black leading-tight text-white">
+                    Sin convocatoria
+                  </div>
+                  <div className={`text-[11px] leading-snug mt-0.5 ${creationMode === 'directo' ? 'text-emerald-100/90' : 'text-slate-400'}`}>
+                    Publicá directo en Cartelera y Ticketera.
+                  </div>
+                </div>
+                {creationMode === 'directo' && (
+                  <span className="w-6 h-6 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+                )}
               </button>
             </div>
             {creationMode === 'directo' && (
@@ -733,54 +774,88 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 data-testid="bar-direct-mode-hint"
                 className="text-[11px] text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 rounded-xl p-2.5 leading-relaxed"
               >
-                Este evento se publica directamente en Cartelera y Ticketera. La sección de convocatorias, negociaciones y propuestas quedará como <strong className="text-white">No aplica</strong>, con posibilidad de convocar músicos hasta <strong className="text-white">5 días hábiles antes</strong> de la fecha.
+                Se publica directo en Cartelera y Ticketera (podés convocar músicos hasta <strong className="text-white">5 días hábiles antes</strong>).
               </p>
             )}
           </div>
 
-          {/* Venue Selector: Existing vs New Venue */}
+          {/* Paso 2: Local / Sala (orden vertical con botones ilustrados) */}
           <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
-            <label className="block text-xs font-bold text-slate-200 uppercase tracking-wide">
-              🏢 Local / Sala del Evento:
-            </label>
-            <div className="grid grid-cols-2 gap-2">
+            <CreationStepHeader
+              step={2}
+              title="Local o sala"
+              tooltip="Elegí un local guardado o registrá uno nuevo."
+            />
+            <div className="flex flex-col gap-2.5">
               <button
                 type="button"
                 disabled={!hasExistingVenues}
+                aria-pressed={!isCreatingNewVenue && hasExistingVenues}
                 onClick={() => {
                   if (!hasExistingVenues) return;
                   setIsCreatingNewVenue(false);
                 }}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`group w-full min-h-[60px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
                   !hasExistingVenues
                     ? 'bg-slate-900 text-slate-500 border-slate-800 opacity-50 cursor-not-allowed'
                     : !isCreatingNewVenue
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-amber-500/20 to-slate-900 border-amber-400/70 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25 active:scale-[0.985]'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200 active:scale-[0.985]'
                 }`}
               >
-                Local Existente
+                <div className="w-11 h-11 rounded-xl bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0">
+                  <VenueStageIllustration className="w-8 h-8" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs sm:text-[13px] font-black leading-tight text-white">
+                    Local existente
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    Usá una de tus salas registradas.
+                  </div>
+                </div>
+                {!isCreatingNewVenue && hasExistingVenues && (
+                  <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+                )}
               </button>
               <button
                 type="button"
+                aria-pressed={isCreatingNewVenue}
                 onClick={() => setIsCreatingNewVenue(true)}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`group w-full min-h-[60px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   isCreatingNewVenue
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-amber-500/20 to-slate-900 border-amber-400/70 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200'
                 }`}
               >
-                + Registrar Nuevo Local
+                <div className="w-11 h-11 rounded-xl bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0">
+                  <CreateEventIllustration className="w-8 h-8" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs sm:text-[13px] font-black leading-tight text-white">
+                    Registrar nuevo local
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    Cargá un nuevo espacio con sus datos.
+                  </div>
+                </div>
+                {isCreatingNewVenue && (
+                  <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+                )}
               </button>
             </div>
 
             {!isCreatingNewVenue ? (
-              <div>
+              <div className="pt-1">
                 <label className="block text-[11px] text-slate-400 mb-1">Seleccionar sala:</label>
                 <select
                   value={selectedVenueId}
                   onChange={(e) => setSelectedVenueId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:border-amber-500 outline-none"
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs font-semibold focus:border-amber-500 outline-none"
                 >
                   {barOwnedVenues.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -850,118 +925,132 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
             )}
           </div>
 
-          {/* Title */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-200 mb-1">
-              Título del Evento
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Ej: Noche de Jazz & Blues en Palermo"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+          {/* Paso 3: Datos del evento */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <CreationStepHeader
+              step={3}
+              title="Datos del evento"
+              tooltip="Poné título, foto, fecha y horario."
             />
-          </div>
 
-          <EventPhotoEditor
-            photoUrl={effectiveEventPhoto}
-            onChange={(nextUrl) => {
-              if (nextUrl === defaultVenuePhoto) {
-                setHasCustomPhoto(false);
-                setCustomVenuePhoto('');
-              } else {
-                setHasCustomPhoto(true);
-                setCustomVenuePhoto(nextUrl);
-              }
-            }}
-            defaultPhotoUrl={defaultVenuePhoto}
-            label="Foto del Evento"
-            helperText="Se toma la foto de portada de tu sala por defecto. Podés cambiarla subiendo una foto o pegando un enlace."
-            testIdPrefix="bar-create-event-photo"
-            accent="amber"
-          />
-
-          {/* Date & Global Times */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                Fecha
-              </label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
-              />
-            </div>
+            {/* Title */}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                Inicio Sala
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                Título del Evento
               </label>
               <input
-                type="time"
+                type="text"
                 required
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                placeholder="Ej: Noche de Jazz & Blues en Palermo"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                Cierre Sala
-              </label>
-              <input
-                type="time"
-                required
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
-              />
-            </div>
-          </div>
 
-          {/* Direct Mode Extra Fields: Event Type & Lineup */}
-          {creationMode === 'directo' && (
-            <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
-              <div>
-                <label htmlFor="bar-direct-event-type" className="block text-xs font-semibold text-slate-200 mb-1">
-                  Tipo de Evento
+            <EventPhotoEditor
+              photoUrl={effectiveEventPhoto}
+              onChange={(nextUrl) => {
+                if (nextUrl === defaultVenuePhoto) {
+                  setHasCustomPhoto(false);
+                  setCustomVenuePhoto('');
+                } else {
+                  setHasCustomPhoto(true);
+                  setCustomVenuePhoto(nextUrl);
+                }
+              }}
+              defaultPhotoUrl={defaultVenuePhoto}
+              label="Foto del Evento"
+              helperText="Usamos la portada de tu sala; podés cambiarla."
+              testIdPrefix="bar-create-event-photo"
+              accent="amber"
+            />
+
+            {/* Date & Global Times */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="col-span-2 sm:col-span-1">
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Fecha
                 </label>
                 <input
-                  id="bar-direct-event-type"
-                  data-testid="bar-direct-event-type"
-                  type="text"
+                  type="date"
                   required
-                  placeholder="Ej: Fiesta Indie / Noche de Jazz / Fecha Propia"
-                  value={directEventType}
-                  onChange={(e) => setDirectEventType(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="bar-direct-lineup" className="block text-xs font-semibold text-slate-200 mb-1">
-                  Bandas o Músicos que van a tocar
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Inicio Sala
                 </label>
-                <textarea
-                  id="bar-direct-lineup"
-                  data-testid="bar-direct-lineup"
+                <input
+                  type="time"
                   required
-                  rows={2}
-                  placeholder="Ej: Banda Clapper (21:30 hs) + Invitados"
-                  value={directLineupDescription}
-                  onChange={(e) => setDirectLineupDescription(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Cierre Sala
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:border-amber-500 outline-none"
                 />
               </div>
             </div>
-          )}
 
-          {/* Cachet & Percentage Modes */}
+            {/* Direct Mode Extra Fields: Event Type & Lineup */}
+            {creationMode === 'directo' && (
+              <div className="pt-2 border-t border-slate-800 space-y-3">
+                <div>
+                  <label htmlFor="bar-direct-event-type" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Tipo de Evento
+                  </label>
+                  <input
+                    id="bar-direct-event-type"
+                    data-testid="bar-direct-event-type"
+                    type="text"
+                    required
+                    placeholder="Ej: Fiesta Indie / Noche de Jazz / Fecha Propia"
+                    value={directEventType}
+                    onChange={(e) => setDirectEventType(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bar-direct-lineup" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Bandas o Músicos que van a tocar
+                  </label>
+                  <textarea
+                    id="bar-direct-lineup"
+                    data-testid="bar-direct-lineup"
+                    required
+                    rows={2}
+                    placeholder="Ej: Banda Clapper (21:30 hs) + Invitados"
+                    value={directLineupDescription}
+                    onChange={(e) => setDirectLineupDescription(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Paso 4: Pago y entradas */}
           {creationMode === 'directo' ? (
-            <div className="space-y-3">
+            <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+              <CreationStepHeader
+                step={4}
+                title="Pago y entradas"
+                tooltip="Definí capacidad y precio de entrada."
+              />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-400 mb-1">
@@ -1020,14 +1109,20 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </div>
             </div>
           ) : (
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
-            <label className="block text-[11px] font-bold text-slate-200">
-              Modalidad de Remuneración al Músico:
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <CreationStepHeader
+              step={4}
+              title="Pago y entradas"
+              tooltip="Definí cómo se paga al músico y el precio."
+            />
+            <label className="block text-[11px] font-bold text-slate-300">
+              Modalidad de remuneración al músico:
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="flex flex-col gap-2">
               <button
                 type="button"
                 data-testid="create-event-cachet-fijo"
+                aria-pressed={remunerationMode === 'fijo'}
                 onClick={() => {
                   setRemunerationMode('fijo');
                   setCachetType('fijo');
@@ -1035,17 +1130,29 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     setBaseCachetText('70000');
                   }
                 }}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`w-full min-h-[54px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   remunerationMode === 'fijo'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-amber-500/25 to-slate-900 border-amber-400/75 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200'
                 }`}
               >
-                Caché fijo
+                <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-amber-400/30 flex items-center justify-center shrink-0">
+                  <DollarSign className="w-5 h-5 text-amber-400" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold text-white">Caché fijo</div>
+                  <div className="text-[11px] text-slate-400">Monto acordado en ARS.</div>
+                </div>
+                {remunerationMode === 'fijo' && (
+                  <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 data-testid="create-event-cachet-gorra"
+                aria-pressed={remunerationMode === 'a_la_gorra'}
                 onClick={() => {
                   setRemunerationMode('a_la_gorra');
                   setCachetType('a_la_gorra');
@@ -1053,17 +1160,29 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   setIsFreeEntry(true);
                   setTicketPriceText('0');
                 }}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`w-full min-h-[54px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   remunerationMode === 'a_la_gorra'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-amber-500/25 to-slate-900 border-amber-400/75 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200'
                 }`}
               >
-                🎩 A la gorra
+                <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-cyan-400/30 flex items-center justify-center shrink-0">
+                  <MusicianProposalsIllustration className="w-7 h-7" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold text-white">A la gorra</div>
+                  <div className="text-[11px] text-slate-400">Entrada $ 0; aporte libre del público.</div>
+                </div>
+                {remunerationMode === 'a_la_gorra' && (
+                  <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 data-testid="create-event-cachet-porcentaje"
+                aria-pressed={remunerationMode === 'porcentaje_entradas'}
                 onClick={() => {
                   setRemunerationMode('porcentaje_entradas');
                   setCachetType('fijo');
@@ -1076,13 +1195,24 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     setPercentageRateText('70');
                   }
                 }}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                className={`w-full min-h-[54px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   remunerationMode === 'porcentaje_entradas'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    ? 'bg-gradient-to-br from-amber-500/25 to-slate-900 border-amber-400/75 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200'
                 }`}
               >
-                Porcentaje de entradas
+                <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-emerald-400/30 flex items-center justify-center shrink-0">
+                  <Percent className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold text-white">Porcentaje de entradas</div>
+                  <div className="text-[11px] text-slate-400">Se reparte según lo recaudado.</div>
+                </div>
+                {remunerationMode === 'porcentaje_entradas' && (
+                  <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                )}
               </button>
             </div>
 
@@ -1098,12 +1228,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   <span className="block text-[10px] font-semibold text-slate-400">
                     ¿A quién corresponde este porcentaje de las entradas?
                   </span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-2">
                     <button
                       type="button"
                       data-testid="create-event-pct-beneficiary-musico"
                       onClick={() => setPercentageBeneficiary('musico')}
-                      className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold transition-colors text-left ${
                         percentageBeneficiary === 'musico'
                           ? 'bg-amber-500 text-slate-950 border-amber-500'
                           : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
@@ -1115,7 +1245,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                       type="button"
                       data-testid="create-event-pct-beneficiary-bar"
                       onClick={() => setPercentageBeneficiary('bar')}
-                      className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold transition-colors text-left ${
                         percentageBeneficiary === 'bar'
                           ? 'bg-amber-500 text-slate-950 border-amber-500'
                           : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
@@ -1217,11 +1347,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               <label className="block text-[11px] font-bold text-white">
                 Entrada para el Público:
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-2">
                 <button
                   type="button"
                   data-testid="create-event-ticket-paid"
                   disabled={remunerationMode === 'a_la_gorra'}
+                  aria-pressed={!isFreeEntry && remunerationMode !== 'a_la_gorra'}
                   onClick={() => {
                     if (remunerationMode === 'a_la_gorra') return;
                     setIsFreeEntry(false);
@@ -1229,34 +1360,47 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                       setTicketPriceText('8000');
                     }
                   }}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  className={`w-full min-h-[50px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
                     remunerationMode === 'a_la_gorra'
-                      ? 'bg-slate-800 text-slate-500 border-slate-700 opacity-45 cursor-not-allowed'
+                      ? 'bg-slate-900 text-slate-500 border-slate-800 opacity-45 cursor-not-allowed'
                       : !isFreeEntry
-                      ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                      : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      ? 'bg-gradient-to-br from-amber-500/20 to-slate-900 border-amber-400/70 text-white shadow-sm ring-1 ring-inset ring-amber-400/20 active:scale-[0.985]'
+                      : 'bg-slate-900 text-slate-300 border-slate-700/80 hover:border-slate-500 active:scale-[0.985]'
                   }`}
                 >
-                  Entrada Paga (ARS)
+                  <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-amber-400/30 flex items-center justify-center shrink-0">
+                    <Ticket className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-extrabold">Entrada Paga (ARS)</div>
+                    <div className="text-[11px] text-slate-400">Cobro online bajo custodia DeGira.</div>
+                  </div>
                 </button>
                 <button
                   type="button"
                   data-testid="create-event-ticket-free"
                   disabled={remunerationMode === 'porcentaje_entradas'}
+                  aria-pressed={isFreeEntry || remunerationMode === 'a_la_gorra'}
                   onClick={() => {
                     if (remunerationMode === 'porcentaje_entradas') return;
                     setIsFreeEntry(true);
                     setTicketPriceText('0');
                   }}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                  className={`w-full min-h-[50px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
                     remunerationMode === 'porcentaje_entradas'
-                      ? 'bg-slate-800 text-slate-500 border-slate-700 opacity-45 cursor-not-allowed'
+                      ? 'bg-slate-900 text-slate-500 border-slate-800 opacity-45 cursor-not-allowed'
                       : isFreeEntry || remunerationMode === 'a_la_gorra'
-                      ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
-                      : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      ? 'bg-gradient-to-br from-emerald-500/20 to-slate-900 border-emerald-400/70 text-white shadow-sm ring-1 ring-inset ring-emerald-400/20 active:scale-[0.985]'
+                      : 'bg-slate-900 text-slate-300 border-slate-700/80 hover:border-slate-500 active:scale-[0.985]'
                   }`}
                 >
-                  🎫 Entrada Gratis ($ 0)
+                  <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-emerald-400/30 flex items-center justify-center shrink-0">
+                    <Music className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-extrabold">Entrada Gratis ($ 0)</div>
+                    <div className="text-[11px] text-slate-400">Pase QR instantáneo sin costo.</div>
+                  </div>
                 </button>
               </div>
               {(isFreeEntry || remunerationMode === 'a_la_gorra') && (
@@ -1428,58 +1572,66 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
           )}
 
-          {/* Spotify / YouTube Demo Links */}
-          <EventDemoLinksEditor
-            links={demoLinks}
-            onChange={setDemoLinks}
-            accent={creationMode === 'directo' ? 'cyan' : 'amber'}
-            testIdPrefix="bar-event-demos"
-            helperText="Agregá enlaces de Spotify o YouTube de las bandas que tocan en el evento para que se muestren en la Cartelera."
-          />
+          {/* Paso 5: Música y demos */}
+          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+            <CreationStepHeader
+              step={5}
+              title="Música y demos"
+              tooltip="Indicá el estilo y links para escuchar."
+            />
+            <EventDemoLinksEditor
+              links={demoLinks}
+              onChange={setDemoLinks}
+              accent={creationMode === 'directo' ? 'cyan' : 'amber'}
+              testIdPrefix="bar-event-demos"
+              helperText="Agregá links de Spotify o YouTube."
+            />
 
-          {/* Genres */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-white">
-              {creationMode === 'directo' ? 'Géneros Musicales del Evento:' : 'Tipo de Música o Músico que se Busca:'}
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {AVAILABLE_GENRES.map((g) => {
-                const isSelected = selectedGenres.includes(g);
-                return (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => toggleGenre(g)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
-                      isSelected
-                        ? 'bg-amber-500 text-slate-950 border-amber-500'
-                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
-                    }`}
-                  >
-                    {isSelected ? `✓ ${g}` : g}
-                  </button>
-                );
-              })}
+            {/* Genres */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold text-slate-300">
+                {creationMode === 'directo' ? 'Géneros Musicales del Evento:' : 'Tipo de Música o Músico que se Busca:'}
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {AVAILABLE_GENRES.map((g) => {
+                  const isSelected = selectedGenres.includes(g);
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => toggleGenre(g)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                        isSelected
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {isSelected ? `✓ ${g}` : g}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Slots Configuration (only when Con convocatoria) */}
+          {/* Paso 6: Horarios y músicos (only when Con convocatoria) */}
           {creationMode === 'convocatoria' && (
           <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-white text-xs flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>Horarios y Músicos Solicitados ({slots.length})</span>
-              </span>
-              <button
-                type="button"
-                onClick={addSlot}
-                className="text-[11px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Agregar Horario</span>
-              </button>
-            </div>
+            <CreationStepHeader
+              step={6}
+              title={`Horarios y músicos (${slots.length})`}
+              tooltip="Armá los turnos de bandas que necesitás."
+              action={
+                <button
+                  type="button"
+                  onClick={addSlot}
+                  className="text-[11px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Agregar</span>
+                </button>
+              }
+            />
 
             <div className="space-y-2">
               {slots.map((s, idx) => (
@@ -1530,25 +1682,26 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
           )}
 
-          {/* Rider and Venue Technical Setup (only when Con convocatoria) */}
+          {/* Paso 7: Rider técnico (only when Con convocatoria) */}
           {creationMode === 'convocatoria' && (
           <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-white text-xs flex items-center gap-1.5">
-                <Speaker className="w-3.5 h-3.5 text-amber-400" />
-                <span>Rider Técnico y Equipos de la Sala</span>
-              </span>
-              {currentVenue?.defaultRiderTemplate && (
-                <button
-                  type="button"
-                  onClick={loadVenueRiderTemplate}
-                  className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[10px] font-bold rounded-lg border border-amber-500/30 transition flex items-center gap-1"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  Cargar mi Ficha Técnica de Sala
-                </button>
-              )}
-            </div>
+            <CreationStepHeader
+              step={7}
+              title="Rider técnico"
+              tooltip="Detallá sonido, luces e instrumentos."
+              action={
+                currentVenue?.defaultRiderTemplate ? (
+                  <button
+                    type="button"
+                    onClick={loadVenueRiderTemplate}
+                    className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[10px] font-bold rounded-lg border border-amber-500/30 transition flex items-center gap-1"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Cargar ficha</span>
+                  </button>
+                ) : null
+              }
+            />
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -1628,10 +1781,19 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           <button
             type="submit"
             data-testid="bar-create-event-submit"
-            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-all flex items-center justify-center gap-2"
+            className="w-full min-h-[54px] py-2.5 px-3.5 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 border border-amber-300/80 text-slate-950 font-black text-xs sm:text-[13px] shadow-lg shadow-amber-500/20 ring-1 ring-inset ring-white/30 transition-all active:scale-[0.98] flex items-center justify-between gap-3"
           >
-            <span>{creationMode === 'directo' ? 'Publicar Directo en Cartelera' : 'Crear Propuesta de Evento'}</span>
-            <ArrowRight className="w-4 h-4" />
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-amber-200/30 flex items-center justify-center shrink-0">
+                {creationMode === 'directo' ? (
+                  <DirectEventIllustration className="w-6 h-6" />
+                ) : (
+                  <CreateEventIllustration className="w-6 h-6" />
+                )}
+              </div>
+              <span>{creationMode === 'directo' ? 'Publicar Directo en Cartelera' : 'Crear Propuesta de Evento'}</span>
+            </div>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </form>
 
