@@ -774,11 +774,18 @@ export const MusicianOpportunitiesSection: React.FC<MusicianOpportunitiesSection
                             type="button"
                             data-testid={`publish-confirmed-opp-event-${opp.id}`}
                             onClick={() => {
-                              publishEventProposal(confirmedEvent.id);
-                              handleFeedback(
-                                true,
-                                `"${confirmedEvent.title}" publicada en Cartelera.`
-                              );
+                              const res = publishEventProposal(confirmedEvent.id);
+                              if (res.ok) {
+                                handleFeedback(
+                                  true,
+                                  `"${confirmedEvent.title}" publicada en Cartelera.`
+                                );
+                              } else {
+                                handleFeedback(
+                                  false,
+                                  res.message || 'No se pudo publicar el evento en Cartelera.'
+                                );
+                              }
                             }}
                             className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
                           >

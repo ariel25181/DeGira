@@ -54,7 +54,7 @@ import {
   type VenueFiscalProfile,
   type MusicianTrustProfile,
 } from '../../domain/cuentaYOrdenRules.ts';
-import { DEFAULT_CANCELLATION_POLICY } from '../../config/platformConfig.ts';
+import { APP_VERSION, DEFAULT_CANCELLATION_POLICY } from '../../config/platformConfig.ts';
 import { DEFAULT_BAR_PHOTO, DEFAULT_MUSICIAN_PHOTO } from '../../utils/eventPhoto.ts';
 import { AirbnbVenueOnboardingFields } from '../common/AirbnbVenueOnboardingFields.tsx';
 import { MusicianTrustPayoutFields } from '../common/MusicianTrustPayoutFields.tsx';
@@ -377,6 +377,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <span className="font-bold text-amber-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
               <Sparkles className="w-3.5 h-3.5" />
               <span>DeGira</span>
+              <span
+                data-testid="app-version-badge"
+                className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono font-bold text-amber-300 leading-none"
+                title={`Versión de la app: v${APP_VERSION}`}
+              >
+                v{APP_VERSION}
+              </span>
               <span className="hidden sm:inline text-slate-200 font-semibold">• Bienvenida</span>
             </span>
 
@@ -605,7 +612,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
 
             {/* Acción secundaria: explorar cartelera sin cuenta */}
-            <div className="flex items-center justify-center text-xs text-slate-400 pt-1 px-1">
+            <div className="flex flex-col items-center gap-2 text-xs text-slate-400 pt-1 px-1">
               <button
                 type="button"
                 onClick={() => handleSelectRole('espectador')}
@@ -614,6 +621,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <span>Explorar cartelera sin cuenta</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
+              <p className="text-[11px] font-mono text-slate-500">
+                Versión v{APP_VERSION}
+              </p>
             </div>
           </div>
         )}

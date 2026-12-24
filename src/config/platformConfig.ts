@@ -4,6 +4,9 @@ const nodeEnv = (typeof process !== 'undefined' && process.env) || {};
 export type AirbnbCancellationTier = 'flexible' | 'moderada' | 'estricta';
 
 export const PLATFORM_CONFIG = {
+  /** Versión visible de la aplicación en la pantalla inicial para identificar qué versión usa cada usuario. */
+  APP_VERSION: '1.1.0',
+
   /**
    * Porcentaje de comisión DeGira por intermediación por cuenta y orden de terceros.
    * Modificar este valor actualiza todos los cálculos de liquidación y Borderaux.
@@ -30,6 +33,7 @@ export const PLATFORM_CONFIG = {
   },
 } as const;
 
+export const APP_VERSION = PLATFORM_CONFIG.APP_VERSION;
 export const PLATFORM_COMMISSION_PERCENT = PLATFORM_CONFIG.PLATFORM_COMMISSION_PERCENT;
 export const POST_SHOW_CONFIRMATION_DELAY_MS = PLATFORM_CONFIG.POST_SHOW_CONFIRMATION_DELAY_MS;
 export const DEFAULT_CANCELLATION_POLICY = PLATFORM_CONFIG.DEFAULT_CANCELLATION_POLICY;

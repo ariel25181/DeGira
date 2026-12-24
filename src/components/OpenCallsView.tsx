@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Radio,
   Plus,
@@ -171,6 +171,12 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [confirmCancelEventId, setConfirmCancelEventId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('');
   const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
+  const feedbackBannerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (cancelFeedback && feedbackBannerRef.current) {
+      feedbackBannerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [cancelFeedback]);
   const [urgencyEventId, setUrgencyEventId] = useState<string | null>(null);
   const [urgencyReason, setUrgencyReason] = useState<string>('');
   const [urgencyError, setUrgencyError] = useState<string | null>(null);
@@ -384,12 +390,18 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         });
         if (!barCheck.ok) {
           setCancelFeedback(barCheck.errors[0]);
-          publishEventProposal(eventId);
           return;
         }
       }
     }
-    publishEventProposal(eventId);
+    const publishResult = publishEventProposal(eventId);
+    if (!publishResult.ok) {
+      setCancelFeedback(
+        publishResult.message || 'No se pudo publicar el evento en Cartelera.'
+      );
+      return;
+    }
+    setCancelFeedback(null);
   };
 
   const handleMoveToParaPublicar = (eventId: string) => {
@@ -837,12 +849,16 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
       )}
 
       {cancelFeedback && (
-        <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-300 flex items-center justify-between">
+        <div
+          ref={feedbackBannerRef}
+          data-testid="opencalls-publish-feedback"
+          className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200 font-semibold flex items-center justify-between gap-2 shadow-sm"
+        >
           <span>{cancelFeedback}</span>
           <button
             type="button"
             onClick={() => setCancelFeedback(null)}
-            className="text-[10px] uppercase font-bold underline ml-2 text-amber-200 hover:text-white"
+            className="text-[10px] uppercase font-bold underline ml-2 text-amber-200 hover:text-white shrink-0"
           >
             Cerrar
           </button>

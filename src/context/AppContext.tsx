@@ -299,7 +299,7 @@ interface AppContextType {
   updateEventProposal: (id: string, updates: Partial<EventProposal>) => void;
   updateEventDemoLinks: (eventId: string, rawLinks: string[]) => { ok: boolean; message?: string };
   updateEventPhoto: (eventId: string, rawPhotoUrl: string) => { ok: boolean; message?: string };
-  publishEventProposal: (id: string) => void;
+  publishEventProposal: (id: string) => { ok: boolean; message?: string };
   approveAndPublishEvent: (proposalId: string) => void;
   cancelEventProposal: (eventId: string, reason?: string) => { ok: boolean; message?: string };
   convertBarDirectEventToCall: (eventId: string) => { ok: boolean; message?: string };
@@ -1052,6 +1052,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const reviews360Ref = useRef<EventReview360[]>(reviews360);
   const musicianOpportunitiesRef = useRef<MusicianOpportunity[]>(musicianOpportunities);
   const barOpportunityProposalsRef = useRef<BarOpportunityProposal[]>(barOpportunityProposals);
+  const venueFiscalProfilesRef = useRef<Record<string, VenueFiscalProfile>>(venueFiscalProfiles);
   const pendingCapacityOverridesRef = useRef<Map<string, PendingCapacityOverride>>(new Map());
   const getEventTsSeconds = (ev?: any): number => {
     const ts = ev?.updatedAtTimestamp;
@@ -1160,6 +1161,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [spectatorBenefits]);
 
   useEffect(() => {
+    venueFiscalProfilesRef.current = venueFiscalProfiles;
     localStorage.setItem(`${STORAGE_KEY_PREFIX}venueFiscalProfiles`, JSON.stringify(venueFiscalProfiles));
   }, [venueFiscalProfiles]);
 
@@ -1429,6 +1431,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     aliasByVenue.set(p.venueId, merged.payoutCbuOrAlias);
                   }
                 });
+                venueFiscalProfilesRef.current = next;
                 return next;
               });
               if (aliasByVenue.size > 0) {
@@ -2287,7 +2290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const normalizedDemoLinks =
       data.demoLinks !== undefined ? sanitizeEventDemoLinks(data.demoLinks) : undefined;
 
-    const fiscalForVenue = venueFiscalProfiles[data.venueId];
+    const fiscalForVenue = venueFiscalProfilesRef.current[data.venueId];
     const resolvedCancellationPolicy: AirbnbCancellationTier =
       data.cancellationPolicy ||
       fiscalForVenue?.defaultCancellationPolicy ||
@@ -2380,6 +2383,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (target.isDirectEvent && target.directCreatorRole === 'musico') {
         return false;
       }
+      const refVenues = venuesRef.current;
+      const ownedFromRef = getVenuesOwnedByBar({
+        venues: refVenues,
+        barOwnerId: resolvedBarOwnerId,
+      });
+      if (ownedFromRef.length > 0) {
+        return ownedFromRef.some((v) => v.id === target.venueId);
+      }
       if (ownedVenues.length > 0) {
         return ownedVenues.some((v) => v.id === target.venueId);
       }
@@ -2405,10 +2416,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const executePublishEventTransition = (
     id: string,
     options?: { isApproval?: boolean }
-  ) => {
+  ): { ok: boolean; message?: string } => {
     const target = eventProposalsRef.current.find((ev) => ev.id === id);
-    if (!target) return;
-    if (!canManageMusicianOriginEvent(target)) return;
+    if (!target) {
+      return { ok: false, message: 'No se encontró el evento que intentás publicar.' };
+    }
+    if (!canManageMusicianOriginEvent(target)) {
+      const msg = 'No tenés permisos para publicar este evento en Cartelera.';
+      setNotifications((prev) => [
+        {
+          id: makeUniqueId('notif-pub-blocked-perm'),
+          title: '⚠️ Publicación en Cartelera bloqueada',
+          message: msg,
+          timestamp: 'Recién',
+          read: false,
+          type: 'system',
+          targetRole: role === 'musico' ? 'musico' : 'bar',
+          targetEntityId: role === 'musico' ? currentMusician?.id : target.venueId,
+        },
+        ...prev,
+      ]);
+      return { ok: false, message: msg };
+    }
 
     const resolvedEntryMode =
       target.publicEntryMode ||
@@ -2422,11 +2451,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (role === 'musico') {
       const musCheck = canMusicianUseEntryMode(resolvedEntryMode, resolvedPrice);
       if (!musCheck.ok) {
+        const msg =
+          musCheck.reason ||
+          'Los músicos solo pueden publicar fechas gratuitas o a la gorra ($ 0).';
         setNotifications((prev) => [
           {
             id: makeUniqueId('notif-pub-blocked-mus'),
             title: '⚠️ Publicación en Cartelera bloqueada',
-            message: musCheck.reason || 'Los músicos solo pueden publicar fechas gratuitas o a la gorra ($ 0).',
+            message: msg,
             timestamp: 'Recién',
             read: false,
             type: 'system',
@@ -2435,7 +2467,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
           ...prev,
         ]);
-        return;
+        return { ok: false, message: msg };
       }
     } else if (role === 'bar') {
       const barCheck = canBarPublishEventToCartelera({
@@ -2443,15 +2475,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         publicEntryMode: resolvedEntryMode,
         ticketPriceARS: resolvedPrice,
         onlinePaymentEnabled: true,
-        venueFiscalProfile: venueFiscalProfiles[target.venueId],
+        venueFiscalProfile: venueFiscalProfilesRef.current[target.venueId],
         requireVenueDetails: false,
       });
       if (!barCheck.ok) {
+        const msg = barCheck.errors[0];
         setNotifications((prev) => [
           {
             id: makeUniqueId('notif-pub-blocked-bar'),
             title: '⚠️ No se puede publicar en Cartelera',
-            message: barCheck.errors[0],
+            message: msg,
             timestamp: 'Recién',
             read: false,
             type: 'system',
@@ -2460,7 +2493,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
           ...prev,
         ]);
-        return;
+        return { ok: false, message: msg };
       }
     }
 
@@ -2475,7 +2508,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       eventId: id,
       actorLabel,
     });
-    if (!transition.ok) return;
+    if (!transition.ok) {
+      setNotifications((prev) => [
+        {
+          id: makeUniqueId('notif-pub-failed'),
+          title: '⚠️ No se pudo publicar en Cartelera',
+          message: transition.message,
+          timestamp: 'Recién',
+          read: false,
+          type: 'system',
+          targetRole: role === 'musico' ? 'musico' : 'bar',
+          targetEntityId: role === 'musico' ? currentMusician?.id : target.venueId,
+        },
+        ...prev,
+      ]);
+      return { ok: false, message: transition.message };
+    }
 
     const venueEmail = resolveVenueEmail(target.venueId, venuesRef.current);
 
@@ -2629,6 +2677,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         body: `"${target.title}" en ${target.venueName} fue aprobado y ya está disponible para reservas.`,
       });
     }
+    return { ok: true, message: `"${target.title}" publicada en Cartelera.` };
   };
 
   const updateEventProposal = (id: string, updates: Partial<EventProposal>) => {
@@ -2840,7 +2889,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const publishEventProposal = (id: string) => {
-    executePublishEventTransition(id);
+    return executePublishEventTransition(id);
   };
 
   const saveVenueRiderTemplate = (venueId: string, template: EventRider) => {
@@ -2866,7 +2915,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const saveVenueFiscalProfile = (profile: VenueFiscalProfile) => {
-    const existingFiscal = venueFiscalProfiles[profile.venueId];
+    const existingFiscal = venueFiscalProfilesRef.current[profile.venueId];
     const resolvedPhoto = profile.photoUrl
       ? resolveEventPhotoUrl(profile.photoUrl, DEFAULT_BAR_PHOTO)
       : existingFiscal?.photoUrl
@@ -2880,10 +2929,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       existingFiscal
     );
-    setVenueFiscalProfiles((prev) => ({
-      ...prev,
+    venueFiscalProfilesRef.current = {
+      ...venueFiscalProfilesRef.current,
       [normalized.venueId]: normalized,
-    }));
+    };
+    setVenueFiscalProfiles((prev) => {
+      const next = {
+        ...prev,
+        [normalized.venueId]: normalized,
+      };
+      venueFiscalProfilesRef.current = next;
+      return next;
+    });
     const existingVenue = venuesRef.current.find((v) => v.id === normalized.venueId);
     setVenues((prev) =>
       prev.map((v) =>
@@ -4173,17 +4230,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
     };
 
-    setVenues((prev) => [...prev, newVenue]);
+    venuesRef.current = [...venuesRef.current, newVenue];
+    setVenues((prev) => {
+      const next = [...prev, newVenue];
+      venuesRef.current = next;
+      return next;
+    });
     setActiveVenueId(newVenue.id);
 
     const ownerFiscalTemplate =
       (resolvedBarOwnerId === 'venue-1' || resolvedBarOwnerId === 'venue-2')
-        ? venueFiscalProfiles[resolvedBarOwnerId]
+        ? venueFiscalProfilesRef.current[resolvedBarOwnerId]
         : undefined;
     if (ownerFiscalTemplate) {
       setVenueFiscalProfiles((prev) => {
         if (prev[newVenue.id]) return prev;
-        return {
+        const next = {
           ...prev,
           [newVenue.id]: {
             ...ownerFiscalTemplate,
@@ -4195,6 +4257,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             updatedAt: new Date().toISOString(),
           },
         };
+        venueFiscalProfilesRef.current = next;
+        return next;
       });
     }
 

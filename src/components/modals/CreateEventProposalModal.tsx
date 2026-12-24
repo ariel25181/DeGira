@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Plus,
@@ -136,7 +136,13 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>(['Jazz', 'Blues & Soul']);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const formErrorRef = useRef<HTMLDivElement | null>(null);
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (formError && formErrorRef.current) {
+      formErrorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [formError]);
 
   const [creationMode, setCreationMode] = useState<'convocatoria' | 'directo'>('convocatoria');
   const [directEventType, setDirectEventType] = useState('');
@@ -1938,7 +1944,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           )}
 
           {formError && (
-            <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 font-semibold">
+            <div
+              ref={formErrorRef}
+              data-testid="bar-create-event-error"
+              className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 font-semibold"
+            >
               {formError}
             </div>
           )}
