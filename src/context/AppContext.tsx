@@ -93,6 +93,8 @@ import {
   applyPublishEventTransition,
   applyCancelEventTransition,
   applyReopenEventTransition,
+  findVenueDateConflicts,
+  formatVenueDateConflictMessage,
   getBarCancellationPolicyState,
   getMusicianCancellationPolicyState,
   ADMIN_URGENCY_EMAIL,
@@ -149,6 +151,7 @@ import {
   pushLocalCustomItemsToCloud,
   purgeLegacyCloudDocs,
   clearCloudWorkspace,
+  clearHostEventsFromCloud,
   syncVenueCreate,
   syncVenuePhotoUpdate,
   syncVenueDetailsUpdate,
@@ -289,6 +292,7 @@ interface AppContextType {
   markNotificationsAsRead: () => void;
   markSingleNotificationAsRead: (id: string) => void;
   resetAllData: () => void;
+  clearAllEvents: () => Promise<{ ok: boolean; count: number }>;
 
   // Spectator & Mercado Pago Reservations
   createReservation: (data: Omit<SpectatorReservation, 'id' | 'createdAt'>) => SpectatorReservation;
@@ -2622,6 +2626,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
+    const publishConflicts = findVenueDateConflicts({
+      venueId: target.venueId,
+      date: target.date,
+      startTime: target.startTime,
+      endTime: target.endTime,
+      eventProposals: eventProposalsRef.current,
+      excludeEventId: target.id,
+    });
+    if (publishConflicts.length > 0) {
+      const msg = formatVenueDateConflictMessage(publishConflicts[0]);
+      setNotifications((prev) => [
+        {
+          id: makeUniqueId('notif-pub-blocked-clash'),
+          title: '⚠️ Conflicto de fecha y horario',
+          message: msg,
+          timestamp: 'Recién',
+          read: false,
+          type: 'system',
+          targetRole: role === 'musico' ? 'musico' : 'bar',
+          targetEntityId: role === 'musico' ? currentMusician?.id : target.venueId,
+        },
+        ...prev,
+      ]);
+      return { ok: false, message: msg };
+    }
+
     const actorLabel =
       role === 'musico' && currentMusician
         ? currentMusician.stageName
@@ -4181,6 +4211,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
+    if (!isMusicianDirect) {
+      const reopenConflicts = findVenueDateConflicts({
+        venueId: target.venueId,
+        date: target.date,
+        startTime: target.startTime,
+        endTime: target.endTime,
+        eventProposals: eventProposalsRef.current,
+        excludeEventId: target.id,
+      });
+      if (reopenConflicts.length > 0) {
+        return {
+          ok: false,
+          message: `${formatVenueDateConflictMessage(reopenConflicts[0])} Usá "Editar y reabrir" para cambiar la fecha u horario.`,
+        };
+      }
+    }
+
     const transition = applyReopenEventTransition({
       eventProposals: eventProposalsRef.current,
       eventId,
@@ -4252,6 +4299,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const { reopenToProposal, clearCancelDaysBefore, ...rawFields } = updates;
+    const nextDate = rawFields.date ?? target.date;
+    const nextStartTime = rawFields.startTime ?? target.startTime;
+    const nextEndTime = rawFields.endTime ?? target.endTime;
+    const editConflicts = findVenueDateConflicts({
+      venueId: target.venueId,
+      date: nextDate,
+      startTime: nextStartTime,
+      endTime: nextEndTime,
+      eventProposals: eventProposalsRef.current,
+      excludeEventId: target.id,
+    });
+    if (editConflicts.length > 0) {
+      return { ok: false, message: formatVenueDateConflictMessage(editConflicts[0]) };
+    }
+
     const shouldReopen = Boolean(reopenToProposal || target.status === 'cancelada');
     const occupiedSeats = publicEventReservationsRef.current
       .filter((r) => r.eventId === eventId && r.status !== 'cancelada' && r.status !== 'expirada')
@@ -6202,6 +6264,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const clearAllEvents = async (): Promise<{ ok: boolean; count: number }> => {
+    const previousCount = eventProposalsRef.current.length;
+    eventProposalsRef.current = [];
+    setEventProposals([]);
+    slotBidsRef.current = [];
+    setSlotBids([]);
+    publicEventReservationsRef.current = [];
+    setPublicEventReservations([]);
+    try {
+      localStorage.removeItem(`${STORAGE_KEY_PREFIX}eventProposals`);
+      localStorage.removeItem(`${STORAGE_KEY_PREFIX}slotBids`);
+      localStorage.removeItem(`${STORAGE_KEY_PREFIX}publicEventReservations`);
+      localStorage.removeItem('degira:cancel_alerts_sent:v1');
+    } catch {
+      // ignore
+    }
+    if (firebaseUser) {
+      try {
+        await clearHostEventsFromCloud(firebaseUser.uid);
+      } catch {
+        setCloudSyncStatus('error');
+        return { ok: false, count: previousCount };
+      }
+    }
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-clear-events'),
+        title: 'Eventos eliminados',
+        message: 'Se borraron los eventos de prueba. Todos tus locales y datos de Mi Alta & Cobro siguen intactos.',
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'bar',
+        targetEntityId: activeVenueId,
+      },
+      ...prev,
+    ]);
+    return { ok: true, count: previousCount };
+  };
+
   const loginAsAccount = (account: TestAccount, options?: { remember24h?: boolean }) => {
     setRole(account.role);
     setUserDisplayName(account.displayName);
@@ -7027,6 +7129,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationsAsRead,
         markSingleNotificationAsRead,
         resetAllData,
+        clearAllEvents,
         createReservation,
         payReservation,
         cancelReservation,

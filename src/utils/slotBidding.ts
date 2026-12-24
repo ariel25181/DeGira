@@ -1881,3 +1881,35 @@ export function applyReopenEventTransition(params: {
   };
 }
 
+export function findVenueDateConflicts(params: {
+  venueId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  eventProposals: EventProposal[];
+  excludeEventId?: string;
+  nowMs?: number;
+}): EventProposal[] {
+  const {
+    venueId,
+    date,
+    startTime,
+    endTime,
+    eventProposals,
+    excludeEventId,
+    nowMs = Date.now(),
+  } = params;
+  if (!venueId || !date || !startTime || !endTime) return [];
+  return eventProposals.filter((ev) => {
+    if (excludeEventId && ev.id === excludeEventId) return false;
+    if (ev.venueId !== venueId) return false;
+    if (ev.date !== date) return false;
+    if (ev.status === 'cancelada') return false;
+    if (isEventArchived(ev, nowMs)) return false;
+    return doTimeRangesOverlap(startTime, endTime, ev.startTime, ev.endTime);
+  });
+}
+
+export function formatVenueDateConflictMessage(conflict: EventProposal): string {
+  return `Ya existe un evento en este espacio en esa fecha y horario: "${conflict.title}" (${conflict.eventCode}, ${conflict.startTime} a ${conflict.endTime} hs). Elegí otra fecha u horario, o editá/cancelá el evento existente.`;
+}

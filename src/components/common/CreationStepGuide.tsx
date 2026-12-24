@@ -11,11 +11,13 @@ export interface GuideStepItem {
 interface CreationStepGuideProps {
   steps: GuideStepItem[];
   onJumpToStep: (elementId: string) => void;
+  completedText?: string;
 }
 
 export const CreationStepGuide: React.FC<CreationStepGuideProps> = ({
   steps,
   onJumpToStep,
+  completedText = '¡Todo listo para publicar!',
 }) => {
   const nextStep = steps.find((s) => !s.completed);
   const completedCount = steps.filter((s) => s.completed).length;
@@ -51,7 +53,7 @@ export const CreationStepGuide: React.FC<CreationStepGuideProps> = ({
           {allDone ? (
             <span className="text-emerald-300 truncate flex items-center gap-1">
               <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>¡Todo listo para publicar!</span>
+              <span>{completedText}</span>
             </span>
           ) : nextStep ? (
             <button

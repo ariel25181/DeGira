@@ -24,7 +24,11 @@ import {
   RemunerationMode,
 } from '../../types/index.ts';
 import { formatCachet, offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
-import { makeUniqueId } from '../../utils/slotBidding.ts';
+import {
+  findVenueDateConflicts,
+  formatVenueDateConflictMessage,
+  makeUniqueId,
+} from '../../utils/slotBidding.ts';
 import {
   CALCULATION_BASE_LABELS,
   formatEconomicTermsSummary,
@@ -100,6 +104,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     venueFiscalProfiles,
     activeBarAccountId,
     userDisplayName,
+    eventProposals,
     saveVenueFiscalProfile,
     createEventProposal,
     editEventProposalDetails,
@@ -139,7 +144,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [includeHatInMixto, setIncludeHatInMixto] = useState(false);
   const [isFreeEntry, setIsFreeEntry] = useState(false);
   const [ticketPriceText, setTicketPriceText] = useState('8000');
-  const [cancelDaysBeforeText, setCancelDaysBeforeText] = useState('');
+  const [cancelDaysBeforeText, setCancelDaysBeforeText] = useState('2');
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>(['Jazz', 'Blues & Soul']);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -325,7 +330,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setTitle('');
     setFormError(null);
     setConfirmedSteps({});
-    setCancelDaysBeforeText('');
+    setCancelDaysBeforeText('2');
     setCachetType('fijo');
     setRemunerationMode('fijo');
     setBaseCachetText('70000');
@@ -496,6 +501,21 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       } else if (!activeVenue) {
         setFormError('No hay ningún local seleccionado. Activá "+ Registrar Nuevo Local" para crear el primero.');
         return;
+      }
+
+      if (!isCreatingNewVenue && activeVenue) {
+        const directConflicts = findVenueDateConflicts({
+          venueId: activeVenue.id,
+          date,
+          startTime,
+          endTime,
+          eventProposals,
+          excludeEventId: editingEvent?.id,
+        });
+        if (directConflicts.length > 0) {
+          setFormError(formatVenueDateConflictMessage(directConflicts[0]));
+          return;
+        }
       }
 
       const barGate = canBarPublishEventToCartelera({
@@ -821,6 +841,21 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     } else if (!activeVenue) {
       setFormError('No hay ningún local seleccionado. Activá "+ Registrar Nuevo Local" para crear el primero.');
       return;
+    }
+
+    if (!isCreatingNewVenue && activeVenue) {
+      const callConflicts = findVenueDateConflicts({
+        venueId: activeVenue.id,
+        date,
+        startTime,
+        endTime,
+        eventProposals,
+        excludeEventId: editingEvent?.id,
+      });
+      if (callConflicts.length > 0) {
+        setFormError(formatVenueDateConflictMessage(callConflicts[0]));
+        return;
+      }
     }
 
     if (saveAsTemplate) {

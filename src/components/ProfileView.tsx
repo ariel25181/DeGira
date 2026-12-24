@@ -23,6 +23,8 @@ import {
   Trash2,
   ExternalLink,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   ArrowRight,
   UserCheck,
   LogOut,
@@ -189,6 +191,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [userDataSavedFeedback, setUserDataSavedFeedback] = useState<boolean>(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [confirmCancelResId, setConfirmCancelResId] = useState<string | null>(null);
+  const [expandedSpectatorResIds, setExpandedSpectatorResIds] = useState<Record<string, boolean>>({});
+  const [activeSpectatorStepId, setActiveSpectatorStepId] = useState<string | null>(null);
 
   // Upload receipt & Mercado Pago checkout modal state
   const [selectedResForUpload, setSelectedResForUpload] = useState<PublicEventReservation | null>(null);
@@ -1003,19 +1007,108 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       })
                                     : null;
 
+                                const isResExpanded = Boolean(expandedSpectatorResIds[res.id]);
+                                const createdTimeLabel = (() => {
+                                  const dt = new Date(res.createdAt);
+                                  if (Number.isNaN(dt.getTime())) return '';
+                                  return dt.toLocaleDateString('es-AR', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                  });
+                                })();
+                                const statusLabel =
+                                  res.status === 'confirmada'
+                                    ? 'Confirmada'
+                                    : res.status === 'comprobante_subido'
+                                    ? 'En revisión'
+                                    : res.status === 'pendiente_pago' && !isExpired
+                                    ? `Pendiente (${min}:${sec < 10 ? `0${sec}` : sec})`
+                                    : isExpired
+                                    ? 'Expirada'
+                                    : sg.bucket === 'rechazada'
+                                    ? 'Rechazada'
+                                    : 'Cancelada';
+                                const statusBadgeCls =
+                                  res.status === 'confirmada'
+                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                    : res.status === 'comprobante_subido'
+                                    ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
+                                    : res.status === 'pendiente_pago' && !isExpired
+                                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                                    : 'bg-rose-500/15 border-rose-500/30 text-rose-300';
+
                                 return (
                                   <div
                                     key={res.id}
-                                    className={`bg-slate-950/70 border rounded-2xl p-4 space-y-3 ${
+                                    data-testid={`spectator-res-card-${res.id}`}
+                                    className={`bg-slate-950/70 border rounded-2xl overflow-hidden ${
                                       res.status === 'confirmada'
                                         ? 'border-emerald-500/30'
                                         : res.status === 'comprobante_subido'
                                         ? 'border-cyan-500/30'
                                         : isExpired || res.status === 'cancelada'
-                                        ? 'border-slate-800 opacity-75'
+                                        ? 'border-slate-800 opacity-85'
                                         : 'border-amber-500/30'
                                     }`}
                                   >
+                                    <button
+                                      type="button"
+                                      data-testid={`spectator-res-summary-${res.id}`}
+                                      aria-expanded={isResExpanded}
+                                      onClick={() =>
+                                        setExpandedSpectatorResIds((prev) => ({
+                                          ...prev,
+                                          [res.id]: !prev[res.id],
+                                        }))
+                                      }
+                                      className="w-full p-3.5 sm:px-4 flex items-center gap-3 text-left hover:bg-slate-900/60 transition-colors"
+                                    >
+                                      <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-sm font-extrabold text-white truncate">
+                                            {res.eventTitle}
+                                          </span>
+                                          <span
+                                            className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-black uppercase shrink-0 ${statusBadgeCls}`}
+                                          >
+                                            {statusLabel}
+                                          </span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300">
+                                          <span className="whitespace-nowrap">
+                                            {formatDateBA(res.eventDate)} · {res.eventStartTime} hs
+                                          </span>
+                                          <span className="text-slate-600">•</span>
+                                          <span className="whitespace-nowrap">{res.partySize} pers.</span>
+                                          <span className="text-slate-600">•</span>
+                                          <span className="font-bold text-white whitespace-nowrap">
+                                            {res.totalARS === 0 ? 'Gratis' : formatARS(res.totalARS)}
+                                          </span>
+                                          <span className="text-slate-600">•</span>
+                                          <span className="font-mono font-bold text-amber-400 whitespace-nowrap">
+                                            {res.eventCode}
+                                          </span>
+                                          {createdTimeLabel && (
+                                            <>
+                                              <span className="text-slate-600">•</span>
+                                              <span className="text-slate-400 font-mono text-[10px] whitespace-nowrap">
+                                                {createdTimeLabel}
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                                        {isResExpanded ? (
+                                          <ChevronUp className="w-4 h-4" />
+                                        ) : (
+                                          <ChevronDown className="w-4 h-4" />
+                                        )}
+                                      </span>
+                                    </button>
+
+                                    {isResExpanded && (
+                                    <div className="px-4 pb-4 pt-3 border-t border-slate-800 space-y-3">
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
                                       <div>
                                         <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
@@ -1326,16 +1419,91 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         </div>
                                       </div>
                                     )}
+                                    </div>
+                                    )}
                                   </div>
                                 );
                               })}
 
                               {/* Legacy Direct Mercado Pago Reservations in this Status */}
-                              {sg.legacyReservations.map((res) => (
+                              {sg.legacyReservations.map((res) => {
+                                const isLegacyExpanded = Boolean(expandedSpectatorResIds[res.id]);
+                                const legacyDateLabel = (() => {
+                                  const dt = new Date(res.createdAt);
+                                  if (Number.isNaN(dt.getTime())) return '';
+                                  return dt.toLocaleDateString('es-AR', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                  });
+                                })();
+                                return (
                                 <div
                                   key={res.id}
-                                  className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg"
+                                  data-testid={`spectator-legacy-res-card-${res.id}`}
+                                  className="bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden shadow-lg"
                                 >
+                                  <button
+                                    type="button"
+                                    data-testid={`spectator-legacy-res-summary-${res.id}`}
+                                    aria-expanded={isLegacyExpanded}
+                                    onClick={() =>
+                                      setExpandedSpectatorResIds((prev) => ({
+                                        ...prev,
+                                        [res.id]: !prev[res.id],
+                                      }))
+                                    }
+                                    className="w-full p-3.5 sm:px-4 flex items-center gap-3 text-left hover:bg-slate-900/60 transition-colors"
+                                  >
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-sm font-extrabold text-white truncate">
+                                          {res.showTitle || res.musicianName}
+                                        </span>
+                                        <span
+                                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-black uppercase shrink-0 ${
+                                            res.paymentStatus === 'pagado_mp'
+                                              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                              : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                                          }`}
+                                        >
+                                          {res.paymentStatus === 'pagado_mp' ? 'Confirmada' : 'Pendiente'}
+                                        </span>
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300">
+                                        <span className="whitespace-nowrap">
+                                          {formatDateBA(res.showDate)} · {res.showTime}
+                                        </span>
+                                        <span className="text-slate-600">•</span>
+                                        <span className="whitespace-nowrap">{res.partySize} pers.</span>
+                                        <span className="text-slate-600">•</span>
+                                        <span className="font-bold text-white whitespace-nowrap">
+                                          {formatARS(res.totalARS)}
+                                        </span>
+                                        <span className="text-slate-600">•</span>
+                                        <span className="font-mono font-bold text-amber-400 whitespace-nowrap">
+                                          {res.reservationCode}
+                                        </span>
+                                        {legacyDateLabel && (
+                                          <>
+                                            <span className="text-slate-600">•</span>
+                                            <span className="text-slate-400 font-mono text-[10px] whitespace-nowrap">
+                                              {legacyDateLabel}
+                                            </span>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                                      {isLegacyExpanded ? (
+                                        <ChevronUp className="w-4 h-4" />
+                                      ) : (
+                                        <ChevronDown className="w-4 h-4" />
+                                      )}
+                                    </span>
+                                  </button>
+
+                                  {isLegacyExpanded && (
+                                  <div className="px-4 pb-4 pt-3 border-t border-slate-800 space-y-3">
                                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
                                     <div>
                                       <div className="flex items-center gap-2">
@@ -1427,8 +1595,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       </p>
                                     </div>
                                   )}
+                                  </div>
+                                  )}
                                 </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           ))}
                         </div>
@@ -1590,11 +1761,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             { id: 'spec-step-barrios', step: 3, label: 'Barrios', completed: hoodsDone },
           ];
           const nextSpectatorStepId = spectatorSteps.find((s) => !s.completed)?.id;
+          const expandedStepId = activeSpectatorStepId ?? nextSpectatorStepId ?? 'spec-step-datos';
+          const toggleSpectatorStep = (id: string) => {
+            setActiveSpectatorStepId((prev) => {
+              const current = prev ?? nextSpectatorStepId ?? 'spec-step-datos';
+              return current === id ? '' : id;
+            });
+          };
           const jumpToSpectatorStep = (id: string) => {
-            document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setActiveSpectatorStepId(id);
+            setTimeout(() => {
+              document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 40);
           };
           const stepCardClass = (done: boolean, isNext: boolean) =>
-            `scroll-mt-4 p-4 rounded-2xl border transition-colors ${
+            `scroll-mt-4 rounded-2xl border overflow-hidden transition-colors ${
               isNext
                 ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
                 : done
@@ -1618,92 +1799,159 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
-            <CreationStepGuide steps={spectatorSteps} onJumpToStep={jumpToSpectatorStep} />
+            <CreationStepGuide
+              steps={spectatorSteps}
+              onJumpToStep={jumpToSpectatorStep}
+              completedText="¡Perfil completo y listo!"
+            />
 
-            <div className="p-4 sm:p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-3">
               {/* PASO 1: DATOS PERSONALES DEL ESPECTADOR */}
               <div
                 id="spec-step-datos"
-                className={`${stepCardClass(contactDone, nextSpectatorStepId === 'spec-step-datos')} space-y-3`}
+                className={stepCardClass(contactDone, nextSpectatorStepId === 'spec-step-datos')}
               >
-                <CreationStepHeader
-                  step={1}
-                  title="Tus datos de contacto"
-                  tooltip="Usamos estos datos para enviarte tus pases QR y avisos."
-                  illustration={<UserPassIllustration className="w-7 h-7" />}
-                  hint="Nombre, correo y WhatsApp"
-                  completed={contactDone}
-                  isNext={nextSpectatorStepId === 'spec-step-datos'}
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Nombre completo:</label>
-                    <input
-                      type="text"
-                      value={customNameInput}
-                      onChange={(e) => setCustomNameInput(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                <div
+                  role="button"
+                  tabIndex={0}
+                  data-testid="accordion-spec-step-datos"
+                  aria-expanded={expandedStepId === 'spec-step-datos'}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    toggleSpectatorStep('spec-step-datos');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSpectatorStep('spec-step-datos');
+                    }
+                  }}
+                  className="w-full p-4 flex items-center justify-between gap-2 text-left hover:bg-slate-900/40 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1">
+                    <CreationStepHeader
+                      step={1}
+                      title="Tus datos de contacto"
+                      tooltip="Usamos estos datos para enviarte tus pases QR y avisos."
+                      illustration={<UserPassIllustration className="w-7 h-7" />}
+                      hint={
+                        expandedStepId === 'spec-step-datos'
+                          ? 'Nombre, correo y WhatsApp'
+                          : customNameInput.trim() || 'Completar datos'
+                      }
+                      completed={contactDone}
+                      isNext={nextSpectatorStepId === 'spec-step-datos'}
                     />
                   </div>
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Correo electrónico:</label>
-                    <input
-                      type="email"
-                      value={customEmailInput}
-                      onChange={(e) => setCustomEmailInput(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Teléfono / WhatsApp:</label>
-                    <input
-                      type="tel"
-                      value={customPhoneInput}
-                      onChange={(e) => setCustomPhoneInput(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
-                    />
-                  </div>
+                  <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                    {expandedStepId === 'spec-step-datos' ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </span>
                 </div>
+                {expandedStepId === 'spec-step-datos' && (
+                <div className="px-4 pb-4 space-y-3 border-t border-slate-800/70 pt-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Nombre completo:</label>
+                      <input
+                        type="text"
+                        value={customNameInput}
+                        onChange={(e) => setCustomNameInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Correo electrónico:</label>
+                      <input
+                        type="email"
+                        value={customEmailInput}
+                        onChange={(e) => setCustomEmailInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Teléfono / WhatsApp:</label>
+                      <input
+                        type="tel"
+                        value={customPhoneInput}
+                        onChange={(e) => setCustomPhoneInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updatePublicUserProfile({
-                        name: customNameInput.trim() || userDisplayName,
-                        email: customEmailInput.trim(),
-                        phone: customPhoneInput.trim(),
-                      });
-                      setUserDataSavedFeedback(true);
-                      setTimeout(() => setUserDataSavedFeedback(false), 2500);
-                    }}
-                    className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
-                  >
-                    Guardar Datos de Contacto
-                  </button>
-                  {userDataSavedFeedback && (
-                    <span className="text-xs font-bold text-emerald-400 animate-in fade-in">
-                      ✓ Datos personales validados y guardados
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePublicUserProfile({
+                          name: customNameInput.trim() || userDisplayName,
+                          email: customEmailInput.trim(),
+                          phone: customPhoneInput.trim(),
+                        });
+                        setUserDataSavedFeedback(true);
+                        setTimeout(() => setUserDataSavedFeedback(false), 2500);
+                      }}
+                      className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
+                    >
+                      Guardar Datos de Contacto
+                    </button>
+                    {userDataSavedFeedback && (
+                      <span className="text-xs font-bold text-emerald-400 animate-in fade-in">
+                        ✓ Datos personales validados y guardados
+                      </span>
+                    )}
+                  </div>
                 </div>
+                )}
               </div>
 
               {/* PASO 2: GÉNEROS MUSICALES FAVORITOS */}
               <div
                 id="spec-step-generos"
-                className={`${stepCardClass(genresDone, nextSpectatorStepId === 'spec-step-generos')} space-y-3`}
+                className={stepCardClass(genresDone, nextSpectatorStepId === 'spec-step-generos')}
               >
-                <CreationStepHeader
-                  step={2}
-                  title="Géneros musicales favoritos"
-                  tooltip="Elegí la música que te gusta para mostrarte mejores shows."
-                  illustration={<VinylHeartIllustration className="w-7 h-7" />}
-                  hint={`${selectedGenres.length} seleccionado${selectedGenres.length === 1 ? '' : 's'}`}
-                  completed={genresDone}
-                  isNext={nextSpectatorStepId === 'spec-step-generos'}
-                />
-                <div className="flex flex-wrap gap-2">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  data-testid="accordion-spec-step-generos"
+                  aria-expanded={expandedStepId === 'spec-step-generos'}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    toggleSpectatorStep('spec-step-generos');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSpectatorStep('spec-step-generos');
+                    }
+                  }}
+                  className="w-full p-4 flex items-center justify-between gap-2 text-left hover:bg-slate-900/40 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1">
+                    <CreationStepHeader
+                      step={2}
+                      title="Géneros musicales favoritos"
+                      tooltip="Elegí la música que te gusta para mostrarte mejores shows."
+                      illustration={<VinylHeartIllustration className="w-7 h-7" />}
+                      hint={`${selectedGenres.length} seleccionado${selectedGenres.length === 1 ? '' : 's'}`}
+                      completed={genresDone}
+                      isNext={nextSpectatorStepId === 'spec-step-generos'}
+                    />
+                  </div>
+                  <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                    {expandedStepId === 'spec-step-generos' ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </span>
+                </div>
+                {expandedStepId === 'spec-step-generos' && (
+                <div className="px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2">
                   {allGenres.map((g) => {
                     const isSelected = selectedGenres.includes(g);
                     return (
@@ -1722,23 +1970,52 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     );
                   })}
                 </div>
+                )}
               </div>
 
               {/* PASO 3: BARRIOS PORTEÑOS DE INTERÉS */}
               <div
                 id="spec-step-barrios"
-                className={`${stepCardClass(hoodsDone, nextSpectatorStepId === 'spec-step-barrios')} space-y-3`}
+                className={stepCardClass(hoodsDone, nextSpectatorStepId === 'spec-step-barrios')}
               >
-                <CreationStepHeader
-                  step={3}
-                  title="Barrios de interés"
-                  tooltip="Seleccioná tus zonas favoritas de Buenos Aires."
-                  illustration={<LocationStageIllustration className="w-7 h-7" />}
-                  hint={`${selectedHoods.length} seleccionado${selectedHoods.length === 1 ? '' : 's'}`}
-                  completed={hoodsDone}
-                  isNext={nextSpectatorStepId === 'spec-step-barrios'}
-                />
-                <div className="flex flex-wrap gap-2">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  data-testid="accordion-spec-step-barrios"
+                  aria-expanded={expandedStepId === 'spec-step-barrios'}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    toggleSpectatorStep('spec-step-barrios');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSpectatorStep('spec-step-barrios');
+                    }
+                  }}
+                  className="w-full p-4 flex items-center justify-between gap-2 text-left hover:bg-slate-900/40 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1">
+                    <CreationStepHeader
+                      step={3}
+                      title="Barrios de interés"
+                      tooltip="Seleccioná tus zonas favoritas de Buenos Aires."
+                      illustration={<LocationStageIllustration className="w-7 h-7" />}
+                      hint={`${selectedHoods.length} seleccionado${selectedHoods.length === 1 ? '' : 's'}`}
+                      completed={hoodsDone}
+                      isNext={nextSpectatorStepId === 'spec-step-barrios'}
+                    />
+                  </div>
+                  <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                    {expandedStepId === 'spec-step-barrios' ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </span>
+                </div>
+                {expandedStepId === 'spec-step-barrios' && (
+                <div className="px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2">
                   {allHoods.map((h) => {
                     const isSelected = selectedHoods.includes(h);
                     return (
@@ -1757,6 +2034,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     );
                   })}
                 </div>
+                )}
               </div>
 
               {/* NOTIFICACIONES PUSH PWA */}

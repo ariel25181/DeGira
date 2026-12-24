@@ -15,9 +15,11 @@ import {
   ImagePlus,
   RotateCcw,
   Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { UserRole } from '../../types/index.ts';
 import { readImageFilesAsDataUrls } from '../../utils/captureScreenshot.ts';
+import { useApp } from '../../context/AppContext.tsx';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -56,6 +58,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  const { eventProposals, clearAllEvents } = useApp();
+  const [confirmClearEvents, setConfirmClearEvents] = useState(false);
+  const [isClearingEvents, setIsClearingEvents] = useState(false);
+  const [clearEventsResult, setClearEventsResult] = useState<string | null>(null);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -521,6 +527,86 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
               </div>
             </form>
           )}
+
+          {/* Discreet test events cleanup tool */}
+          <div className="mt-4 pt-3.5 border-t border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                  <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span>Limpiar eventos de prueba ({eventProposals.length})</span>
+                </p>
+                <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
+                  Borra todos los eventos, postulaciones y reservas creadas. Conserva todos tus locales y Mi Alta & Cobro.
+                </p>
+              </div>
+              {!confirmClearEvents && (
+                <button
+                  type="button"
+                  data-testid="open-clear-events-confirm"
+                  disabled={eventProposals.length === 0 || isClearingEvents}
+                  onClick={() => {
+                    setConfirmClearEvents(true);
+                    setClearEventsResult(null);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-rose-300 text-[11px] font-bold disabled:opacity-40 shrink-0 transition-colors"
+                >
+                  Borrar eventos
+                </button>
+              )}
+            </div>
+
+            {confirmClearEvents && (
+              <div
+                data-testid="clear-events-confirm-panel"
+                className="p-3 rounded-xl bg-rose-950/35 border border-rose-500/35 space-y-2"
+              >
+                <p className="text-[11px] text-rose-200 font-semibold flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                  <span>
+                    ¿Confirmás borrar los {eventProposals.length} eventos de prueba de todas las cuentas de anfitrión? Tus locales y datos de cobro NO se borran.
+                  </span>
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="confirm-clear-events-btn"
+                    disabled={isClearingEvents}
+                    onClick={async () => {
+                      setIsClearingEvents(true);
+                      const res = await clearAllEvents();
+                      setIsClearingEvents(false);
+                      setConfirmClearEvents(false);
+                      setClearEventsResult(
+                        res.ok
+                          ? `Listo: se borraron ${res.count} evento${res.count === 1 ? '' : 's'}. Tus locales y Mi Alta & Cobro quedaron intactos.`
+                          : 'Se limpiaron localmente, pero hubo un error al borrar algunos documentos en la nube.'
+                      );
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] disabled:opacity-50"
+                  >
+                    {isClearingEvents ? 'Borrando...' : 'Sí, borrar todos los eventos'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearEvents(false)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[11px]"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {clearEventsResult && (
+              <p
+                data-testid="clear-events-result"
+                className="text-[11px] text-emerald-300 font-semibold bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-2.5 py-1.5"
+              >
+                {clearEventsResult}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>

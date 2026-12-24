@@ -1854,6 +1854,63 @@ export async function clearCloudWorkspace(uid: string): Promise<void> {
   ]);
 }
 
+export async function clearHostEventsFromCloud(uid: string): Promise<{
+  deletedEvents: number;
+  deletedBids: number;
+  deletedReservations: number;
+}> {
+  const isDeletableEvent = (data: Record<string, any>) =>
+    data.ownerUid === uid || isPreBlankSlateDoc(data) || data.visibility === 'public';
+
+  const countAndDelete = async (
+    q: ReturnType<typeof query>,
+    predicate: (data: Record<string, any>) => boolean
+  ): Promise<number> => {
+    let deleted = 0;
+    try {
+      const snap = await getDocs(q);
+      for (const d of snap.docs) {
+        const data = d.data() as Record<string, any>;
+        if (!predicate(data)) continue;
+        try {
+          await deleteDoc(d.ref);
+          deleted += 1;
+        } catch {
+          // ignore permission-denied docs owned by someone else
+        }
+      }
+    } catch {
+      // ignore query errors
+    }
+    return deleted;
+  };
+
+  const [deletedEvents, deletedBids, resByOwner, resByVenueOwner] = await Promise.all([
+    countAndDelete(
+      query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
+      isDeletableEvent
+    ),
+    countAndDelete(
+      query(collection(db, 'slotBids'), where('visibility', '==', 'public')),
+      isDeletableEvent
+    ),
+    countAndDelete(
+      query(collection(db, 'publicEventReservations'), where('ownerUid', '==', uid)),
+      () => true
+    ),
+    countAndDelete(
+      query(collection(db, 'publicEventReservations'), where('venueOwnerUid', '==', uid)),
+      () => true
+    ),
+  ]);
+
+  return {
+    deletedEvents,
+    deletedBids,
+    deletedReservations: resByOwner + resByVenueOwner,
+  };
+}
+
 export function mergeByIdWithCloudPriority<T extends { id: string; createdAt?: string }>(
   localItems: T[],
   cloudItems: T[]

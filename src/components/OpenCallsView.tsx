@@ -191,9 +191,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [editingPhotoUrl, setEditingPhotoUrl] = useState<string>('');
   const [editingPhotoError, setEditingPhotoError] = useState<string | null>(null);
 
-  // Expandable proposal details (Bar defaults to expanded so postulations appear directly inside each event)
+  // Expandable proposal details (Host and Musician both default to collapsed for scannable lists)
   const [expandedProposalId, setExpandedProposalId] = useState<string | null>(null);
-  const [collapsedBarProposalIds, setCollapsedBarProposalIds] = useState<Record<string, boolean>>({});
+  const [expandedBarProposalIds, setExpandedBarProposalIds] = useState<Record<string, boolean>>({});
 
   // Cascading status & event filters for bar & musician
   const [barStatusFilter, setBarStatusFilter] = useState<'todos' | EventDisplayState>('todos');
@@ -225,7 +225,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setEditingPhotoEventId(null);
     setEditingPhotoError(null);
     setEditingEvent(null);
-    setCollapsedBarProposalIds({});
+    setExpandedBarProposalIds({});
     setBarStatusFilter('todos');
     setBarEventFilter('todos');
     setMusicianVenueFilter('todos');
@@ -351,7 +351,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
   const toggleExpand = (id: string) => {
     if (role === 'bar') {
-      setCollapsedBarProposalIds((prev) => ({ ...prev, [id]: !prev[id] }));
+      setExpandedBarProposalIds((prev) => ({ ...prev, [id]: !prev[id] }));
     } else {
       setExpandedProposalId((prev) => (prev === id ? null : id));
     }
@@ -874,7 +874,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
         const renderProposalCard = (proposal: EventProposal) => {
           const isExpanded =
             role === 'bar'
-              ? !collapsedBarProposalIds[proposal.id]
+              ? Boolean(expandedBarProposalIds[proposal.id])
               : expandedProposalId === proposal.id;
             const effectiveStatus = getEffectiveEventStatus(proposal);
             const pendingReviewItem = pendingReviewByEventId.get(proposal.id);
@@ -882,6 +882,41 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
             const isCancelled = effectiveStatus === 'cancelada';
             const isReadOnly = isArchived || isCancelled;
             const eventLastAction = getEventLastActionInfo(proposal, slotBids);
+            const entryMode =
+              proposal.publicEntryMode ||
+              (proposal.cachetType === 'a_la_gorra'
+                ? 'a_la_gorra'
+                : Number(proposal.ticketPriceARS || 0) === 0
+                ? 'gratuita'
+                : 'paga');
+            const ticketLabel =
+              entryMode === 'a_la_gorra'
+                ? 'A la gorra'
+                : entryMode === 'gratuita' || Number(proposal.ticketPriceARS || 0) === 0
+                ? 'Gratuita ($ 0)'
+                : `Entrada ${formatARS(Number(proposal.ticketPriceARS))}`;
+            const statusShortLabel =
+              effectiveStatus === 'propuesta'
+                ? 'Propuesta'
+                : effectiveStatus === 'para_publicar'
+                ? 'Lista'
+                : effectiveStatus === 'publicada'
+                ? 'Publicada'
+                : effectiveStatus === 'agotada'
+                ? 'Agotada'
+                : effectiveStatus === 'archivado'
+                ? 'Archivado'
+                : 'Cancelada';
+            const statusPillClass =
+              effectiveStatus === 'publicada'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : effectiveStatus === 'para_publicar'
+                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                : effectiveStatus === 'agotada' || effectiveStatus === 'cancelada'
+                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                : effectiveStatus === 'archivado'
+                ? 'bg-slate-800 text-slate-300 border-slate-700'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
 
             const proposalBids = slotBids.filter(
               (b) =>
@@ -906,12 +941,73 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                 data-testid={`event-card-${proposal.id}`}
                 className={`border rounded-2xl overflow-hidden shadow-lg transition-all space-y-0 ${
                   isReadOnly
-                    ? 'bg-slate-900 border-slate-800 opacity-85'
+                    ? 'bg-slate-900 border-slate-800 opacity-90'
                     : 'bg-slate-900 border-slate-800 hover:border-amber-500/40'
                 }`}
               >
-                {/* Header */}
-                <div className="p-4 sm:p-5 space-y-3">
+                {/* Host Compact Summary Toggle Row (collapsed by default) */}
+                {role === 'bar' && (
+                  <button
+                    type="button"
+                    data-testid={`bar-event-summary-${proposal.id}`}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleExpand(proposal.id)}
+                    className="w-full p-3.5 sm:px-5 sm:py-3.5 flex items-center gap-3 text-left hover:bg-slate-800/40 transition-colors"
+                  >
+                    <img
+                      src={resolveEventPhotoUrl(proposal.venuePhoto, DEFAULT_EVENT_PHOTO)}
+                      alt={proposal.venueName}
+                      className="w-10 h-10 rounded-xl object-cover border border-slate-700 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-white text-sm leading-snug truncate">
+                          {proposal.title}
+                        </span>
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase border shrink-0 ${statusPillClass}`}
+                        >
+                          {statusShortLabel}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300">
+                        <span className="font-mono font-bold text-amber-400">
+                          {proposal.eventCode}
+                        </span>
+                        <span className="text-slate-600">•</span>
+                        <span className="whitespace-nowrap">
+                          {formatDateBA(proposal.date)} · {proposal.startTime} hs
+                        </span>
+                        <span className="text-slate-600">•</span>
+                        <span
+                          data-testid={`event-summary-price-${proposal.id}`}
+                          className="font-bold text-emerald-300 whitespace-nowrap"
+                        >
+                          {ticketLabel}
+                        </span>
+                        {!proposal.isDirectEvent && proposalBids.length > 0 && (
+                          <>
+                            <span className="text-slate-600">•</span>
+                            <span className="text-amber-300 font-semibold whitespace-nowrap">
+                              {proposalBids.length} postul.
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <span className="w-7 h-7 rounded-lg bg-slate-950/70 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </span>
+                  </button>
+                )}
+
+                {/* Header & Full Body (always visible for non-bar, expandable for bar) */}
+                {(role !== 'bar' || isExpanded) && (
+                <div className={`p-4 sm:p-5 space-y-3 ${role === 'bar' ? 'border-t border-slate-800/80' : ''}`}>
                   <div className="flex flex-col-reverse gap-2.5">
                     <div className="flex items-start space-x-3 min-w-0 flex-1 w-full">
                       <img
@@ -1145,8 +1241,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </div>
                   )}
 
-                  {/* Date, Capacity & Global Cachet */}
-                  <div className="grid grid-cols-3 gap-2 p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
+                  {/* Date, Capacity, Ticket Price & Global Cachet */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-xs">
                     <div>
                       <span className="text-slate-400 text-[10px] uppercase font-semibold block">Fecha</span>
                       <strong className="text-white">{formatDateBA(proposal.date)}</strong>
@@ -1163,6 +1259,15 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           <span className="text-slate-400 font-semibold"> / {proposal.totalCapacity} pers.</span>
                         </strong>
                       )}
+                    </div>
+                    <div>
+                      <span className="text-slate-400 text-[10px] uppercase font-semibold block">Entrada (Público)</span>
+                      <strong
+                        data-testid={`event-card-ticket-price-${proposal.id}`}
+                        className="text-cyan-300 font-extrabold"
+                      >
+                        {ticketLabel}
+                      </strong>
                     </div>
                     <div>
                       <span className="text-slate-400 text-[10px] uppercase font-semibold block">Remuneración</span>
@@ -2066,7 +2171,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     )}
 
                   {/* Toggle expand to see bids & negotiation (disabled on Direct Events) */}
-                  {!proposal.isDirectEvent && (
+                  {role !== 'bar' && !proposal.isDirectEvent && (
                     proposalBids.length > 0 ? (
                       <div className="pt-2">
                         <button
@@ -2076,21 +2181,19 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
                         >
                           <Users className="w-3.5 h-3.5" />
-                          <span>
-                            {role === 'bar'
-                              ? `Postulaciones y Negociaciones (${proposalBids.length})`
-                              : `Ver Negociaciones de Músicos (${proposalBids.length})`}
-                          </span>
+                          <span>{`Ver Negociaciones de Músicos (${proposalBids.length})`}</span>
                           {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                         </button>
                       </div>
-                    ) : role === 'bar' ? (
-                      <div className="pt-2 text-[11px] text-slate-400">
-                        Sin postulaciones de músicos para este evento por ahora.
-                      </div>
                     ) : null
                   )}
+                  {role === 'bar' && !proposal.isDirectEvent && proposalBids.length === 0 && (
+                    <div className="pt-2 text-[11px] text-slate-400">
+                      Sin postulaciones de músicos para este evento por ahora.
+                    </div>
+                  )}
                 </div>
+                )}
 
                 {/* Expanded Section: Slot Bids Grouped by Status under this Event */}
                 {!proposal.isDirectEvent && isExpanded && proposalBids.length > 0 && (() => {
