@@ -36,6 +36,7 @@ import {
   Pencil,
   Camera,
   QrCode,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { CachetMode, EventProposal, EventSlot, MusicianSlotBid } from '../types/index.ts';
@@ -141,6 +142,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     updateEventDemoLinks,
     updateEventPhoto,
     cancelEventProposal,
+    reopenEventProposal,
     convertBarDirectEventToCall,
     sendAdminUrgency,
     respondToSlotBid,
@@ -151,6 +153,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
   const [viewMode, setViewMode] = useState<'bar_calls' | 'musician_opps'>('bar_calls');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<EventProposal | null>(null);
   const [isCreateDirectMusicianModalOpen, setIsCreateDirectMusicianModalOpen] = useState(false);
   const [isCreateOpportunityModalOpen, setIsCreateOpportunityModalOpen] = useState(false);
   const [prefillOpportunityDraft, setPrefillOpportunityDraft] = useState<OpportunityPrefillDraft | null>(null);
@@ -221,6 +224,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setUrgencyError(null);
     setEditingPhotoEventId(null);
     setEditingPhotoError(null);
+    setEditingEvent(null);
     setCollapsedBarProposalIds({});
     setBarStatusFilter('todos');
     setBarEventFilter('todos');
@@ -925,30 +929,43 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           >
                             {proposal.title}
                           </h3>
-                          {canActorEditEventPhoto({
-                            event: proposal,
-                            role,
-                            venueId: currentVenue?.id,
-                            musicianId: resolvedViewerMusicianId,
-                            nowMs: nowTickMs,
-                          }) &&
-                            editingPhotoEventId !== proposal.id && (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {role === 'bar' && !isArchived && (
                               <button
                                 type="button"
-                                data-testid={`edit-event-photo-btn-${proposal.id}`}
-                                onClick={() => {
-                                  setEditingPhotoEventId(proposal.id);
-                                  setEditingPhotoUrl(
-                                    resolveEventPhotoUrl(proposal.venuePhoto, DEFAULT_EVENT_PHOTO)
-                                  );
-                                  setEditingPhotoError(null);
-                                }}
-                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
+                                data-testid={`edit-event-btn-${proposal.id}`}
+                                onClick={() => setEditingEvent(proposal)}
+                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
                               >
-                                <Camera className="w-3 h-3 shrink-0" />
-                                <span>Cambiar foto</span>
+                                <Pencil className="w-3 h-3 shrink-0" />
+                                <span>{isCancelled ? 'Editar y reabrir' : 'Editar'}</span>
                               </button>
                             )}
+                            {canActorEditEventPhoto({
+                              event: proposal,
+                              role,
+                              venueId: currentVenue?.id,
+                              musicianId: resolvedViewerMusicianId,
+                              nowMs: nowTickMs,
+                            }) &&
+                              editingPhotoEventId !== proposal.id && (
+                                <button
+                                  type="button"
+                                  data-testid={`edit-event-photo-btn-${proposal.id}`}
+                                  onClick={() => {
+                                    setEditingPhotoEventId(proposal.id);
+                                    setEditingPhotoUrl(
+                                      resolveEventPhotoUrl(proposal.venuePhoto, DEFAULT_EVENT_PHOTO)
+                                    );
+                                    setEditingPhotoError(null);
+                                  }}
+                                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
+                                >
+                                  <Camera className="w-3 h-3 shrink-0" />
+                                  <span>Cambiar foto</span>
+                                </button>
+                              )}
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center text-xs text-slate-400 gap-x-2 gap-y-0.5 mt-0.5 min-w-0">
                           <span className="inline-flex items-center space-x-1 min-w-0">
@@ -1033,7 +1050,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                           ? 'Agotada'
                           : effectiveStatus === 'archivado'
                           ? 'Archivado • Solo lectura'
-                          : 'Cancelada • Solo lectura'}
+                          : role === 'bar'
+                          ? 'Cancelada • Podés reabrir'
+                          : 'Cancelada'}
                       </span>
                     </div>
                   </div>
@@ -1177,17 +1196,29 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Read-Only Banner for Archived / Cancelled Events */}
+                  {/* Read-Only / Reopen Banner for Archived / Cancelled Events */}
                   {isReadOnly && (
                     <div
                       data-testid={`event-readonly-banner-${proposal.id}`}
-                      className="px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-2"
+                      className={`px-3 py-2.5 rounded-xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+                        isCancelled && role === 'bar' && !isArchived
+                          ? 'bg-amber-950/30 border-amber-500/35 text-amber-200'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                      }`}
                     >
-                      <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>
-                        {isArchived
-                          ? 'Evento finalizado y archivado — visible en modo solo lectura para todos los perfiles.'
-                          : 'Evento cancelado por el anfitrión — visible en modo solo lectura.'}
+                      <span className="flex items-center gap-2 min-w-0">
+                        {isCancelled && role === 'bar' && !isArchived ? (
+                          <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        )}
+                        <span>
+                          {isArchived
+                            ? 'Evento finalizado y archivado — visible en modo solo lectura para todos los perfiles.'
+                            : role === 'bar'
+                            ? 'Evento cancelado. Podés volverlo a Propuesta para editar sus datos o publicarlo nuevamente.'
+                            : 'Evento cancelado por el anfitrión.'}
+                        </span>
                       </span>
                     </div>
                   )}
@@ -1525,8 +1556,49 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                             <span>Borderaux & Balance</span>
                           </button>
 
+                          {isCancelled && !isArchived && (
+                            <>
+                              <button
+                                type="button"
+                                data-testid={`bar-reopen-event-${proposal.id}`}
+                                onClick={() => {
+                                  const res = reopenEventProposal(proposal.id);
+                                  setCancelFeedback(
+                                    res.message ||
+                                      (res.ok
+                                        ? `"${proposal.title}" volvió a Propuesta.`
+                                        : 'No se pudo reabrir el evento.')
+                                  );
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center gap-1.5"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Volver a propuesta</span>
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`bar-edit-cancelled-event-${proposal.id}`}
+                                onClick={() => setEditingEvent(proposal)}
+                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 text-xs font-bold transition-colors flex items-center gap-1.5"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>Editar evento</span>
+                              </button>
+                            </>
+                          )}
+
                           {!isReadOnly && (
                             <>
+                              <button
+                                type="button"
+                                data-testid={`bar-edit-event-${proposal.id}`}
+                                onClick={() => setEditingEvent(proposal)}
+                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold transition-colors flex items-center gap-1.5"
+                              >
+                                <Pencil className="w-3.5 h-3.5 text-amber-400" />
+                                <span>Editar</span>
+                              </button>
+
                               {!proposal.isDirectEvent && effectiveStatus === 'propuesta' && hasAtLeastOneSlotCovered && (
                                 <button
                                   type="button"
@@ -1552,10 +1624,12 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                               {effectiveStatus === 'publicada' && (
                                 <button
                                   type="button"
+                                  data-testid={`bar-pause-event-${proposal.id}`}
                                   onClick={() => updateEventProposal(proposal.id, { status: 'propuesta' })}
-                                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors"
+                                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors flex items-center gap-1"
                                 >
-                                  Pausar / Volver a Propuesta
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Volver a propuesta</span>
                                 </button>
                               )}
 
@@ -1824,6 +1898,25 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 >
                                   <QrCode className="w-3.5 h-3.5" />
                                   <span>Control de Puerta QR</span>
+                                </button>
+                              )}
+                              {isCancelled && !isArchived && (
+                                <button
+                                  type="button"
+                                  data-testid={`musician-reopen-direct-${proposal.id}`}
+                                  onClick={() => {
+                                    const res = reopenEventProposal(proposal.id);
+                                    setCancelFeedback(
+                                      res.message ||
+                                        (res.ok
+                                          ? `"${proposal.title}" volvió a Propuesta.`
+                                          : 'No se pudo reabrir el evento.')
+                                    );
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center gap-1.5"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Volver a propuesta</span>
                                 </button>
                               )}
                               {!isReadOnly && (
@@ -2791,8 +2884,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
       {/* Modals */}
       <CreateEventProposalModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        isOpen={isCreateModalOpen || Boolean(editingEvent)}
+        editingEvent={editingEvent}
+        onSaved={(message) => setCancelFeedback(message)}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setEditingEvent(null);
+        }}
       />
 
       <CreateDirectMusicianEventModal

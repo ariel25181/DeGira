@@ -700,7 +700,6 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidId(eventId)
         && isValidEventProposal(incoming())
-        && existing().status != 'cancelada'
         && incoming().id == existing().id
         && incoming().venueId == existing().venueId
         && incoming().ownerUid == existing().ownerUid
@@ -708,13 +707,19 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == existing().createdAtTimestamp
         && incoming().updatedAtTimestamp == request.time
         && (
-          // Action 1: Bar Owner or shared test Bar Account manages active event (including archiving/cancelling, post-show & invoices)
+          // Action 1: Bar Owner or shared test Bar Account manages event (edit details, publish/pause, cancel, reopen cancelled->propuesta, post-show & invoices)
           (
             existing().status != 'archivado'
+            && (existing().status != 'cancelada' || incoming().status in ['propuesta', 'cancelada'])
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'slots', 'status', 'isDirectEvent', 'venuePhoto', 'demoLinks', 'remainingCapacity', 'cachetPaid', 'cachetPaidAt',
-              'feedbackSentAt', 'cancelledAt', 'refundsARS', 'cancellationPolicy', 'mpEscrowCustody',
+              'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
+              'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
+              'directEventType', 'directLineupDescription', 'directPaymentSummary',
+              'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'rider',
+              'platformFeePercent', 'mpEscrowCustody',
+              'slots', 'status', 'isDirectEvent', 'venuePhoto', 'demoLinks', 'cachetPaid', 'cachetPaidAt',
+              'feedbackSentAt', 'cancelledAt', 'refundsARS', 'cancellationPolicy',
               'postShowConfirmation', 'barInvoices', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])
@@ -735,6 +740,7 @@ service cloud.firestore {
           // Action 2: Musician bid/retract syncs slot negotiation status, or musician creator publishes/pauses their confirmed originType == 'musico' event
           (
             existing().status != 'archivado'
+            && existing().status != 'cancelada'
             && existing().get('isDirectEvent', false) != true
             && (
               (existing().status in ['propuesta', 'para_publicar'] && incoming().status in ['propuesta', 'para_publicar'])
@@ -752,12 +758,13 @@ service cloud.firestore {
             ])
           )
           ||
-          // Action 2b: Musician creator manages their own direct event (publish/pause/cancel)
+          // Action 2b: Musician creator manages their own direct event (publish/pause/cancel/reopen cancelled->propuesta)
           (
             existing().status != 'archivado'
             && existing().get('isDirectEvent', false) == true
             && existing().get('directCreatorRole', '') == 'musico'
             && (existing().ownerUid == request.auth.uid || isDemoMusicianId(existing().get('directCreatorId', '')))
+            && (existing().status != 'cancelada' || incoming().status in ['propuesta', 'cancelada'])
             && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada']
             && incoming().slots.size() == existing().slots.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -769,6 +776,7 @@ service cloud.firestore {
           // Action 2c: Musician creator updates demoLinks / venuePhoto on their confirmed originType == 'musico' event
           (
             existing().status != 'archivado'
+            && existing().status != 'cancelada'
             && existing().originType == 'musico'
             && incoming().status == existing().status
             && incoming().slots == existing().slots

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
+  EventProposal,
   EventSlot,
   MusicGenre,
   NeighborhoodBA,
@@ -69,6 +70,8 @@ import { DEFAULT_CANCELLATION_POLICY, PLATFORM_COMMISSION_PERCENT } from '../../
 interface CreateEventProposalModalProps {
   isOpen: boolean;
   onClose: () => void;
+  editingEvent?: EventProposal | null;
+  onSaved?: (message: string) => void;
 }
 
 const AVAILABLE_GENRES: MusicGenre[] = [
@@ -86,7 +89,10 @@ const AVAILABLE_GENRES: MusicGenre[] = [
 export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> = ({
   isOpen,
   onClose,
+  editingEvent = null,
+  onSaved,
 }) => {
+  const isEditing = Boolean(editingEvent);
   const {
     currentVenue,
     venues,
@@ -96,6 +102,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     userDisplayName,
     saveVenueFiscalProfile,
     createEventProposal,
+    editEventProposalDetails,
     saveVenueRiderTemplate,
     addNewVenue,
   } = useApp();
@@ -185,6 +192,128 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
   useEffect(() => {
     if (!isOpen) return;
+    if (editingEvent) {
+      setSelectedVenueId(editingEvent.venueId);
+      setIsCreatingNewVenue(false);
+      setFormError(null);
+      setConfirmedSteps({});
+      setTitle(editingEvent.title || '');
+      setDate(editingEvent.date || offsetIsoDate(7));
+      setStartTime(editingEvent.startTime || '20:30');
+      setEndTime(editingEvent.endTime || '01:00');
+      setTotalCapacityText(String(editingEvent.totalCapacity || 80));
+      const mode: 'convocatoria' | 'directo' = editingEvent.isDirectEvent ? 'directo' : 'convocatoria';
+      setCreationMode(mode);
+      const terms = editingEvent.agreedEconomicTerms;
+      const inferredRemMode: RemunerationMode =
+        terms?.remunerationMode ||
+        (editingEvent.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
+      setRemunerationMode(inferredRemMode);
+      setCachetType(
+        inferredRemMode === 'a_la_gorra' || editingEvent.cachetType === 'a_la_gorra'
+          ? 'a_la_gorra'
+          : 'fijo'
+      );
+      setBaseCachetText(
+        String(
+          terms?.fixedCachetARS ??
+            (editingEvent.baseCachetARS > 0 ? editingEvent.baseCachetARS : 70000)
+        )
+      );
+      setPercentageRateText(
+        terms?.percentageConfig?.percentage !== undefined &&
+          terms?.percentageConfig?.percentage !== null
+          ? String(terms.percentageConfig.percentage)
+          : '70'
+      );
+      setPercentageBeneficiary(
+        terms?.percentageConfig?.beneficiaryParty === 'bar' ? 'bar' : 'musico'
+      );
+      setCalculationBase(terms?.percentageConfig?.calculationBase || 'ingresos_netos_cargos');
+      setIncludeHatInMixto(Boolean(terms?.hatEnabled && inferredRemMode === 'mixto'));
+      const entryMode: PublicEntryMode =
+        editingEvent.publicEntryMode ||
+        (editingEvent.cachetType === 'a_la_gorra'
+          ? 'a_la_gorra'
+          : Number(editingEvent.ticketPriceARS || 0) === 0
+          ? 'gratuita'
+          : 'paga');
+      setIsFreeEntry(entryMode === 'gratuita');
+      setTicketPriceText(
+        String(
+          entryMode === 'gratuita' || entryMode === 'a_la_gorra'
+            ? 0
+            : editingEvent.ticketPriceARS ?? 8000
+        )
+      );
+      setCancelDaysBeforeText(
+        editingEvent.cancelDaysBefore !== undefined && editingEvent.cancelDaysBefore !== null
+          ? String(editingEvent.cancelDaysBefore)
+          : ''
+      );
+      setSelectedGenres(
+        editingEvent.targetGenres && editingEvent.targetGenres.length > 0
+          ? [...editingEvent.targetGenres]
+          : ['Jazz']
+      );
+      setDirectEventType(editingEvent.directEventType || '');
+      setDirectLineupDescription(editingEvent.directLineupDescription || '');
+      setDirectPublicEntryMode(entryMode);
+      setDirectTicketPriceARS(
+        entryMode === 'gratuita' || entryMode === 'a_la_gorra'
+          ? 0
+          : Number(editingEvent.ticketPriceARS ?? 8000)
+      );
+      setDirectEconomicTerms(
+        terms || {
+          remunerationMode: inferredRemMode,
+          fixedCachetARS: editingEvent.baseCachetARS || 0,
+          hatEnabled: inferredRemMode === 'a_la_gorra',
+          currency: 'ARS',
+        }
+      );
+      setDemoLinks(editingEvent.demoLinks ? [...editingEvent.demoLinks] : []);
+      if (editingEvent.venuePhoto) {
+        setCustomVenuePhoto(editingEvent.venuePhoto);
+        setHasCustomPhoto(true);
+      } else {
+        setCustomVenuePhoto('');
+        setHasCustomPhoto(false);
+      }
+      if (editingEvent.rider) {
+        setStageSize(editingEvent.rider.stageSize || '6x4 metros');
+        setSoundSystem(
+          editingEvent.rider.soundSystem ||
+            'Consola digital 16 canales, 2 cajas activas 1000W'
+        );
+        setMicCountText(String(editingEvent.rider.micCount || 4));
+        setLighting(
+          editingEvent.rider.lighting || 'Tachos LED RGB dimeables y frontales cálidas'
+        );
+        setBackline(
+          Array.isArray(editingEvent.rider.backline)
+            ? editingEvent.rider.backline.join(', ')
+            : ''
+        );
+      }
+      setSlots(
+        editingEvent.slots && editingEvent.slots.length > 0
+          ? editingEvent.slots.map((s) => ({
+              id: s.id,
+              startTime: s.startTime,
+              endTime: s.endTime,
+              requiredMusicians: s.requiredMusicians,
+            }))
+          : [{ id: 'slot-1', startTime: '21:00', endTime: '22:15', requiredMusicians: 2 }]
+      );
+      setEventCancellationPolicy(
+        editingEvent.cancellationPolicy ||
+          venueFiscalProfiles[editingEvent.venueId]?.defaultCancellationPolicy ||
+          DEFAULT_CANCELLATION_POLICY
+      );
+      return;
+    }
+
     const hasExisting = barOwnedVenues.length > 0;
     if (hasExisting) {
       setSelectedVenueId(currentVenue?.id || barOwnedVenues[0]?.id || '');
@@ -193,6 +322,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       setSelectedVenueId('');
       setIsCreatingNewVenue(true);
     }
+    setTitle('');
     setFormError(null);
     setConfirmedSteps({});
     setCancelDaysBeforeText('');
@@ -231,7 +361,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       (initVenueId && venueFiscalProfiles[initVenueId]?.defaultCancellationPolicy) ||
         DEFAULT_CANCELLATION_POLICY
     );
-  }, [isOpen, currentVenue?.id, barOwnedVenues.length, userDisplayName]);
+  }, [isOpen, editingEvent?.id, currentVenue?.id, barOwnedVenues.length, userDisplayName]);
 
   if (!isOpen) return null;
 
@@ -430,6 +560,58 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         publicEntryMode: effectiveDirectEntryMode,
         ticketPriceARS: effectiveDirectTicketPrice,
       });
+
+      if (editingEvent) {
+        const res = editEventProposalDetails(editingEvent.id, {
+          venuePhoto: photoValidation.sanitized,
+          title: title.trim() || `${directEventType.trim()} en ${activeVenue.name}`,
+          date,
+          startTime,
+          endTime,
+          totalCapacity: parsedCapacity,
+          baseCachetARS: directBaseCachet,
+          cachetType: directCachetType,
+          publicEntryMode: effectiveDirectEntryMode,
+          agreedEconomicTerms: sanitizedDirectTerms,
+          isDirectEvent: true,
+          directEventType: directEventType.trim(),
+          directLineupDescription: directLineupDescription.trim(),
+          directPaymentSummary,
+          demoLinks: demoValidation.sanitized,
+          ticketPriceARS: effectiveDirectTicketPrice,
+          cancellationPolicy:
+            fiscalForGate?.defaultCancellationPolicy || eventCancellationPolicy,
+          platformFeePercent: PLATFORM_COMMISSION_PERCENT,
+          mpEscrowCustody: effectiveDirectEntryMode === 'paga' && effectiveDirectTicketPrice > 0,
+          ...(parsedDirectCancelDays !== undefined ? { cancelDaysBefore: parsedDirectCancelDays } : {}),
+          clearCancelDaysBefore: parsedDirectCancelDays === undefined,
+          targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Jazz'],
+          slots: [
+            {
+              id: editingEvent.slots?.[0]?.id || 'slot-1',
+              startTime,
+              endTime,
+              requiredMusicians: 1,
+              status: 'libre',
+            },
+          ],
+          rider: activeVenue.defaultRiderTemplate || {
+            stageSize,
+            soundSystem,
+            micCount: Math.max(1, Number(micCountText) || 4),
+            backline: backline.split(',').map((s) => s.trim()),
+            lighting,
+          },
+          reopenToProposal: editingEvent.status === 'cancelada',
+        });
+        if (!res.ok) {
+          setFormError(res.message || 'No se pudieron guardar los cambios.');
+          return;
+        }
+        onSaved?.(res.message || 'Evento actualizado.');
+        onClose();
+        return;
+      }
 
       createEventProposal({
         venueId: activeVenue.id,
@@ -645,6 +827,62 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       saveVenueRiderTemplate(activeVenue.id, newRider);
     }
 
+    if (editingEvent) {
+      const existingSlotsById = new Map((editingEvent.slots || []).map((s) => [s.id, s]));
+      const mergedSlots: EventSlot[] = slots.map((s) => {
+        const prev = existingSlotsById.get(s.id);
+        if (prev && editingEvent.status !== 'cancelada') {
+          return {
+            ...prev,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            requiredMusicians: s.requiredMusicians,
+          };
+        }
+        return {
+          id: s.id,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          requiredMusicians: s.requiredMusicians,
+          status: 'libre',
+        };
+      });
+
+      const res = editEventProposalDetails(editingEvent.id, {
+        venuePhoto: photoValidation.sanitized,
+        title: title.trim() || `Noche Musical en ${activeVenue.name}`,
+        date,
+        startTime,
+        endTime,
+        totalCapacity: parsedCapacity,
+        baseCachetARS: parsedBaseCachet,
+        cachetType: effectiveCachetType,
+        publicEntryMode,
+        agreedEconomicTerms,
+        isDirectEvent: false,
+        demoLinks: demoValidation.sanitized,
+        ticketPriceARS: parsedTicketPrice,
+        cancellationPolicy:
+          venueFiscalProfiles[activeVenue.id]?.defaultCancellationPolicy ||
+          eventCancellationPolicy,
+        platformFeePercent: PLATFORM_COMMISSION_PERCENT,
+        mpEscrowCustody: publicEntryMode === 'paga' && parsedTicketPrice > 0,
+        ...(parsedCancelDays !== undefined ? { cancelDaysBefore: parsedCancelDays } : {}),
+        clearCancelDaysBefore: parsedCancelDays === undefined,
+        targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Jazz'],
+        slots: mergedSlots,
+        rider: newRider,
+        reopenToProposal: editingEvent.status === 'cancelada',
+      });
+      if (!res.ok) {
+        setFormError(res.message || 'No se pudieron guardar los cambios.');
+        return;
+      }
+      onSaved?.(res.message || 'Evento actualizado.');
+      onClose();
+      return;
+    }
+
     createEventProposal({
       venueId: activeVenue.id,
       venueName: activeVenue.name,
@@ -753,7 +991,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
           <div className="min-w-0 flex-1">
             <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
-              Crear evento
+              {isEditing
+                ? editingEvent?.status === 'cancelada'
+                  ? 'Editar y volver a propuesta'
+                  : 'Editar evento'
+                : 'Crear evento'}
             </h3>
             <p className="text-[11px] text-slate-400 truncate">
               {isCreatingNewVenue
@@ -762,6 +1004,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   currentVenue?.name ||
                   'Seleccioná un local'}{' '}
               • {creationMode === 'directo' ? 'Cartelera directa' : 'Propuesta'}
+              {isEditing && editingEvent?.eventCode ? ` • ${editingEvent.eventCode}` : ''}
             </p>
           </div>
         </div>
@@ -916,15 +1159,19 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </button>
               <button
                 type="button"
+                disabled={isEditing}
                 aria-pressed={isCreatingNewVenue}
                 onClick={() => {
+                  if (isEditing) return;
                   setIsCreatingNewVenue(true);
                   markConfirmed('bar-event-step-2');
                 }}
-                className={`group w-full min-h-[60px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
-                  isCreatingNewVenue
-                    ? 'bg-gradient-to-br from-amber-500/20 to-slate-900 border-amber-400/70 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25'
-                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200'
+                className={`group w-full min-h-[60px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
+                  isEditing
+                    ? 'bg-slate-900 text-slate-500 border-slate-800 opacity-50 cursor-not-allowed'
+                    : isCreatingNewVenue
+                    ? 'bg-gradient-to-br from-amber-500/20 to-slate-900 border-amber-400/70 text-white shadow-md shadow-amber-500/15 ring-1 ring-inset ring-amber-400/25 active:scale-[0.985]'
+                    : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700/80 hover:border-amber-500/45 text-slate-200 active:scale-[0.985]'
                 }`}
               >
                 <div className="w-11 h-11 rounded-xl bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0">
@@ -935,7 +1182,9 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                     Registrar nuevo local
                   </div>
                   <div className="text-[11px] text-slate-400 mt-0.5">
-                    Cargá un nuevo espacio con sus datos.
+                    {isEditing
+                      ? 'El local no cambia al editar un evento existente.'
+                      : 'Cargá un nuevo espacio con sus datos.'}
                   </div>
                 </div>
                 {isCreatingNewVenue && (
@@ -948,14 +1197,18 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
             {!isCreatingNewVenue ? (
               <div className="pt-1">
-                <label className="block text-[11px] text-slate-400 mb-1">Seleccionar sala:</label>
+                <label className="block text-[11px] text-slate-400 mb-1">
+                  {isEditing ? 'Sala asignada (fija al editar):' : 'Seleccionar sala:'}
+                </label>
                 <select
                   value={selectedVenueId}
+                  disabled={isEditing}
                   onChange={(e) => {
+                    if (isEditing) return;
                     setSelectedVenueId(e.target.value);
                     markConfirmed('bar-event-step-2');
                   }}
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs font-semibold focus:border-amber-500 outline-none"
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs font-semibold focus:border-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {barOwnedVenues.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -1966,7 +2219,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   <CreateEventIllustration className="w-6 h-6" />
                 )}
               </div>
-              <span>{creationMode === 'directo' ? 'Publicar Directo en Cartelera' : 'Crear Propuesta de Evento'}</span>
+              <span>
+                {isEditing
+                  ? editingEvent?.status === 'cancelada'
+                    ? 'Guardar y volver a Propuesta'
+                    : 'Guardar cambios del evento'
+                  : creationMode === 'directo'
+                  ? 'Publicar Directo en Cartelera'
+                  : 'Crear Propuesta de Evento'}
+              </span>
             </div>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>

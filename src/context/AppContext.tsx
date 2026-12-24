@@ -92,6 +92,7 @@ import {
   applyBidRetractionTransition,
   applyPublishEventTransition,
   applyCancelEventTransition,
+  applyReopenEventTransition,
   getBarCancellationPolicyState,
   getMusicianCancellationPolicyState,
   ADMIN_URGENCY_EMAIL,
@@ -302,6 +303,11 @@ interface AppContextType {
   publishEventProposal: (id: string) => { ok: boolean; message?: string };
   approveAndPublishEvent: (proposalId: string) => void;
   cancelEventProposal: (eventId: string, reason?: string) => { ok: boolean; message?: string };
+  reopenEventProposal: (eventId: string) => { ok: boolean; message?: string };
+  editEventProposalDetails: (
+    eventId: string,
+    updates: Partial<EventProposal> & { reopenToProposal?: boolean; clearCancelDaysBefore?: boolean }
+  ) => { ok: boolean; message?: string };
   convertBarDirectEventToCall: (eventId: string) => { ok: boolean; message?: string };
   sendAdminUrgency: (params: { eventId: string; bidId?: string; reason: string }) => { ok: boolean; message: string };
   addNewVenue: (venueData: Omit<VenueProfile, 'id' | 'rating' | 'reviewCount' | 'reviews' | 'ratingBreakdown'>) => VenueProfile;
@@ -2809,6 +2815,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    if (updates.status === 'propuesta' && target.status === 'cancelada') {
+      reopenEventProposal(id);
+      return;
+    }
+
     const updateKeys = Object.keys(updates) as (keyof EventProposal)[];
     const allowedPostShowKeys = new Set<keyof EventProposal>(['cachetPaid', 'cachetPaidAt', 'feedbackSentAt']);
     const isStrictlyPostShowUpdate =
@@ -4147,6 +4158,230 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ]);
 
     return { ok: true };
+  };
+
+  const reopenEventProposal = (eventId: string): { ok: boolean; message?: string } => {
+    const target = eventProposalsRef.current.find((e) => e.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'Evento no encontrado.' };
+    }
+    const isMusicianDirect = Boolean(
+      target.isDirectEvent && target.directCreatorRole === 'musico'
+    );
+    if (isMusicianDirect) {
+      if (role !== 'musico' || !currentMusician || target.directCreatorId !== currentMusician.id) {
+        return { ok: false, message: 'Solo el músico creador puede reabrir este evento directo.' };
+      }
+    } else {
+      if (role !== 'bar') {
+        return { ok: false, message: 'Solo el anfitrión puede volver este evento a propuesta.' };
+      }
+      if (currentVenue && target.venueId !== currentVenue.id) {
+        return { ok: false, message: 'No podés reabrir un evento de otro anfitrión.' };
+      }
+    }
+
+    const transition = applyReopenEventTransition({
+      eventProposals: eventProposalsRef.current,
+      eventId,
+      actorVenueId: role === 'bar' ? currentVenue?.id : undefined,
+      actorMusicianId: isMusicianDirect ? currentMusician?.id : undefined,
+      actorLabel: isMusicianDirect
+        ? currentMusician?.stageName || target.directLineupDescription || 'Banda / Músico'
+        : currentVenue?.name || target.venueName,
+    });
+    if (!transition.ok) {
+      return { ok: false, message: transition.message };
+    }
+
+    eventProposalsRef.current = transition.eventProposals;
+    setEventProposals(transition.eventProposals);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        {
+          status: 'propuesta',
+          slots: transition.updatedEvent.slots,
+          clearCancelledAt: true,
+          lastActionAt: transition.updatedEvent.lastActionAt,
+          lastActionActor: transition.updatedEvent.lastActionActor,
+          lastActionSummary: transition.updatedEvent.lastActionSummary,
+        },
+        transition.updatedEvent,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-reopen-owner'),
+        title: '↩️ Evento devuelto a Propuesta',
+        message: `"${target.title}" volvió a estado Propuesta. Ya podés editar sus datos o volver a publicarlo en Cartelera.`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: isMusicianDirect ? 'musico' : 'bar',
+        targetEntityId: isMusicianDirect ? target.directCreatorId : target.venueId,
+      },
+      ...prev,
+    ]);
+
+    return {
+      ok: true,
+      message: `"${target.title}" volvió a Propuesta. Ya podés editarlo o publicarlo nuevamente.`,
+    };
+  };
+
+  const editEventProposalDetails = (
+    eventId: string,
+    updates: Partial<EventProposal> & { reopenToProposal?: boolean; clearCancelDaysBefore?: boolean }
+  ): { ok: boolean; message?: string } => {
+    const target = eventProposalsRef.current.find((e) => e.id === eventId);
+    if (!target) {
+      return { ok: false, message: 'Evento no encontrado.' };
+    }
+    if (role !== 'bar') {
+      return { ok: false, message: 'Solo el anfitrión puede editar los datos de este evento.' };
+    }
+    if (currentVenue && target.venueId !== currentVenue.id) {
+      return { ok: false, message: 'No podés editar un evento de otro anfitrión.' };
+    }
+    if (isEventArchived(target)) {
+      return { ok: false, message: 'Los eventos finalizados y archivados no se pueden editar.' };
+    }
+
+    const { reopenToProposal, clearCancelDaysBefore, ...rawFields } = updates;
+    const shouldReopen = Boolean(reopenToProposal || target.status === 'cancelada');
+    const occupiedSeats = publicEventReservationsRef.current
+      .filter((r) => r.eventId === eventId && r.status !== 'cancelada' && r.status !== 'expirada')
+      .reduce((sum, r) => sum + (Number(r.partySize) || 0), 0);
+    const nextTotalCapacity =
+      rawFields.totalCapacity !== undefined
+        ? Math.max(1, Math.min(10000, Number(rawFields.totalCapacity) || target.totalCapacity))
+        : target.totalCapacity;
+    if (nextTotalCapacity < occupiedSeats) {
+      return {
+        ok: false,
+        message: `La capacidad no puede ser menor a las ${occupiedSeats} entradas ya reservadas.`,
+      };
+    }
+    const nextRemainingCapacity = Math.max(0, nextTotalCapacity - occupiedSeats);
+
+    const nextSlots = rawFields.slots
+      ? rawFields.slots
+      : shouldReopen && target.status === 'cancelada'
+      ? target.slots.map((s) => ({
+          ...s,
+          status: 'libre' as const,
+          assignedMusicianId: undefined,
+          assignedMusicianName: undefined,
+          agreedCachetARS: undefined,
+          agreedCachetType: undefined,
+        }))
+      : target.slots;
+
+    const nowIso = new Date().toISOString();
+    const actorName = currentVenue?.name || target.venueName;
+    const summary =
+      target.status === 'cancelada' && shouldReopen
+        ? 'Evento reabierto como propuesta y editado'
+        : shouldReopen && target.status !== 'propuesta'
+        ? 'Evento editado y devuelto a propuesta'
+        : 'Datos del evento actualizados';
+
+    const nextStatus: EventProposal['status'] = shouldReopen ? 'propuesta' : target.status;
+
+    const updatedEvent: EventProposal = {
+      ...target,
+      ...rawFields,
+      status: nextStatus,
+      totalCapacity: nextTotalCapacity,
+      remainingCapacity: nextRemainingCapacity,
+      slots: nextSlots,
+      ...(clearCancelDaysBefore ? { cancelDaysBefore: undefined } : {}),
+      ...(shouldReopen && target.status === 'cancelada' ? { cancelledAt: undefined } : {}),
+      lastActionAt: nowIso,
+      lastActionActor: actorName,
+      lastActionSummary: summary,
+    };
+
+    const nextEvents = eventProposalsRef.current.map((ev) =>
+      ev.id === eventId ? updatedEvent : ev
+    );
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    if (firebaseUser) {
+      syncEventProposalBarUpdate(
+        eventId,
+        {
+          ...(rawFields.title !== undefined ? { title: updatedEvent.title } : {}),
+          ...(rawFields.date !== undefined ? { date: updatedEvent.date } : {}),
+          ...(rawFields.startTime !== undefined ? { startTime: updatedEvent.startTime } : {}),
+          ...(rawFields.endTime !== undefined ? { endTime: updatedEvent.endTime } : {}),
+          totalCapacity: updatedEvent.totalCapacity,
+          remainingCapacity: updatedEvent.remainingCapacity,
+          ...(rawFields.baseCachetARS !== undefined ? { baseCachetARS: updatedEvent.baseCachetARS } : {}),
+          ...(rawFields.cachetType !== undefined ? { cachetType: updatedEvent.cachetType } : {}),
+          ...(rawFields.publicEntryMode !== undefined ? { publicEntryMode: updatedEvent.publicEntryMode } : {}),
+          ...(rawFields.agreedEconomicTerms !== undefined ? { agreedEconomicTerms: updatedEvent.agreedEconomicTerms } : {}),
+          ...(rawFields.isDirectEvent !== undefined ? { isDirectEvent: updatedEvent.isDirectEvent } : {}),
+          ...(rawFields.directEventType !== undefined ? { directEventType: updatedEvent.directEventType } : {}),
+          ...(rawFields.directLineupDescription !== undefined ? { directLineupDescription: updatedEvent.directLineupDescription } : {}),
+          ...(rawFields.directPaymentSummary !== undefined ? { directPaymentSummary: updatedEvent.directPaymentSummary } : {}),
+          ...(rawFields.demoLinks !== undefined ? { demoLinks: updatedEvent.demoLinks } : {}),
+          ...(rawFields.venuePhoto !== undefined ? { venuePhoto: updatedEvent.venuePhoto } : {}),
+          ...(rawFields.ticketPriceARS !== undefined ? { ticketPriceARS: updatedEvent.ticketPriceARS } : {}),
+          ...(clearCancelDaysBefore
+            ? { clearCancelDaysBefore: true }
+            : rawFields.cancelDaysBefore !== undefined
+            ? { cancelDaysBefore: updatedEvent.cancelDaysBefore }
+            : {}),
+          ...(rawFields.cancellationPolicy !== undefined ? { cancellationPolicy: updatedEvent.cancellationPolicy } : {}),
+          ...(rawFields.platformFeePercent !== undefined ? { platformFeePercent: updatedEvent.platformFeePercent } : {}),
+          ...(rawFields.mpEscrowCustody !== undefined ? { mpEscrowCustody: updatedEvent.mpEscrowCustody } : {}),
+          ...(rawFields.targetGenres !== undefined ? { targetGenres: updatedEvent.targetGenres } : {}),
+          ...(rawFields.rider !== undefined ? { rider: updatedEvent.rider } : {}),
+          slots: updatedEvent.slots,
+          status: updatedEvent.status,
+          ...(shouldReopen && target.status === 'cancelada' ? { clearCancelledAt: true } : {}),
+          lastActionAt: nowIso,
+          lastActionActor: actorName,
+          lastActionSummary: summary,
+        },
+        updatedEvent,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
+
+    setNotifications((prev) => [
+      {
+        id: makeUniqueId('notif-edit-event'),
+        title: shouldReopen && target.status === 'cancelada'
+          ? '✅ Evento reabierto y actualizado'
+          : '✏️ Evento actualizado',
+        message: `"${updatedEvent.title}" se guardó correctamente${
+          shouldReopen ? ' en estado Propuesta.' : '.'
+        }`,
+        timestamp: 'Recién',
+        read: false,
+        type: 'system',
+        targetRole: 'bar',
+        targetEntityId: target.venueId,
+      },
+      ...prev,
+    ]);
+
+    return {
+      ok: true,
+      message:
+        shouldReopen && target.status === 'cancelada'
+          ? `Se reabrió y guardó "${updatedEvent.title}" como Propuesta.`
+          : shouldReopen
+          ? `Se guardó "${updatedEvent.title}" en estado Propuesta.`
+          : `Se actualizaron los datos de "${updatedEvent.title}".`,
+    };
   };
 
   const convertBarDirectEventToCall = (
@@ -6802,6 +7037,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         publishEventProposal,
         approveAndPublishEvent,
         cancelEventProposal,
+        reopenEventProposal,
+        editEventProposalDetails,
         convertBarDirectEventToCall,
         sendAdminUrgency,
         addNewVenue,

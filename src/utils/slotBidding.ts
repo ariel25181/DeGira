@@ -1792,3 +1792,92 @@ export function applyCancelEventTransition(params: {
     closedBids,
   };
 }
+
+export function applyReopenEventTransition(params: {
+  eventProposals: EventProposal[];
+  eventId: string;
+  actorVenueId?: string;
+  actorMusicianId?: string;
+  actorLabel?: string;
+  nowMs?: number;
+  nowIso?: string;
+}):
+  | {
+      ok: true;
+      eventProposals: EventProposal[];
+      updatedEvent: EventProposal;
+    }
+  | { ok: false; message: string } {
+  const {
+    eventProposals,
+    eventId,
+    actorVenueId,
+    actorMusicianId,
+    actorLabel,
+    nowMs = Date.now(),
+    nowIso = new Date(nowMs).toISOString(),
+  } = params;
+
+  const target = eventProposals.find((e) => e.id === eventId);
+  if (!target) {
+    return { ok: false, message: 'Evento no encontrado.' };
+  }
+
+  const isMusicianDirect = Boolean(
+    target.isDirectEvent && target.directCreatorRole === 'musico'
+  );
+  if (isMusicianDirect) {
+    if (actorMusicianId && target.directCreatorId !== actorMusicianId) {
+      return { ok: false, message: 'No podés reabrir un evento creado por otro músico.' };
+    }
+    if (!actorMusicianId && actorVenueId) {
+      return { ok: false, message: 'Solo el músico creador puede reabrir este evento directo.' };
+    }
+  } else if (actorVenueId && target.venueId !== actorVenueId) {
+    return { ok: false, message: 'No podés reabrir un evento de otro anfitrión.' };
+  }
+
+  if (isEventArchived(target, nowMs)) {
+    return {
+      ok: false,
+      message: 'Los eventos finalizados y archivados no se pueden volver a propuesta.',
+    };
+  }
+
+  const wasCancelled = target.status === 'cancelada';
+  const reopenedSlots: EventSlot[] = wasCancelled
+    ? target.slots.map((s) => ({
+        ...s,
+        status: 'libre' as const,
+        assignedMusicianId: undefined,
+        assignedMusicianName: undefined,
+        agreedCachetARS: undefined,
+        agreedCachetType: undefined,
+      }))
+    : target.slots;
+
+  const actorDisplay =
+    actorLabel ||
+    (isMusicianDirect ? target.directLineupDescription || 'Banda / Músico' : target.venueName);
+
+  const updatedEvent: EventProposal = {
+    ...target,
+    status: 'propuesta',
+    slots: reopenedSlots,
+    cancelledAt: undefined,
+    lastActionAt: nowIso,
+    lastActionActor: actorDisplay,
+    lastActionSummary: wasCancelled
+      ? 'Evento cancelado devuelto a propuesta (listo para editar o publicar)'
+      : 'Evento pausado / devuelto a propuesta',
+  };
+
+  const nextEvents = eventProposals.map((ev) => (ev.id === eventId ? updatedEvent : ev));
+
+  return {
+    ok: true,
+    eventProposals: nextEvents,
+    updatedEvent,
+  };
+}
+

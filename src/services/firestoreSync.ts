@@ -747,6 +747,24 @@ export async function syncEventProposalBarUpdate(
   updates: Partial<
     Pick<
       EventProposal,
+      | 'title'
+      | 'date'
+      | 'startTime'
+      | 'endTime'
+      | 'totalCapacity'
+      | 'baseCachetARS'
+      | 'cachetType'
+      | 'publicEntryMode'
+      | 'agreedEconomicTerms'
+      | 'directEventType'
+      | 'directLineupDescription'
+      | 'directPaymentSummary'
+      | 'ticketPriceARS'
+      | 'cancelDaysBefore'
+      | 'targetGenres'
+      | 'rider'
+      | 'platformFeePercent'
+      | 'mpEscrowCustody'
       | 'slots'
       | 'status'
       | 'isDirectEvent'
@@ -759,14 +777,16 @@ export async function syncEventProposalBarUpdate(
       | 'cancelledAt'
       | 'refundsARS'
       | 'cancellationPolicy'
-      | 'mpEscrowCustody'
       | 'postShowConfirmation'
       | 'barInvoices'
       | 'lastActionAt'
       | 'lastActionSummary'
       | 'lastActionActor'
     >
-  >,
+  > & {
+    clearCancelledAt?: boolean;
+    clearCancelDaysBefore?: boolean;
+  },
   fallbackProposal?: EventProposal,
   uid?: string
 ): Promise<void> {
@@ -776,28 +796,83 @@ export async function syncEventProposalBarUpdate(
     const snap = await getDoc(ref);
     if (!snap.exists()) {
       if (fallbackProposal && uid) {
-        await setDoc(ref, sanitizeEventProposalPayload({ ...fallbackProposal, ...updates }, uid));
+        const merged: EventProposal = {
+          ...fallbackProposal,
+          ...updates,
+          ...(updates.clearCancelledAt ? { cancelledAt: undefined } : {}),
+          ...(updates.clearCancelDaysBefore ? { cancelDaysBefore: undefined } : {}),
+        };
+        await setDoc(ref, sanitizeEventProposalPayload(merged, uid));
       }
       return;
     }
+    const { clearCancelledAt, clearCancelDaysBefore, ...fieldUpdates } = updates;
+    const safeDate =
+      fieldUpdates.date && /^\d{4}-\d{2}-\d{2}$/.test(fieldUpdates.date)
+        ? fieldUpdates.date
+        : undefined;
     const patch: Record<string, any> = stripUndefined({
-      ...updates,
-      ...(updates.slots ? { slots: sanitizeSlots(updates.slots) } : {}),
-      ...(updates.venuePhoto !== undefined ? { venuePhoto: clampString(updates.venuePhoto, 180000) } : {}),
-      ...(updates.demoLinks !== undefined ? { demoLinks: clampStringArray(updates.demoLinks, 10, 400) } : {}),
-      ...(updates.cachetPaidAt !== undefined ? { cachetPaidAt: clampString(updates.cachetPaidAt, 60) } : {}),
-      ...(updates.feedbackSentAt !== undefined ? { feedbackSentAt: clampString(updates.feedbackSentAt, 60) } : {}),
-      ...(updates.cancelledAt !== undefined ? { cancelledAt: clampString(updates.cancelledAt, 60) } : {}),
-      ...(updates.postShowConfirmation !== undefined
-        ? { postShowConfirmation: sanitizePostShowConfirmation(updates.postShowConfirmation) }
+      ...fieldUpdates,
+      ...(fieldUpdates.title !== undefined ? { title: clampString(fieldUpdates.title, 160, 'Show en Vivo') } : {}),
+      ...(fieldUpdates.date !== undefined ? { date: safeDate } : {}),
+      ...(fieldUpdates.startTime !== undefined ? { startTime: clampString(fieldUpdates.startTime, 10, '21:00') } : {}),
+      ...(fieldUpdates.endTime !== undefined ? { endTime: clampString(fieldUpdates.endTime, 10, '23:30') } : {}),
+      ...(fieldUpdates.totalCapacity !== undefined
+        ? { totalCapacity: Math.max(1, Math.min(10000, Number(fieldUpdates.totalCapacity) || 80)) }
         : {}),
-      ...(updates.barInvoices !== undefined ? { barInvoices: sanitizeBarInvoices(updates.barInvoices) } : {}),
-      ...(updates.lastActionAt !== undefined ? { lastActionAt: clampString(updates.lastActionAt, 60) } : {}),
-      ...(updates.lastActionSummary !== undefined
-        ? { lastActionSummary: clampString(updates.lastActionSummary, 240) }
+      ...(fieldUpdates.baseCachetARS !== undefined
+        ? {
+            baseCachetARS:
+              fieldUpdates.cachetType === 'a_la_gorra'
+                ? 0
+                : Math.max(0, Number(fieldUpdates.baseCachetARS) || 0),
+          }
         : {}),
-      ...(updates.lastActionActor !== undefined
-        ? { lastActionActor: clampString(updates.lastActionActor, 140) }
+      ...(fieldUpdates.agreedEconomicTerms !== undefined
+        ? { agreedEconomicTerms: sanitizeEconomicTerms(fieldUpdates.agreedEconomicTerms) }
+        : {}),
+      ...(fieldUpdates.directEventType !== undefined
+        ? { directEventType: clampString(fieldUpdates.directEventType, 140) }
+        : {}),
+      ...(fieldUpdates.directLineupDescription !== undefined
+        ? { directLineupDescription: clampString(fieldUpdates.directLineupDescription, 400) }
+        : {}),
+      ...(fieldUpdates.directPaymentSummary !== undefined
+        ? { directPaymentSummary: clampString(fieldUpdates.directPaymentSummary, 240) }
+        : {}),
+      ...(fieldUpdates.ticketPriceARS !== undefined
+        ? { ticketPriceARS: Math.max(0, Number(fieldUpdates.ticketPriceARS) || 0) }
+        : {}),
+      ...(fieldUpdates.cancelDaysBefore !== undefined && Number.isFinite(Number(fieldUpdates.cancelDaysBefore))
+        ? { cancelDaysBefore: Math.max(0, Math.min(365, Math.floor(Number(fieldUpdates.cancelDaysBefore)))) }
+        : {}),
+      ...(fieldUpdates.targetGenres !== undefined
+        ? { targetGenres: clampStringArray(fieldUpdates.targetGenres, 12, 60) }
+        : {}),
+      ...(fieldUpdates.platformFeePercent !== undefined
+        ? { platformFeePercent: Math.max(0, Math.min(100, Number(fieldUpdates.platformFeePercent) || 0)) }
+        : {}),
+      ...(fieldUpdates.slots ? { slots: sanitizeSlots(fieldUpdates.slots) } : {}),
+      ...(fieldUpdates.venuePhoto !== undefined ? { venuePhoto: clampString(fieldUpdates.venuePhoto, 180000) } : {}),
+      ...(fieldUpdates.demoLinks !== undefined ? { demoLinks: clampStringArray(fieldUpdates.demoLinks, 10, 400) } : {}),
+      ...(fieldUpdates.cachetPaidAt !== undefined ? { cachetPaidAt: clampString(fieldUpdates.cachetPaidAt, 60) } : {}),
+      ...(fieldUpdates.feedbackSentAt !== undefined ? { feedbackSentAt: clampString(fieldUpdates.feedbackSentAt, 60) } : {}),
+      ...(clearCancelledAt
+        ? { cancelledAt: deleteField() }
+        : fieldUpdates.cancelledAt !== undefined
+        ? { cancelledAt: clampString(fieldUpdates.cancelledAt, 60) }
+        : {}),
+      ...(clearCancelDaysBefore ? { cancelDaysBefore: deleteField() } : {}),
+      ...(fieldUpdates.postShowConfirmation !== undefined
+        ? { postShowConfirmation: sanitizePostShowConfirmation(fieldUpdates.postShowConfirmation) }
+        : {}),
+      ...(fieldUpdates.barInvoices !== undefined ? { barInvoices: sanitizeBarInvoices(fieldUpdates.barInvoices) } : {}),
+      ...(fieldUpdates.lastActionAt !== undefined ? { lastActionAt: clampString(fieldUpdates.lastActionAt, 60) } : {}),
+      ...(fieldUpdates.lastActionSummary !== undefined
+        ? { lastActionSummary: clampString(fieldUpdates.lastActionSummary, 240) }
+        : {}),
+      ...(fieldUpdates.lastActionActor !== undefined
+        ? { lastActionActor: clampString(fieldUpdates.lastActionActor, 140) }
         : {}),
       updatedAtTimestamp: serverTimestamp(),
     });
