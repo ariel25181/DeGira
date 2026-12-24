@@ -743,6 +743,43 @@ function reconcileSeedProfiles<T extends Record<string, any>>(
   return result;
 }
 
+function resolveHostSeedKeyForVenue(venue: Pick<VenueProfile, 'id' | 'ownerBarId'>): string | null {
+  if (DEFAULT_SEED_VENUE_FISCAL_PROFILES[venue.id]) return venue.id;
+  if (venue.ownerBarId && DEFAULT_SEED_VENUE_FISCAL_PROFILES[venue.ownerBarId]) {
+    return venue.ownerBarId;
+  }
+  return null;
+}
+
+function buildCompleteVenueFiscalFromHostSeed(
+  venue: VenueProfile,
+  existing?: VenueFiscalProfile
+): VenueFiscalProfile | null {
+  const seedKey = resolveHostSeedKeyForVenue(venue);
+  if (!seedKey) return null;
+  const hostSeed = DEFAULT_SEED_VENUE_FISCAL_PROFILES[seedKey];
+  if (!hostSeed) return null;
+  const adaptedSeed: VenueFiscalProfile = {
+    ...hostSeed,
+    venueId: venue.id,
+    ownerUserId: venue.ownerBarId || seedKey,
+    photoUrl: resolveEventPhotoUrl(venue.coverPhoto || venue.photos?.[0] || hostSeed.photoUrl, DEFAULT_BAR_PHOTO),
+    address: String(venue.address || '').trim() || hostSeed.address,
+    neighborhood: String(venue.neighborhood || '').trim() || hostSeed.neighborhood,
+    capacity:
+      Number.isFinite(Number(venue.capacity)) && Number(venue.capacity) > 0
+        ? Number(venue.capacity)
+        : hostSeed.capacity,
+    houseRules: String(venue.hospitality || '').trim() || hostSeed.houseRules,
+    payoutCbuOrAlias: String(venue.venueCbuAlias || '').trim() || hostSeed.payoutCbuOrAlias,
+    defaultCancellationPolicy: venue.cancellationPolicy || hostSeed.defaultCancellationPolicy,
+  };
+  if (!existing) {
+    return adaptedSeed;
+  }
+  return mergeMissingSeedFields(adaptedSeed, existing);
+}
+
 function hydrateTestVenueDefaults(venue: VenueProfile): VenueProfile {
   const seedFiscal = DEFAULT_SEED_VENUE_FISCAL_PROFILES[venue.id];
   const testDetails = TEST_VENUE_DEFAULT_DETAILS[venue.id];
@@ -1053,6 +1090,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const musicianOpportunitiesRef = useRef<MusicianOpportunity[]>(musicianOpportunities);
   const barOpportunityProposalsRef = useRef<BarOpportunityProposal[]>(barOpportunityProposals);
   const venueFiscalProfilesRef = useRef<Record<string, VenueFiscalProfile>>(venueFiscalProfiles);
+  const backfilledVenueFiscalIdsRef = useRef<Set<string>>(new Set());
   const pendingCapacityOverridesRef = useRef<Map<string, PendingCapacityOverride>>(new Map());
   const getEventTsSeconds = (ev?: any): number => {
     const ts = ev?.updatedAtTimestamp;
@@ -1164,6 +1202,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     venueFiscalProfilesRef.current = venueFiscalProfiles;
     localStorage.setItem(`${STORAGE_KEY_PREFIX}venueFiscalProfiles`, JSON.stringify(venueFiscalProfiles));
   }, [venueFiscalProfiles]);
+
+  useEffect(() => {
+    if (venues.length === 0) return;
+    const updates: Record<string, VenueFiscalProfile> = {};
+    venues.forEach((v) => {
+      if (!v?.id) return;
+      const existing = venueFiscalProfilesRef.current[v.id];
+      const completed = buildCompleteVenueFiscalFromHostSeed(v, existing);
+      if (!completed) return;
+      const changed =
+        !existing ||
+        Object.entries(completed).some(([k, val]) => {
+          const cur = (existing as Record<string, any>)[k];
+          return (cur === undefined || cur === null || cur === '') && val !== undefined && val !== '';
+        });
+      if (changed) {
+        updates[v.id] = completed;
+      }
+    });
+    const updateKeys = Object.keys(updates);
+    if (updateKeys.length === 0) return;
+    setVenueFiscalProfiles((prev) => {
+      const next = { ...prev, ...updates };
+      venueFiscalProfilesRef.current = next;
+      return next;
+    });
+  }, [venues]);
 
   useEffect(() => {
     localStorage.setItem(`${STORAGE_KEY_PREFIX}musicianTrustProfiles`, JSON.stringify(musicianTrustProfiles));
@@ -1300,7 +1365,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const normalizedCloud = cloudVenues.map((v) =>
               hydrateTestVenueDefaults(normalizeCloudVenue(v))
             );
-            setVenues((prev) => mergeByIdWithCloudPriority(prev, normalizedCloud));
+            setVenues((prev) => {
+              const merged = mergeByIdWithCloudPriority(prev, normalizedCloud);
+              venuesRef.current = merged;
+              return merged;
+            });
+            const toBackfill: VenueFiscalProfile[] = [];
+            const patchMap: Record<string, VenueFiscalProfile> = {};
+            normalizedCloud.forEach((v) => {
+              if (!v?.id) return;
+              const existing = venueFiscalProfilesRef.current[v.id];
+              const completed = buildCompleteVenueFiscalFromHostSeed(v, existing);
+              if (!completed) return;
+              if (!existing) {
+                patchMap[v.id] = completed;
+                if (!backfilledVenueFiscalIdsRef.current.has(v.id)) {
+                  backfilledVenueFiscalIdsRef.current.add(v.id);
+                  toBackfill.push(completed);
+                }
+              }
+            });
+            if (Object.keys(patchMap).length > 0) {
+              setVenueFiscalProfiles((prev) => {
+                const next = { ...prev };
+                Object.entries(patchMap).forEach(([vid, prof]) => {
+                  if (!next[vid]) next[vid] = prof;
+                });
+                venueFiscalProfilesRef.current = next;
+                return next;
+              });
+            }
+            if (toBackfill.length > 0) {
+              toBackfill.forEach((prof) => {
+                syncVenueFiscalProfile(prof, user.uid).catch(() => {});
+              });
+            }
             if (isBrowserOnline()) {
               setCloudSyncError(null);
             }
@@ -1424,8 +1523,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const next = { ...prev };
                 cloudProfiles.forEach((p) => {
                   if (!p?.venueId) return;
-                  const seed = DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId];
-                  const merged = seed ? mergeMissingSeedFields(seed, p) : p;
+                  const matchingVenue = venuesRef.current.find((v) => v.id === p.venueId);
+                  const merged = matchingVenue
+                    ? buildCompleteVenueFiscalFromHostSeed(matchingVenue, p) || p
+                    : DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId]
+                    ? mergeMissingSeedFields(DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId], p)
+                    : p;
                   next[p.venueId] = merged;
                   if (merged.payoutCbuOrAlias) {
                     aliasByVenue.set(p.venueId, merged.payoutCbuOrAlias);
@@ -4238,24 +4341,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     setActiveVenueId(newVenue.id);
 
-    const ownerFiscalTemplate =
-      (resolvedBarOwnerId === 'venue-1' || resolvedBarOwnerId === 'venue-2')
-        ? venueFiscalProfilesRef.current[resolvedBarOwnerId]
-        : undefined;
-    if (ownerFiscalTemplate) {
+    const completeFiscalForNewVenue = buildCompleteVenueFiscalFromHostSeed(newVenue);
+    if (completeFiscalForNewVenue) {
+      venueFiscalProfilesRef.current = {
+        ...venueFiscalProfilesRef.current,
+        [newVenue.id]: completeFiscalForNewVenue,
+      };
       setVenueFiscalProfiles((prev) => {
         if (prev[newVenue.id]) return prev;
         const next = {
           ...prev,
-          [newVenue.id]: {
-            ...ownerFiscalTemplate,
-            venueId: newVenue.id,
-            address: newVenue.address,
-            neighborhood: newVenue.neighborhood,
-            capacity: newVenue.capacity,
-            payoutCbuOrAlias: newVenue.venueCbuAlias || ownerFiscalTemplate.payoutCbuOrAlias,
-            updatedAt: new Date().toISOString(),
-          },
+          [newVenue.id]: completeFiscalForNewVenue,
         };
         venueFiscalProfilesRef.current = next;
         return next;
@@ -4264,6 +4360,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (firebaseUser) {
       syncVenueCreate(newVenue, firebaseUser.uid).catch(() => setCloudSyncStatus('error'));
+      if (completeFiscalForNewVenue) {
+        syncVenueFiscalProfile(completeFiscalForNewVenue, firebaseUser.uid).catch(() =>
+          setCloudSyncStatus('error')
+        );
+      }
     }
 
     setNotifications((prev) => [

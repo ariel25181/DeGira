@@ -4,8 +4,13 @@ const nodeEnv = (typeof process !== 'undefined' && process.env) || {};
 export type AirbnbCancellationTier = 'flexible' | 'moderada' | 'estricta';
 
 export const PLATFORM_CONFIG = {
-  /** Versión visible de la aplicación en la pantalla inicial para identificar qué versión usa cada usuario. */
-  APP_VERSION: '1.1.0',
+  /**
+   * Versión visible de la aplicación en la pantalla inicial (SemVer: MAJOR.MINOR.PATCH).
+   * - MAJOR (X.0.0): cambios grandes, rediseños completos o cambios incompatibles.
+   * - MINOR (1.X.0): nuevas funciones o mejoras visibles compatibles.
+   * - PATCH (1.1.X): corrección de errores, limpiezas o ajustes pequeños.
+   */
+  APP_VERSION: '1.1.1',
 
   /**
    * Porcentaje de comisión DeGira por intermediación por cuenta y orden de terceros.

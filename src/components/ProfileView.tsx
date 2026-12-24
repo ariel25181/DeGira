@@ -292,10 +292,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const applyTestPayoutSwitchDefaults = <T extends { payoutAccountType?: 'mercadopago' | 'banco'; payoutBankName?: string; payoutBankAccountType?: 'caja_ahorro' | 'cuenta_corriente'; payoutCbuOrAlias?: string }>(
     entityId: string,
     prev: T,
-    next: T
+    next: T,
+    fallbackEntityId?: string
   ): T => {
-    const bankDef = TEST_PAYOUT_BANK_DEFAULTS[entityId];
-    const mpDef = TEST_PAYOUT_MP_DEFAULTS[entityId];
+    const bankDef =
+      TEST_PAYOUT_BANK_DEFAULTS[entityId] ||
+      (fallbackEntityId ? TEST_PAYOUT_BANK_DEFAULTS[fallbackEntityId] : undefined);
+    const mpDef =
+      TEST_PAYOUT_MP_DEFAULTS[entityId] ||
+      (fallbackEntityId ? TEST_PAYOUT_MP_DEFAULTS[fallbackEntityId] : undefined);
     if (!bankDef || !mpDef) return next;
     const prevType = prev.payoutAccountType || 'mercadopago';
     const nextType = next.payoutAccountType || 'mercadopago';
@@ -403,7 +408,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   useEffect(() => {
     if (currentVenue) {
       const existingFiscal = venueFiscalProfiles[currentVenue.id];
-      const bankDef = TEST_PAYOUT_BANK_DEFAULTS[currentVenue.id];
+      const bankDef =
+        TEST_PAYOUT_BANK_DEFAULTS[currentVenue.id] ||
+        (currentVenue.ownerBarId ? TEST_PAYOUT_BANK_DEFAULTS[currentVenue.ownerBarId] : undefined);
       const fallbackVenuePhoto = resolveEventPhotoUrl(
         existingFiscal?.photoUrl || currentVenue.coverPhoto || currentVenue.photos?.[0],
         DEFAULT_BAR_PHOTO
@@ -1966,11 +1973,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     reviews360,
   });
 
-  const resolvedBarAlias =
-    venueProfile?.venueCbuAlias ||
-    (venueProfile ? venueFiscalProfiles[venueProfile.id]?.payoutCbuOrAlias : '') ||
-    '';
-
   return (
     <div className="space-y-5 pb-24 animate-in fade-in duration-200">
       {viewingTarget && onClearTarget && (
@@ -2210,16 +2212,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           })()}
 
           {isVenue && !viewingTarget && (
-            <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                <span className="font-semibold text-slate-400">Cuenta de cobro (Alias/CBU/CVU):</span>
-                <span
-                  data-testid="profile-bar-header-alias"
-                  className="font-mono bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 text-amber-300 font-bold break-all"
-                >
-                  {resolvedBarAlias || 'Definilo en Mi Alta & Cobro'}
-                </span>
-              </div>
+            <div className="pt-3 border-t border-slate-800 flex items-center justify-end">
               <span className="text-[11px] text-slate-400">
                 Control de puerta QR y borderaux disponibles dentro de cada evento.
               </span>
@@ -3614,7 +3607,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   const enriched = applyTestPayoutSwitchDefaults(
                     currentVenue.id,
                     venueFiscalDraft,
-                    next
+                    next,
+                    currentVenue.ownerBarId
                   );
                   setVenueFiscalDraft(enriched);
                   setVenueFiscalFeedback(null);
