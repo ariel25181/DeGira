@@ -743,22 +743,33 @@ function reconcileSeedProfiles<T extends Record<string, any>>(
   return result;
 }
 
-function resolveHostSeedKeyForVenue(venue: Pick<VenueProfile, 'id' | 'ownerBarId'>): string | null {
+function resolveHostSeedKeyForVenue(venue: Pick<VenueProfile, 'id' | 'ownerBarId'>): string {
   if (DEFAULT_SEED_VENUE_FISCAL_PROFILES[venue.id]) return venue.id;
-  if (venue.ownerBarId && DEFAULT_SEED_VENUE_FISCAL_PROFILES[venue.ownerBarId]) {
-    return venue.ownerBarId;
-  }
-  return null;
+  const owner = String(venue.ownerBarId || '').trim();
+  if (owner === 'venue-2' || owner === 'bar-2') return 'venue-2';
+  if (owner === 'venue-1' || owner === 'bar-1') return 'venue-1';
+  if (owner && DEFAULT_SEED_VENUE_FISCAL_PROFILES[owner]) return owner;
+  // Legacy or custom host venues without explicit seed mapping fall back to venue-1 seed defaults
+  return 'venue-1';
+}
+
+function hasMissingFiscalFields(
+  existing: VenueFiscalProfile | undefined,
+  completed: VenueFiscalProfile
+): boolean {
+  if (!existing) return true;
+  return Object.entries(completed).some(([k, val]) => {
+    const cur = (existing as Record<string, any>)[k];
+    return (cur === undefined || cur === null || cur === '') && val !== undefined && val !== '';
+  });
 }
 
 function buildCompleteVenueFiscalFromHostSeed(
   venue: VenueProfile,
   existing?: VenueFiscalProfile
-): VenueFiscalProfile | null {
+): VenueFiscalProfile {
   const seedKey = resolveHostSeedKeyForVenue(venue);
-  if (!seedKey) return null;
-  const hostSeed = DEFAULT_SEED_VENUE_FISCAL_PROFILES[seedKey];
-  if (!hostSeed) return null;
+  const hostSeed = DEFAULT_SEED_VENUE_FISCAL_PROFILES[seedKey] || DEFAULT_SEED_VENUE_FISCAL_PROFILES['venue-1'];
   const adaptedSeed: VenueFiscalProfile = {
     ...hostSeed,
     venueId: venue.id,
@@ -1210,14 +1221,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!v?.id) return;
       const existing = venueFiscalProfilesRef.current[v.id];
       const completed = buildCompleteVenueFiscalFromHostSeed(v, existing);
-      if (!completed) return;
-      const changed =
-        !existing ||
-        Object.entries(completed).some(([k, val]) => {
-          const cur = (existing as Record<string, any>)[k];
-          return (cur === undefined || cur === null || cur === '') && val !== undefined && val !== '';
-        });
-      if (changed) {
+      if (hasMissingFiscalFields(existing, completed)) {
         updates[v.id] = completed;
       }
     });
@@ -1228,7 +1232,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       venueFiscalProfilesRef.current = next;
       return next;
     });
-  }, [venues]);
+  }, [venues, venueFiscalProfiles]);
 
   useEffect(() => {
     localStorage.setItem(`${STORAGE_KEY_PREFIX}musicianTrustProfiles`, JSON.stringify(musicianTrustProfiles));
@@ -1376,8 +1380,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               if (!v?.id) return;
               const existing = venueFiscalProfilesRef.current[v.id];
               const completed = buildCompleteVenueFiscalFromHostSeed(v, existing);
-              if (!completed) return;
-              if (!existing) {
+              if (hasMissingFiscalFields(existing, completed)) {
                 patchMap[v.id] = completed;
                 if (!backfilledVenueFiscalIdsRef.current.has(v.id)) {
                   backfilledVenueFiscalIdsRef.current.add(v.id);
@@ -1387,10 +1390,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
             if (Object.keys(patchMap).length > 0) {
               setVenueFiscalProfiles((prev) => {
-                const next = { ...prev };
-                Object.entries(patchMap).forEach(([vid, prof]) => {
-                  if (!next[vid]) next[vid] = prof;
-                });
+                const next = { ...prev, ...patchMap };
                 venueFiscalProfilesRef.current = next;
                 return next;
               });
@@ -1519,24 +1519,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             onVenueFiscalProfiles: (cloudProfiles) => {
               if (cloudProfiles.length === 0) return;
               const aliasByVenue = new Map<string, string>();
+              const cloudToRepair: VenueFiscalProfile[] = [];
+              const mergedByVenueId: Record<string, VenueFiscalProfile> = {};
+              cloudProfiles.forEach((p) => {
+                if (!p?.venueId) return;
+                const matchingVenue = venuesRef.current.find((v) => v.id === p.venueId);
+                const merged = matchingVenue
+                  ? buildCompleteVenueFiscalFromHostSeed(matchingVenue, p)
+                  : mergeMissingSeedFields(
+                      DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId] ||
+                        DEFAULT_SEED_VENUE_FISCAL_PROFILES['venue-1'],
+                      p
+                    );
+                mergedByVenueId[p.venueId] = merged;
+                if (
+                  hasMissingFiscalFields(p, merged) &&
+                  !backfilledVenueFiscalIdsRef.current.has(p.venueId)
+                ) {
+                  backfilledVenueFiscalIdsRef.current.add(p.venueId);
+                  cloudToRepair.push(merged);
+                }
+                if (merged.payoutCbuOrAlias) {
+                  aliasByVenue.set(p.venueId, merged.payoutCbuOrAlias);
+                }
+              });
               setVenueFiscalProfiles((prev) => {
-                const next = { ...prev };
-                cloudProfiles.forEach((p) => {
-                  if (!p?.venueId) return;
-                  const matchingVenue = venuesRef.current.find((v) => v.id === p.venueId);
-                  const merged = matchingVenue
-                    ? buildCompleteVenueFiscalFromHostSeed(matchingVenue, p) || p
-                    : DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId]
-                    ? mergeMissingSeedFields(DEFAULT_SEED_VENUE_FISCAL_PROFILES[p.venueId], p)
-                    : p;
-                  next[p.venueId] = merged;
-                  if (merged.payoutCbuOrAlias) {
-                    aliasByVenue.set(p.venueId, merged.payoutCbuOrAlias);
-                  }
-                });
+                const next = { ...prev, ...mergedByVenueId };
                 venueFiscalProfilesRef.current = next;
                 return next;
               });
+              if (cloudToRepair.length > 0) {
+                cloudToRepair.forEach((prof) => {
+                  syncVenueFiscalProfile(prof, user.uid).catch(() => {});
+                });
+              }
               if (aliasByVenue.size > 0) {
                 setVenues((prev) =>
                   prev.map((v) => {

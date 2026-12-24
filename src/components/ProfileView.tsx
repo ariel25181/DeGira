@@ -410,7 +410,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       const existingFiscal = venueFiscalProfiles[currentVenue.id];
       const bankDef =
         TEST_PAYOUT_BANK_DEFAULTS[currentVenue.id] ||
-        (currentVenue.ownerBarId ? TEST_PAYOUT_BANK_DEFAULTS[currentVenue.ownerBarId] : undefined);
+        (currentVenue.ownerBarId ? TEST_PAYOUT_BANK_DEFAULTS[currentVenue.ownerBarId] : undefined) ||
+        TEST_PAYOUT_BANK_DEFAULTS['venue-1'];
       const fallbackVenuePhoto = resolveEventPhotoUrl(
         existingFiscal?.photoUrl || currentVenue.coverPhoto || currentVenue.photos?.[0],
         DEFAULT_BAR_PHOTO
@@ -3608,7 +3609,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     currentVenue.id,
                     venueFiscalDraft,
                     next,
-                    currentVenue.ownerBarId
+                    currentVenue.ownerBarId || 'venue-1'
                   );
                   setVenueFiscalDraft(enriched);
                   setVenueFiscalFeedback(null);
