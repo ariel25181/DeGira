@@ -705,7 +705,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <div className="flex items-center gap-2">
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                    `${event.venueName}, ${event.venueAddress || ''}, ${event.venueNeighborhood}, Buenos Aires`
+                    `${event.venueName}, ${event.venueAddress || ''}, ${event.venueNeighborhood}${
+                      event.venueNeighborhood === 'Córdoba' ||
+                      event.venueNeighborhood === 'Rosario' ||
+                      event.venueNeighborhood === 'Gran Buenos Aires'
+                        ? ', Argentina'
+                        : ', Buenos Aires'
+                    }`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"

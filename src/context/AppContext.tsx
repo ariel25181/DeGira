@@ -13,6 +13,11 @@ import {
   INITIAL_REVIEWS_360,
 } from '../data/seedData.ts';
 import {
+  ADMIN_PROMO_CATALOG_EVENTS,
+  ADMIN_PROMO_CATALOG_IDS,
+  mergeAdminPromoCatalogEvents,
+} from '../data/adminPromoCatalog.ts';
+import {
   UserRole,
   VenueProfile,
   MusicianProfile,
@@ -484,6 +489,7 @@ interface AppContextType {
     status: 'propuesta' | 'publicada' | 'cancelada'
   ) => { ok: boolean; message?: string };
   deleteAdminPromoEvent: (eventId: string) => Promise<{ ok: boolean; message?: string }>;
+  syncAdminPromoCatalogToCloud: () => Promise<{ ok: boolean; syncedCount: number; message: string }>;
   cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error';
   cloudSyncError: string | null;
   connectCloudWithGoogle: () => Promise<boolean>;
@@ -1014,19 +1020,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLoginTriggerCount((c) => c + 1);
   };
 
+  const readDeletedAdminPromoSeedIds = (): Set<string> => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}deletedAdminPromoSeeds`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set<string>(parsed.filter((x) => typeof x === 'string'));
+      }
+    } catch {}
+    return new Set<string>();
+  };
+
   // Entidades principales de la nueva arquitectura DeGira
   const [eventProposals, setEventProposals] = useState<EventProposal[]>(() => {
+    const deletedSeedIds = readDeletedAdminPromoSeedIds();
     const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}eventProposals`);
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const normalized = parsed.map((ev: EventProposal) => normalizeCloudEventProposal(ev));
-          return archivePastEvents(normalized).events;
+          return archivePastEvents(mergeAdminPromoCatalogEvents(normalized, deletedSeedIds)).events;
         }
       } catch {}
     }
-    return archivePastEvents(INITIAL_EVENT_PROPOSALS).events;
+    return archivePastEvents(mergeAdminPromoCatalogEvents(INITIAL_EVENT_PROPOSALS, deletedSeedIds)).events;
   });
 
   const [slotBids, setSlotBids] = useState<MusicianSlotBid[]>(() => {
@@ -4853,6 +4871,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!target || !target.isPromoOnly) {
       return { ok: false, message: 'Evento de solo difusión no encontrado.' };
     }
+    if (ADMIN_PROMO_CATALOG_IDS.has(eventId)) {
+      const nextDeleted = readDeletedAdminPromoSeedIds();
+      nextDeleted.add(eventId);
+      try {
+        localStorage.setItem(
+          `${STORAGE_KEY_PREFIX}deletedAdminPromoSeeds`,
+          JSON.stringify(Array.from(nextDeleted))
+        );
+      } catch {}
+    }
     const nextEvents = eventProposalsRef.current.filter((ev) => ev.id !== eventId);
     eventProposalsRef.current = nextEvents;
     setEventProposals(nextEvents);
@@ -4862,6 +4890,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCloudSyncStatus('error');
     }
     return { ok: true, message: `"${target.title}" eliminado.` };
+  };
+
+  const syncAdminPromoCatalogToCloud = async (): Promise<{
+    ok: boolean;
+    syncedCount: number;
+    message: string;
+  }> => {
+    if (!isAdminUser || !firebaseUser) {
+      return {
+        ok: false,
+        syncedCount: 0,
+        message: 'Iniciá sesión con tu cuenta Google de administrador para sincronizar en la nube.',
+      };
+    }
+    const deletedSeedIds = readDeletedAdminPromoSeedIds();
+    const toSync = ADMIN_PROMO_CATALOG_EVENTS.filter((seed) => !deletedSeedIds.has(seed.id)).map(
+      (seed) => {
+        const existing = eventProposalsRef.current.find((ev) => ev.id === seed.id);
+        return existing ? existing : { ...seed, directCreatorId: firebaseUser.uid };
+      }
+    );
+    let syncedCount = 0;
+    try {
+      for (const ev of toSync) {
+        await syncEventProposalCreate(
+          { ...ev, isPromoOnly: true, isDirectEvent: true, directCreatorRole: 'admin' },
+          firebaseUser.uid
+        );
+        syncedCount += 1;
+      }
+      return {
+        ok: true,
+        syncedCount,
+        message: `${syncedCount} recitales de difusión sincronizados en la nube.`,
+      };
+    } catch {
+      setCloudSyncStatus('error');
+      return {
+        ok: false,
+        syncedCount,
+        message: `Se sincronizaron ${syncedCount} de ${toSync.length} recitales. Revisá la conexión e intentá de nuevo.`,
+      };
+    }
   };
 
   const convertBarDirectEventToCall = (
@@ -7608,6 +7679,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateAdminPromoEvent,
         setAdminPromoEventStatus,
         deleteAdminPromoEvent,
+        syncAdminPromoCatalogToCloud,
         cloudSyncStatus,
         cloudSyncError,
         connectCloudWithGoogle,

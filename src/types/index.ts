@@ -33,7 +33,13 @@ export type NeighborhoodBA =
   | 'Recoleta'
   | 'Chacarita'
   | 'Belgrano'
-  | 'Barracas';
+  | 'Barracas'
+  | 'Flores'
+  | 'Abasto'
+  | 'Núñez'
+  | 'Gran Buenos Aires'
+  | 'Córdoba'
+  | 'Rosario';
 
 export type MusicGenre =
   | 'Jazz'

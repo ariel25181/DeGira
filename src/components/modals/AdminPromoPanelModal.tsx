@@ -53,11 +53,18 @@ const BA_NEIGHBORHOODS: NeighborhoodBA[] = [
   'Belgrano',
   'Barracas',
   'San Nicolás (Centro)',
+  'Flores',
+  'Abasto',
+  'Núñez',
+  'Gran Buenos Aires',
+  'Córdoba',
+  'Rosario',
 ];
 
 const AVAILABLE_GENRES: MusicGenre[] = [
   'Jazz',
   'Rock',
+  'Pop',
   'Acústico',
   'Tango & Fusión',
   'Indie',
@@ -85,11 +92,13 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     updateAdminPromoEvent,
     setAdminPromoEventStatus,
     deleteAdminPromoEvent,
+    syncAdminPromoCatalogToCloud,
   } = useApp();
 
   const [panelTab, setPanelTab] = useState<'form' | 'list'>('form');
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
 
   // Form fields
   const [title, setTitle] = useState('');
@@ -650,7 +659,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                        Barrio *
+                        Barrio / Ciudad *
                       </label>
                       <select
                         value={venueNeighborhood}
@@ -777,6 +786,26 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         ) : (
           /* TAB: LIST OF PROMO EVENTS */
           <div className="p-4 space-y-3 overflow-y-auto flex-1">
+            {firebaseUser && promoEvents.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-cyan-950/35 border border-cyan-500/30">
+                <p className="text-[11px] text-cyan-100">
+                  Publicá los recitales precargados en Firestore para que todos los usuarios los vean.
+                </p>
+                <button
+                  type="button"
+                  disabled={isSyncingCatalog}
+                  onClick={async () => {
+                    setIsSyncingCatalog(true);
+                    const res = await syncAdminPromoCatalogToCloud();
+                    setIsSyncingCatalog(false);
+                    setFeedback({ tone: res.ok ? 'ok' : 'error', text: res.message });
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-[11px] font-bold disabled:opacity-50"
+                >
+                  {isSyncingCatalog ? 'Sincronizando...' : 'Sincronizar en la nube'}
+                </button>
+              </div>
+            )}
             {promoEvents.length === 0 ? (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mx-auto">
