@@ -2754,7 +2754,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           nowMs: currentTime,
         });
         const barEvents = eventProposals.filter(
-          (p) => !activeBarVenueId || p.venueId === activeBarVenueId
+          (p) => !p.isPromoOnly && (!activeBarVenueId || p.venueId === activeBarVenueId)
         );
         const allStateGroups = groupEventsByDisplayState({
           events: barEvents,

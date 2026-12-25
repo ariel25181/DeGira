@@ -499,11 +499,15 @@ export interface EventProposal {
   acceptedProposalId?: string;
   acceptedEconomicVersion?: number;
   isDirectEvent?: boolean;
-  directCreatorRole?: 'bar' | 'musico';
+  isPromoOnly?: boolean;
+  directCreatorRole?: 'bar' | 'musico' | 'admin';
   directCreatorId?: string;
   directEventType?: string;
   directLineupDescription?: string;
   directPaymentSummary?: string;
+  youtubeUrl?: string;
+  spotifyUrl?: string;
+  promoNote?: string;
   demoLinks?: string[];
   platformFeePercent?: number;
   discountsARS?: number;

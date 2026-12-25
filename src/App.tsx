@@ -22,6 +22,7 @@ import { NotificationsDrawer } from './components/modals/NotificationsDrawer.tsx
 import { ShareModal } from './components/modals/ShareModal.tsx';
 import { FeedbackModal } from './components/modals/FeedbackModal.tsx';
 import { GitHubPushModal } from './components/modals/GitHubPushModal.tsx';
+import { AdminPromoPanelModal } from './components/modals/AdminPromoPanelModal.tsx';
 import { SignOutConfirmModal } from './components/modals/SignOutConfirmModal.tsx';
 import { SessionResumeModal } from './components/modals/SessionResumeModal.tsx';
 import { PWAInstallBanner, PWAInstallGuideModal } from './components/PWAInstallBanner.tsx';
@@ -66,12 +67,14 @@ function MainApp() {
     reviews360,
     loginTriggerCount,
     firebaseUser,
+    isAdminUser,
     cloudSyncStatus,
     cloudSyncError,
     connectCloudWithGoogle,
     retryCloudSync,
     disconnectCloud,
   } = useApp();
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const { signOut } = useSession();
 
   // Navigation tab (persisted per role so the chosen screen is always remembered)
@@ -408,6 +411,7 @@ function MainApp() {
   const pendingPostShowEvents = React.useMemo(() => {
     if (role !== 'bar') return [];
     return eventProposals.filter((ev) => {
+      if (ev.isPromoOnly) return false;
       if (currentVenue && ev.venueId !== currentVenue.id) return false;
       return isEventEligibleForPostShowConfirmation({
         date: ev.date,
@@ -417,6 +421,7 @@ function MainApp() {
         publicEntryMode: ev.publicEntryMode,
         ticketPriceARS: ev.ticketPriceARS,
         postShowConfirmation: ev.postShowConfirmation,
+        isPromoOnly: ev.isPromoOnly,
         nowMs: postShowTick,
       });
     });
@@ -639,6 +644,8 @@ function MainApp() {
           onOpenInstall={() => setIsInstallGuideOpen(true)}
           onSignOut={requestSignOut}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
+          isAdminUser={isAdminUser}
+          onOpenAdminPanel={isAdminUser ? () => setIsAdminPanelOpen(true) : undefined}
         />
 
         {/* PWA Update Available Banner */}
@@ -1038,6 +1045,14 @@ function MainApp() {
         isOpen={isInstallGuideOpen}
         onClose={() => setIsInstallGuideOpen(false)}
       />
+
+      {/* Exclusive Admin Panel Modal (invisible to non-admin users) */}
+      {isAdminUser && (
+        <AdminPromoPanelModal
+          isOpen={isAdminPanelOpen}
+          onClose={() => setIsAdminPanelOpen(false)}
+        />
+      )}
     </div>
   );
 }

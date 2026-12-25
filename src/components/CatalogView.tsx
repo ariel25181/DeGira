@@ -18,6 +18,9 @@ import {
   Camera,
   Heart,
   Calendar,
+  Play,
+  Share2,
+  Megaphone,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import {
@@ -171,6 +174,35 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     musician: MusicianProfile | null;
     musicianName: string;
   } | null>(null);
+  const [sharedPromoId, setSharedPromoId] = useState<string | null>(null);
+
+  const handleSharePromoEvent = async (ev: EventProposal) => {
+    const shareText = [
+      `🎵 ${ev.title}`,
+      ev.directLineupDescription ? `Toca: ${ev.directLineupDescription}` : '',
+      `📍 ${ev.venueName} (${ev.venueNeighborhood}${ev.venueAddress ? ` · ${ev.venueAddress}` : ''})`,
+      `📅 ${formatDateBA(ev.date)} · ${ev.startTime} hs`,
+      ev.youtubeUrl ? `YouTube: ${ev.youtubeUrl}` : '',
+      ev.spotifyUrl ? `Spotify: ${ev.spotifyUrl}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: ev.title, text: shareText });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareText);
+      }
+    } catch {
+      // ignore cancel/permission errors
+    }
+    setSharedPromoId(ev.id);
+    window.setTimeout(() => {
+      setSharedPromoId((prev) => (prev === ev.id ? null : prev));
+    }, 2200);
+  };
 
   // Cartelera del público general: SOLO eventos publicados en cartelera por el bar
   const carteleraEvents = getSpectatorCarteleraEvents(eventProposals);
@@ -211,8 +243,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   const publicEvents = catalogCascade.filteredEvents.filter((ev) => {
     const ticketPrice = ev.ticketPriceARS ?? 8000;
-    if (activeCategory === 'gratis' && ticketPrice !== 0) return false;
-    if (activeCategory === 'pagos' && ticketPrice === 0) return false;
+    if (activeCategory === 'gratis' && (ev.isPromoOnly || ticketPrice !== 0)) return false;
+    if (activeCategory === 'pagos' && (ev.isPromoOnly || ticketPrice === 0)) return false;
     if (activeCategory === 'favoritos' && !favoriteEventIds.includes(ev.id)) return false;
 
     if (searchQuery.trim()) {
@@ -256,7 +288,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   ].filter(Boolean).length;
 
   const renderAirbnbEventCard = (event: EventProposal, isCarouselItem: boolean) => {
-    const isAgotada = event.status === 'agotada' || event.remainingCapacity <= 0;
+    const isPromoOnly = Boolean(event.isPromoOnly);
+    const isAgotada = !isPromoOnly && (event.status === 'agotada' || event.remainingCapacity <= 0);
     const slotLineup = getConfirmedSlotLineup(event.slots);
     const ticketPrice = event.ticketPriceARS ?? 8000;
     const isFreeEvent = ticketPrice === 0;
@@ -295,7 +328,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
           {/* Top-left single quiet highlight badge */}
           <div className="absolute top-3 left-3">
-            {isAgotada ? (
+            {isPromoOnly ? (
+              <span
+                data-testid={`catalog-promo-badge-${event.id}`}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
+              >
+                <Megaphone className="w-3 h-3" />
+                <span>Solo difusión</span>
+              </span>
+            ) : isAgotada ? (
               <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-sm">
                 Agotada
               </span>
@@ -362,32 +403,41 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {event.targetGenres.length > 0 ? ` · ${event.targetGenres.slice(0, 2).join(', ')}` : ''}
           </p>
 
-          {/* Line 3: Price + Remaining Seats + Cancellation Summary */}
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] pt-0.5">
-            <span
-              data-testid={`catalog-price-${event.id}`}
-              className={`font-bold tabular-nums ${isFreeEvent ? 'text-emerald-400' : 'text-amber-400'}`}
-            >
-              {isFreeEvent ? 'Entrada Gratis ($ 0)' : `Entrada ${formatARS(ticketPrice)}`}
-            </span>
-            <span className="text-slate-500">·</span>
-            <span className="text-xs text-slate-400 tabular-nums">
-              {isAgotada
-                ? 'Sin lugares'
-                : `Quedan ${event.remainingCapacity} de ${event.totalCapacity}`}
-            </span>
-            {!isFreeEvent && (
+          {/* Line 3: Price + Remaining Seats (hidden for promo-only events) */}
+          {isPromoOnly ? (
+            <div className="text-xs text-cyan-300 font-semibold pt-0.5 space-y-0.5">
+              <div>Publicación informativa{event.directEventType ? ` · ${event.directEventType}` : ''}</div>
+              {event.promoNote && (
+                <p className="text-[11px] text-slate-400 font-normal line-clamp-1">{event.promoNote}</p>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] pt-0.5">
               <span
-                data-testid={`catalog-cancellation-badge-${event.id}`}
-                className="text-[11px] text-slate-400"
+                data-testid={`catalog-price-${event.id}`}
+                className={`font-bold tabular-nums ${isFreeEvent ? 'text-emerald-400' : 'text-amber-400'}`}
               >
-                · {AIRBNB_POLICY_DETAILS[event.cancellationPolicy || DEFAULT_CANCELLATION_POLICY].shortLabel}
+                {isFreeEvent ? 'Entrada Gratis ($ 0)' : `Entrada ${formatARS(ticketPrice)}`}
               </span>
-            )}
-          </div>
+              <span className="text-slate-500">·</span>
+              <span className="text-xs text-slate-400 tabular-nums">
+                {isAgotada
+                  ? 'Sin lugares'
+                  : `Quedan ${event.remainingCapacity} de ${event.totalCapacity}`}
+              </span>
+              {!isFreeEvent && (
+                <span
+                  data-testid={`catalog-cancellation-badge-${event.id}`}
+                  className="text-[11px] text-slate-400"
+                >
+                  · {AIRBNB_POLICY_DETAILS[event.cancellationPolicy || DEFAULT_CANCELLATION_POLICY].shortLabel}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Direct event label & photo edit action if allowed */}
-          {(event.isDirectEvent ||
+          {((event.isDirectEvent && !isPromoOnly) ||
             canActorEditEventPhoto({
               event,
               role,
@@ -395,7 +445,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               musicianId: currentMusician?.id,
             })) && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {event.isDirectEvent && (
+              {event.isDirectEvent && !isPromoOnly && (
                 <span
                   data-testid={`catalog-direct-badge-${event.id}`}
                   className="text-[11px] font-semibold text-cyan-300 bg-cyan-950/50 border border-cyan-500/30 px-2 py-0.5 rounded-md"
@@ -549,7 +599,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   const directMusicianId =
                     directMusician?.id ||
                     (event.directCreatorRole === 'musico' ? event.directCreatorId : undefined);
-                  const hasMusicToShow = Boolean(directMusician || eventDemoLinks.length > 0);
+                  const hasMusicToShow = !isPromoOnly && Boolean(directMusician || eventDemoLinks.length > 0);
 
                   return (
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -595,7 +645,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   );
                 })()}
 
-              {eventDemoLinks.length > 0 && (
+              {!isPromoOnly && eventDemoLinks.length > 0 && (
                 <div
                   data-testid={`catalog-demo-links-${event.id}`}
                   className="flex flex-wrap items-center gap-1.5 pt-0.5"
@@ -624,61 +674,115 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           )}
 
           {/* Action Buttons Footer */}
-          <div className="pt-2.5 mt-auto flex items-center gap-2">
-            {isAgotada ? (
-              event.waitlist?.includes(currentPublicUser?.email || 'publico1@degira.com.ar') ? (
-                <div className="flex-1 min-h-[44px] px-3 bg-emerald-950/40 text-emerald-300 border border-emerald-500/30 font-semibold rounded-xl text-xs text-center flex items-center justify-center gap-1.5">
-                  <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>En Lista de Espera</span>
+          {isPromoOnly ? (
+            <div className="pt-2.5 mt-auto space-y-2">
+              {(event.youtubeUrl || event.spotifyUrl) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {event.youtubeUrl && (
+                    <a
+                      href={event.youtubeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-h-[36px] px-2.5 rounded-xl bg-rose-950/55 hover:bg-rose-900/60 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-rose-400 text-rose-400 shrink-0" />
+                      <span>YouTube</span>
+                    </a>
+                  )}
+                  {event.spotifyUrl && (
+                    <a
+                      href={event.spotifyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-h-[36px] px-2.5 rounded-xl bg-emerald-950/55 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Disc3 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>Spotify</span>
+                    </a>
+                  )}
                 </div>
+              )}
+              <div className="flex items-center gap-2">
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    `${event.venueName}, ${event.venueAddress || ''}, ${event.venueNeighborhood}, Buenos Aires`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 min-h-[40px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Maps</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleSharePromoEvent(event)}
+                  className="flex-1 min-h-[40px] px-3 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{sharedPromoId === event.id ? '¡Copiado!' : 'Compartir'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="pt-2.5 mt-auto flex items-center gap-2">
+              {isAgotada ? (
+                event.waitlist?.includes(currentPublicUser?.email || 'publico1@degira.com.ar') ? (
+                  <div className="flex-1 min-h-[44px] px-3 bg-emerald-950/40 text-emerald-300 border border-emerald-500/30 font-semibold rounded-xl text-xs text-center flex items-center justify-center gap-1.5">
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>En Lista de Espera</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      joinEventWaitlist(event.id, currentPublicUser?.email || 'publico1@degira.com.ar')
+                    }
+                    className="flex-1 min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs transition flex items-center justify-center gap-1.5"
+                  >
+                    <Ticket className="w-3.5 h-3.5" />
+                    <span>Lista de Espera</span>
+                  </button>
+                )
               ) : (
                 <button
                   type="button"
-                  onClick={() =>
-                    joinEventWaitlist(event.id, currentPublicUser?.email || 'publico1@degira.com.ar')
-                  }
-                  className="flex-1 min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs transition flex items-center justify-center gap-1.5"
+                  onClick={() => handleStartReservation(event)}
+                  className="flex-1 min-h-[44px] px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs"
                 >
-                  <Ticket className="w-3.5 h-3.5" />
-                  <span>Lista de Espera</span>
+                  <Ticket className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {isFreeEvent ? 'Reservar Lugar Gratis' : 'Reservar Lugar'}
+                  </span>
                 </button>
-              )
-            ) : (
+              )}
+
               <button
                 type="button"
-                onClick={() => handleStartReservation(event)}
-                className="flex-1 min-h-[44px] px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+                onClick={() => {
+                  setInspectingVenueEvent(event);
+                  setReviewModalTab('venue_reviews');
+                }}
+                className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
+                title="Consultar reseñas del anfitrión, últimos 10 eventos y músicos que participaron"
               >
-                <Ticket className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {isFreeEvent ? 'Reservar Lugar Gratis' : 'Reservar Lugar'}
-                </span>
+                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                <span>Reseñas & Info</span>
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setInspectingVenueEvent(event);
-                setReviewModalTab('venue_reviews');
-              }}
-              className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
-              title="Consultar reseñas del anfitrión, últimos 10 eventos y músicos que participaron"
-            >
-              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-              <span>Reseñas & Info</span>
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       </article>
     );
   };
 
   // Non-overlapping grouped sections so every event appears at most once in the DOM
-  const paidEvents = publicEvents.filter((ev) => (ev.ticketPriceARS ?? 8000) > 0);
-  const freeEvents = publicEvents.filter((ev) => (ev.ticketPriceARS ?? 8000) === 0);
+  const promoEvents = publicEvents.filter((ev) => Boolean(ev.isPromoOnly));
+  const paidEvents = publicEvents.filter((ev) => !ev.isPromoOnly && (ev.ticketPriceARS ?? 8000) > 0);
+  const freeEvents = publicEvents.filter((ev) => !ev.isPromoOnly && (ev.ticketPriceARS ?? 8000) === 0);
   const showSplitSections =
-    activeCategory === 'todos' && paidEvents.length > 0 && freeEvents.length > 0;
+    activeCategory === 'todos' &&
+    [promoEvents.length > 0, paidEvents.length > 0, freeEvents.length > 0].filter(Boolean).length >= 2;
 
   return (
     <div className="space-y-5 pb-16">
@@ -790,44 +894,63 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       ) : showSplitSections ? (
         <div className="space-y-8">
           {/* Section 1: Shows con entrada */}
-          <section className="space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg sm:text-xl font-extrabold text-white font-display">
-                Shows en vivo en Buenos Aires ({paidEvents.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => handleCategoryChange('pagos')}
-                aria-label="Ver todos los shows con entrada"
-                className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shrink-0 transition-colors"
-              >
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6 md:overflow-visible no-scrollbar">
-              {paidEvents.map((ev) => renderAirbnbEventCard(ev, paidEvents.length > 1))}
-            </div>
-          </section>
+          {paidEvents.length > 0 && (
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white font-display">
+                  Shows en vivo en Buenos Aires ({paidEvents.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => handleCategoryChange('pagos')}
+                  aria-label="Ver todos los shows con entrada"
+                  className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shrink-0 transition-colors"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6 md:overflow-visible no-scrollbar">
+                {paidEvents.map((ev) => renderAirbnbEventCard(ev, paidEvents.length > 1))}
+              </div>
+            </section>
+          )}
 
           {/* Section 2: Gratis y a la gorra */}
-          <section className="space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg sm:text-xl font-extrabold text-white font-display">
-                Entrada gratis y a la gorra ({freeEvents.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => handleCategoryChange('gratis')}
-                aria-label="Ver todos los shows gratis"
-                className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shrink-0 transition-colors"
-              >
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6 md:overflow-visible no-scrollbar">
-              {freeEvents.map((ev) => renderAirbnbEventCard(ev, freeEvents.length > 1))}
-            </div>
-          </section>
+          {freeEvents.length > 0 && (
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white font-display">
+                  Entrada gratis y a la gorra ({freeEvents.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => handleCategoryChange('gratis')}
+                  aria-label="Ver todos los shows gratis"
+                  className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shrink-0 transition-colors"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6 md:overflow-visible no-scrollbar">
+                {freeEvents.map((ev) => renderAirbnbEventCard(ev, freeEvents.length > 1))}
+              </div>
+            </section>
+          )}
+
+          {/* Section 3: Solo difusión (Admin) */}
+          {promoEvents.length > 0 && (
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white font-display flex items-center gap-2">
+                  <Megaphone className="w-5 h-5 text-cyan-400 shrink-0" />
+                  <span>Solo difusión ({promoEvents.length})</span>
+                </h2>
+              </div>
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6 md:overflow-visible no-scrollbar">
+                {promoEvents.map((ev) => renderAirbnbEventCard(ev, promoEvents.length > 1))}
+              </div>
+            </section>
+          )}
         </div>
       ) : (
         <section className="space-y-3.5">
@@ -851,7 +974,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
       {/* EVENT DETAIL SHEET (Maps, horarios, capacidad, bandas y política) */}
       {detailEvent && (() => {
-        const isAgotada = detailEvent.status === 'agotada' || detailEvent.remainingCapacity <= 0;
+        const isPromoOnly = Boolean(detailEvent.isPromoOnly);
+        const isAgotada = !isPromoOnly && (detailEvent.status === 'agotada' || detailEvent.remainingCapacity <= 0);
         const ticketPrice = detailEvent.ticketPriceARS ?? 8000;
         const isFreeEvent = ticketPrice === 0;
         const slotLineup = getConfirmedSlotLineup(detailEvent.slots);
@@ -872,6 +996,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     className="bg-slate-950/85 hover:bg-slate-900 border-slate-700 shadow-md"
                   />
                 </div>
+                {isPromoOnly && (
+                  <div className="absolute top-3 right-3 z-10">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950 shadow-md">
+                      <Megaphone className="w-3 h-3" />
+                      <span>Solo difusión</span>
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="p-5 space-y-4 overflow-y-auto text-xs text-slate-200">
@@ -902,29 +1034,80 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-amber-400 shrink-0" />
-                    <div>
-                      <div className="text-[10px] text-slate-400 font-semibold">Disponibilidad</div>
-                      <div className="font-bold text-slate-100 tabular-nums">
-                        {isAgotada
-                          ? 'Agotada'
-                          : `${detailEvent.remainingCapacity} / ${detailEvent.totalCapacity} lugares`}
+                  {!isPromoOnly && (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-amber-400 shrink-0" />
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-semibold">Disponibilidad</div>
+                          <div className="font-bold text-slate-100 tabular-nums">
+                            {isAgotada
+                              ? 'Agotada'
+                              : `${detailEvent.remainingCapacity} / ${detailEvent.totalCapacity} lugares`}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Ticket className="w-4 h-4 text-amber-400 shrink-0" />
-                    <div>
-                      <div className="text-[10px] text-slate-400 font-semibold">Entrada</div>
-                      <div className={`font-bold tabular-nums ${isFreeEvent ? 'text-emerald-400' : 'text-amber-400'}`}>
-                        {isFreeEvent ? 'Gratis ($ 0)' : formatARS(ticketPrice)}
+                      <div className="flex items-center gap-2">
+                        <Ticket className="w-4 h-4 text-amber-400 shrink-0" />
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-semibold">Entrada</div>
+                          <div className={`font-bold tabular-nums ${isFreeEvent ? 'text-emerald-400' : 'text-amber-400'}`}>
+                            {isFreeEvent ? 'Gratis ($ 0)' : formatARS(ticketPrice)}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    </>
+                  )}
                 </div>
 
-                {slotLineup.length > 0 && (
+                {isPromoOnly && detailEvent.directLineupDescription && (
+                  <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Quién toca
+                    </div>
+                    <p className="text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                      <Music className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>{detailEvent.directLineupDescription}</span>
+                    </p>
+                  </div>
+                )}
+
+                {isPromoOnly && detailEvent.promoNote && (
+                  <div className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-500/30 text-xs text-cyan-200">
+                    {detailEvent.promoNote}
+                  </div>
+                )}
+
+                {isPromoOnly && (detailEvent.youtubeUrl || detailEvent.spotifyUrl) && (
+                  <div className="flex flex-wrap gap-2">
+                    {detailEvent.youtubeUrl && (
+                      <a
+                        href={detailEvent.youtubeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-h-[42px] px-4 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Play className="w-4 h-4 fill-rose-400 text-rose-400 shrink-0" />
+                        <span>Ver en YouTube</span>
+                        <ExternalLink className="w-3 h-3 opacity-70" />
+                      </a>
+                    )}
+                    {detailEvent.spotifyUrl && (
+                      <a
+                        href={detailEvent.spotifyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-h-[42px] px-4 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Disc3 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Escuchar en Spotify</span>
+                        <ExternalLink className="w-3 h-3 opacity-70" />
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {!isPromoOnly && slotLineup.length > 0 && (
                   <div className="space-y-1.5">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                       Lineup confirmado
@@ -960,7 +1143,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   </a>
                 )}
 
-                {!isFreeEvent && (
+                {!isPromoOnly && !isFreeEvent && (
                   <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-200 space-y-1">
                     <div className="font-bold text-cyan-300">
                       {
@@ -981,30 +1164,45 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
 
               <div className="p-4 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ev = detailEvent;
-                    setDetailEvent(null);
-                    setInspectingVenueEvent(ev);
-                    setReviewModalTab('venue_reviews');
-                  }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs transition-colors"
-                >
-                  Reseñas del Anfitrión
-                </button>
-                {!isAgotada && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const ev = detailEvent;
-                      setDetailEvent(null);
-                      handleStartReservation(ev);
-                    }}
-                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
-                  >
-                    {isFreeEvent ? 'Reservar Gratis' : 'Reservar Lugar'}
-                  </button>
+                {isPromoOnly ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleSharePromoEvent(detailEvent)}
+                      className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-bold text-xs transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" />
+                      <span>{sharedPromoId === detailEvent.id ? '¡Info copiada!' : 'Compartir evento'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ev = detailEvent;
+                        setDetailEvent(null);
+                        setInspectingVenueEvent(ev);
+                        setReviewModalTab('venue_reviews');
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs transition-colors"
+                    >
+                      Reseñas del Anfitrión
+                    </button>
+                    {!isAgotada && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ev = detailEvent;
+                          setDetailEvent(null);
+                          handleStartReservation(ev);
+                        }}
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
+                      >
+                        {isFreeEvent ? 'Reservar Gratis' : 'Reservar Lugar'}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>

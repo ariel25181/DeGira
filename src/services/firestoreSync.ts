@@ -267,11 +267,15 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     acceptedEconomicVersion:
       ev.acceptedEconomicVersion !== undefined ? Math.max(1, Number(ev.acceptedEconomicVersion) || 1) : undefined,
     isDirectEvent: ev.isDirectEvent !== undefined ? Boolean(ev.isDirectEvent) : undefined,
+    isPromoOnly: ev.isPromoOnly !== undefined ? Boolean(ev.isPromoOnly) : undefined,
     directCreatorRole: ev.directCreatorRole,
     directCreatorId: ev.directCreatorId ? clampString(ev.directCreatorId, 128) : undefined,
     directEventType: ev.directEventType ? clampString(ev.directEventType, 140) : undefined,
     directLineupDescription: ev.directLineupDescription ? clampString(ev.directLineupDescription, 400) : undefined,
     directPaymentSummary: ev.directPaymentSummary ? clampString(ev.directPaymentSummary, 240) : undefined,
+    youtubeUrl: ev.youtubeUrl ? clampString(ev.youtubeUrl, 400) : undefined,
+    spotifyUrl: ev.spotifyUrl ? clampString(ev.spotifyUrl, 400) : undefined,
+    promoNote: ev.promoNote ? clampString(ev.promoNote, 400) : undefined,
     demoLinks: ev.demoLinks !== undefined ? clampStringArray(ev.demoLinks, 10, 400) : undefined,
     platformFeePercent:
       ev.platformFeePercent !== undefined ? Math.max(0, Math.min(100, Number(ev.platformFeePercent) || 0)) : undefined,
@@ -762,6 +766,9 @@ export async function syncEventProposalBarUpdate(
       | 'directEventType'
       | 'directLineupDescription'
       | 'directPaymentSummary'
+      | 'youtubeUrl'
+      | 'spotifyUrl'
+      | 'promoNote'
       | 'ticketPriceARS'
       | 'cancelDaysBefore'
       | 'targetGenres'
@@ -846,6 +853,15 @@ export async function syncEventProposalBarUpdate(
       ...(fieldUpdates.directPaymentSummary !== undefined
         ? { directPaymentSummary: clampString(fieldUpdates.directPaymentSummary, 240) }
         : {}),
+      ...(fieldUpdates.youtubeUrl !== undefined
+        ? { youtubeUrl: clampString(fieldUpdates.youtubeUrl, 400) }
+        : {}),
+      ...(fieldUpdates.spotifyUrl !== undefined
+        ? { spotifyUrl: clampString(fieldUpdates.spotifyUrl, 400) }
+        : {}),
+      ...(fieldUpdates.promoNote !== undefined
+        ? { promoNote: clampString(fieldUpdates.promoNote, 400) }
+        : {}),
       ...(fieldUpdates.ticketPriceARS !== undefined
         ? { ticketPriceARS: Math.max(0, Number(fieldUpdates.ticketPriceARS) || 0) }
         : {}),
@@ -885,6 +901,107 @@ export async function syncEventProposalBarUpdate(
     await updateDoc(ref, patch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncAdminPromoEventUpdate(
+  eventId: string,
+  updates: Partial<
+    Pick<
+      EventProposal,
+      | 'title'
+      | 'venueName'
+      | 'venueAddress'
+      | 'venueNeighborhood'
+      | 'venuePhoto'
+      | 'date'
+      | 'startTime'
+      | 'endTime'
+      | 'targetGenres'
+      | 'directEventType'
+      | 'directLineupDescription'
+      | 'youtubeUrl'
+      | 'spotifyUrl'
+      | 'promoNote'
+      | 'demoLinks'
+      | 'slots'
+      | 'status'
+      | 'cancelledAt'
+      | 'lastActionAt'
+      | 'lastActionSummary'
+      | 'lastActionActor'
+    >
+  > & { clearCancelledAt?: boolean },
+  fallbackProposal?: EventProposal,
+  uid?: string
+): Promise<void> {
+  const path = `eventProposals/${eventId}`;
+  try {
+    const ref = doc(db, 'eventProposals', eventId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      if (fallbackProposal && uid) {
+        const merged: EventProposal = {
+          ...fallbackProposal,
+          ...updates,
+          isPromoOnly: true,
+          isDirectEvent: true,
+          directCreatorRole: 'admin',
+          ...(updates.clearCancelledAt ? { cancelledAt: undefined } : {}),
+        };
+        await setDoc(ref, sanitizeEventProposalPayload(merged, uid));
+      }
+      return;
+    }
+    const { clearCancelledAt, ...fields } = updates;
+    const safeDate =
+      fields.date && /^\d{4}-\d{2}-\d{2}$/.test(fields.date) ? fields.date : undefined;
+    const patch: Record<string, any> = stripUndefined({
+      ...(fields.title !== undefined ? { title: clampString(fields.title, 160, 'Show en Vivo') } : {}),
+      ...(fields.venueName !== undefined ? { venueName: clampString(fields.venueName, 140, 'Espacio') } : {}),
+      ...(fields.venueAddress !== undefined ? { venueAddress: clampString(fields.venueAddress, 200) } : {}),
+      ...(fields.venueNeighborhood !== undefined ? { venueNeighborhood: clampString(fields.venueNeighborhood, 80, 'Palermo Soho') } : {}),
+      ...(fields.venuePhoto !== undefined ? { venuePhoto: clampString(fields.venuePhoto, 180000) } : {}),
+      ...(fields.date !== undefined ? { date: safeDate } : {}),
+      ...(fields.startTime !== undefined ? { startTime: clampString(fields.startTime, 10, '21:00') } : {}),
+      ...(fields.endTime !== undefined ? { endTime: clampString(fields.endTime, 10, '23:30') } : {}),
+      ...(fields.targetGenres !== undefined ? { targetGenres: clampStringArray(fields.targetGenres, 12, 60) } : {}),
+      ...(fields.directEventType !== undefined ? { directEventType: clampString(fields.directEventType, 140) } : {}),
+      ...(fields.directLineupDescription !== undefined
+        ? { directLineupDescription: clampString(fields.directLineupDescription, 400) }
+        : {}),
+      ...(fields.youtubeUrl !== undefined ? { youtubeUrl: clampString(fields.youtubeUrl, 400) } : {}),
+      ...(fields.spotifyUrl !== undefined ? { spotifyUrl: clampString(fields.spotifyUrl, 400) } : {}),
+      ...(fields.promoNote !== undefined ? { promoNote: clampString(fields.promoNote, 400) } : {}),
+      ...(fields.demoLinks !== undefined ? { demoLinks: clampStringArray(fields.demoLinks, 10, 400) } : {}),
+      ...(fields.slots !== undefined ? { slots: sanitizeSlots(fields.slots) } : {}),
+      ...(fields.status !== undefined ? { status: fields.status } : {}),
+      ...(clearCancelledAt
+        ? { cancelledAt: deleteField() }
+        : fields.cancelledAt !== undefined
+        ? { cancelledAt: clampString(fields.cancelledAt, 60) }
+        : {}),
+      ...(fields.lastActionAt !== undefined ? { lastActionAt: clampString(fields.lastActionAt, 60) } : {}),
+      ...(fields.lastActionSummary !== undefined
+        ? { lastActionSummary: clampString(fields.lastActionSummary, 240) }
+        : {}),
+      ...(fields.lastActionActor !== undefined
+        ? { lastActionActor: clampString(fields.lastActionActor, 140) }
+        : {}),
+      updatedAtTimestamp: serverTimestamp(),
+    });
+    await updateDoc(ref, patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAdminPromoEventFromCloud(eventId: string): Promise<void> {
+  const path = `eventProposals/${eventId}`;
+  try {
+    await deleteDoc(doc(db, 'eventProposals', eventId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

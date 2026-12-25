@@ -52,6 +52,7 @@ import {
 import {
   DEFAULT_CANCELLATION_POLICY,
   PLATFORM_COMMISSION_PERCENT,
+  isAdminEmail,
 } from '../config/platformConfig.ts';
 import {
   applyMusicianProfileImmutableLocks,
@@ -121,6 +122,8 @@ import {
 } from '../utils/musicianOpportunities.ts';
 import {
   canActorEditEventDemoLinks,
+  isValidDemoLinkUrl,
+  normalizeDemoLinkInput,
   sanitizeEventDemoLinks,
   validateEventDemoLinkInputs,
 } from '../utils/eventDemoLinks.ts';
@@ -161,6 +164,8 @@ import {
   syncEventProposalCreate,
   syncEventProposalSlotsAndStatus,
   syncEventProposalBarUpdate,
+  syncAdminPromoEventUpdate,
+  deleteAdminPromoEventFromCloud,
   syncEventCapacityOrWaitlist,
   syncSlotBidCreate,
   syncSlotBidMusicianUpdate,
@@ -437,6 +442,48 @@ interface AppContextType {
   }) => void;
   logout: () => void;
   firebaseUser: User | null;
+  isAdminUser: boolean;
+  createAdminPromoEvent: (params: {
+    title: string;
+    directLineupDescription: string;
+    directEventType?: string;
+    venueName: string;
+    venueAddress: string;
+    venueNeighborhood: NeighborhoodBA;
+    venuePhoto?: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    targetGenres: MusicGenre[];
+    youtubeUrl?: string;
+    spotifyUrl?: string;
+    promoNote?: string;
+    publishImmediately?: boolean;
+  }) => { ok: boolean; event?: EventProposal; message?: string };
+  updateAdminPromoEvent: (
+    eventId: string,
+    params: {
+      title: string;
+      directLineupDescription: string;
+      directEventType?: string;
+      venueName: string;
+      venueAddress: string;
+      venueNeighborhood: NeighborhoodBA;
+      venuePhoto?: string;
+      date: string;
+      startTime: string;
+      endTime: string;
+      targetGenres: MusicGenre[];
+      youtubeUrl?: string;
+      spotifyUrl?: string;
+      promoNote?: string;
+    }
+  ) => { ok: boolean; event?: EventProposal; message?: string };
+  setAdminPromoEventStatus: (
+    eventId: string,
+    status: 'propuesta' | 'publicada' | 'cancelada'
+  ) => { ok: boolean; message?: string };
+  deleteAdminPromoEvent: (eventId: string) => Promise<{ ok: boolean; message?: string }>;
   cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error';
   cloudSyncError: string | null;
   connectCloudWithGoogle: () => Promise<boolean>;
@@ -1086,6 +1133,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
+  const isAdminUser = Boolean(
+    firebaseUser &&
+      firebaseUser.emailVerified === true &&
+      isAdminEmail(firebaseUser.email)
+  );
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'checking' | 'local_only' | 'syncing' | 'connected' | 'error'>('checking');
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const retryCloudSyncRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -4516,6 +4568,302 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   };
 
+  const sanitizeOptionalMediaUrl = (raw?: string): string | undefined => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return undefined;
+    const normalized = normalizeDemoLinkInput(trimmed);
+    return isValidDemoLinkUrl(normalized) ? normalized : undefined;
+  };
+
+  const createAdminPromoEvent = (params: {
+    title: string;
+    directLineupDescription: string;
+    directEventType?: string;
+    venueName: string;
+    venueAddress: string;
+    venueNeighborhood: NeighborhoodBA;
+    venuePhoto?: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    targetGenres: MusicGenre[];
+    youtubeUrl?: string;
+    spotifyUrl?: string;
+    promoNote?: string;
+    publishImmediately?: boolean;
+  }): { ok: boolean; event?: EventProposal; message?: string } => {
+    if (!isAdminUser || !firebaseUser) {
+      return { ok: false, message: 'Solo administradores autorizados pueden publicar eventos de solo difusión.' };
+    }
+    const cleanTitle = params.title.trim();
+    const cleanLineup = params.directLineupDescription.trim();
+    const cleanVenueName = params.venueName.trim();
+    const cleanAddress = params.venueAddress.trim();
+    if (!cleanTitle || !cleanLineup || !cleanVenueName || !params.date) {
+      return { ok: false, message: 'Completá título, quién toca, lugar y fecha.' };
+    }
+    if (params.youtubeUrl?.trim() && !sanitizeOptionalMediaUrl(params.youtubeUrl)) {
+      return { ok: false, message: 'El enlace de YouTube no es una URL válida.' };
+    }
+    if (params.spotifyUrl?.trim() && !sanitizeOptionalMediaUrl(params.spotifyUrl)) {
+      return { ok: false, message: 'El enlace de Spotify no es una URL válida.' };
+    }
+
+    const youtubeUrl = sanitizeOptionalMediaUrl(params.youtubeUrl);
+    const spotifyUrl = sanitizeOptionalMediaUrl(params.spotifyUrl);
+    const demoLinks = sanitizeEventDemoLinks([
+      ...(youtubeUrl ? [youtubeUrl] : []),
+      ...(spotifyUrl ? [spotifyUrl] : []),
+    ]);
+    const nowIso = new Date().toISOString();
+    const codeNumber = Math.floor(1000 + Math.random() * 9000);
+    const status: EventProposal['status'] = params.publishImmediately === false ? 'propuesta' : 'publicada';
+    const actorLabel = `Admin (${firebaseUser.email || 'DeGira'})`;
+
+    const newPromo: EventProposal = {
+      id: makeUniqueId('ev-promo'),
+      venueId: 'admin-promo',
+      venueName: cleanVenueName,
+      venueAddress: cleanAddress || params.venueNeighborhood,
+      venueNeighborhood: params.venueNeighborhood,
+      venuePhoto: resolveEventPhotoUrl(params.venuePhoto, DEFAULT_BAR_PHOTO),
+      title: cleanTitle,
+      date: params.date,
+      startTime: params.startTime || '21:00',
+      endTime: params.endTime || '23:30',
+      totalCapacity: 1,
+      remainingCapacity: 1,
+      baseCachetARS: 0,
+      cachetType: 'a_la_gorra',
+      publicEntryMode: 'gratuita',
+      originType: 'bar',
+      isDirectEvent: true,
+      isPromoOnly: true,
+      directCreatorRole: 'admin',
+      directCreatorId: firebaseUser.uid,
+      ...(params.directEventType?.trim() ? { directEventType: params.directEventType.trim() } : {}),
+      directLineupDescription: cleanLineup,
+      ...(youtubeUrl ? { youtubeUrl } : {}),
+      ...(spotifyUrl ? { spotifyUrl } : {}),
+      ...(params.promoNote?.trim() ? { promoNote: params.promoNote.trim() } : {}),
+      demoLinks,
+      ticketPriceARS: 0,
+      targetGenres: params.targetGenres,
+      slots: [
+        {
+          id: makeUniqueId('promo-slot'),
+          startTime: params.startTime || '21:00',
+          endTime: params.endTime || '23:30',
+          requiredMusicians: 1,
+          status: 'confirmado',
+        },
+      ],
+      rider: {
+        stageSize: 'Solo difusión',
+        soundSystem: 'Solo difusión',
+        micCount: 0,
+        backline: [],
+        lighting: 'Solo difusión',
+      },
+      status,
+      eventCode: `DG-PRO-${codeNumber}`,
+      createdAt: nowIso,
+      lastActionAt: nowIso,
+      lastActionActor: actorLabel,
+      lastActionSummary:
+        status === 'publicada'
+          ? 'Evento de solo difusión publicado en Cartelera por Admin'
+          : 'Evento de solo difusión guardado en borrador por Admin',
+    };
+
+    const nextEvents = [newPromo, ...eventProposalsRef.current];
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+    syncEventProposalCreate(newPromo, firebaseUser.uid).catch(() => setCloudSyncStatus('error'));
+
+    return {
+      ok: true,
+      event: newPromo,
+      message:
+        status === 'publicada'
+          ? `"${newPromo.title}" ya está visible en Cartelera (solo difusión).`
+          : `"${newPromo.title}" guardado como borrador.`,
+    };
+  };
+
+  const updateAdminPromoEvent = (
+    eventId: string,
+    params: {
+      title: string;
+      directLineupDescription: string;
+      directEventType?: string;
+      venueName: string;
+      venueAddress: string;
+      venueNeighborhood: NeighborhoodBA;
+      venuePhoto?: string;
+      date: string;
+      startTime: string;
+      endTime: string;
+      targetGenres: MusicGenre[];
+      youtubeUrl?: string;
+      spotifyUrl?: string;
+      promoNote?: string;
+    }
+  ): { ok: boolean; event?: EventProposal; message?: string } => {
+    if (!isAdminUser || !firebaseUser) {
+      return { ok: false, message: 'Solo administradores autorizados pueden editar este evento.' };
+    }
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target || !target.isPromoOnly) {
+      return { ok: false, message: 'Evento de solo difusión no encontrado.' };
+    }
+    if (params.youtubeUrl?.trim() && !sanitizeOptionalMediaUrl(params.youtubeUrl)) {
+      return { ok: false, message: 'El enlace de YouTube no es una URL válida.' };
+    }
+    if (params.spotifyUrl?.trim() && !sanitizeOptionalMediaUrl(params.spotifyUrl)) {
+      return { ok: false, message: 'El enlace de Spotify no es una URL válida.' };
+    }
+
+    const youtubeUrl = sanitizeOptionalMediaUrl(params.youtubeUrl) || '';
+    const spotifyUrl = sanitizeOptionalMediaUrl(params.spotifyUrl) || '';
+    const demoLinks = sanitizeEventDemoLinks([
+      ...(youtubeUrl ? [youtubeUrl] : []),
+      ...(spotifyUrl ? [spotifyUrl] : []),
+    ]);
+    const nowIso = new Date().toISOString();
+    const actorLabel = `Admin (${firebaseUser.email || 'DeGira'})`;
+    const nextSlots = target.slots.map((s) => ({
+      ...s,
+      startTime: params.startTime || s.startTime,
+      endTime: params.endTime || s.endTime,
+    }));
+
+    const updated: EventProposal = {
+      ...target,
+      title: params.title.trim(),
+      directLineupDescription: params.directLineupDescription.trim(),
+      directEventType: params.directEventType?.trim() || '',
+      venueName: params.venueName.trim(),
+      venueAddress: params.venueAddress.trim() || params.venueNeighborhood,
+      venueNeighborhood: params.venueNeighborhood,
+      venuePhoto: resolveEventPhotoUrl(params.venuePhoto, target.venuePhoto || DEFAULT_BAR_PHOTO),
+      date: params.date,
+      startTime: params.startTime || '21:00',
+      endTime: params.endTime || '23:30',
+      targetGenres: params.targetGenres,
+      youtubeUrl,
+      spotifyUrl,
+      promoNote: params.promoNote?.trim() || '',
+      demoLinks,
+      slots: nextSlots,
+      lastActionAt: nowIso,
+      lastActionActor: actorLabel,
+      lastActionSummary: 'Evento de solo difusión actualizado por Admin',
+    };
+
+    const nextEvents = eventProposalsRef.current.map((ev) => (ev.id === eventId ? updated : ev));
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    syncAdminPromoEventUpdate(
+      eventId,
+      {
+        title: updated.title,
+        directLineupDescription: updated.directLineupDescription,
+        directEventType: updated.directEventType,
+        venueName: updated.venueName,
+        venueAddress: updated.venueAddress,
+        venueNeighborhood: updated.venueNeighborhood,
+        venuePhoto: updated.venuePhoto,
+        date: updated.date,
+        startTime: updated.startTime,
+        endTime: updated.endTime,
+        targetGenres: updated.targetGenres,
+        youtubeUrl: updated.youtubeUrl,
+        spotifyUrl: updated.spotifyUrl,
+        promoNote: updated.promoNote,
+        demoLinks: updated.demoLinks,
+        slots: updated.slots,
+        lastActionAt: nowIso,
+        lastActionActor: actorLabel,
+        lastActionSummary: updated.lastActionSummary,
+      },
+      updated,
+      firebaseUser.uid
+    ).catch(() => setCloudSyncStatus('error'));
+
+    return { ok: true, event: updated, message: `"${updated.title}" actualizado.` };
+  };
+
+  const setAdminPromoEventStatus = (
+    eventId: string,
+    status: 'propuesta' | 'publicada' | 'cancelada'
+  ): { ok: boolean; message?: string } => {
+    if (!isAdminUser || !firebaseUser) {
+      return { ok: false, message: 'Solo administradores autorizados pueden cambiar el estado.' };
+    }
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target || !target.isPromoOnly) {
+      return { ok: false, message: 'Evento de solo difusión no encontrado.' };
+    }
+    const nowIso = new Date().toISOString();
+    const actorLabel = `Admin (${firebaseUser.email || 'DeGira'})`;
+    const summary =
+      status === 'publicada'
+        ? 'Evento de solo difusión publicado en Cartelera'
+        : status === 'cancelada'
+        ? 'Evento de solo difusión cancelado por Admin'
+        : 'Evento de solo difusión movido a borrador';
+
+    const updated: EventProposal = {
+      ...target,
+      status,
+      cancelledAt: status === 'cancelada' ? nowIso : undefined,
+      lastActionAt: nowIso,
+      lastActionActor: actorLabel,
+      lastActionSummary: summary,
+    };
+    const nextEvents = eventProposalsRef.current.map((ev) => (ev.id === eventId ? updated : ev));
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+
+    syncAdminPromoEventUpdate(
+      eventId,
+      {
+        status,
+        ...(status === 'cancelada' ? { cancelledAt: nowIso } : { clearCancelledAt: true }),
+        lastActionAt: nowIso,
+        lastActionActor: actorLabel,
+        lastActionSummary: summary,
+      },
+      updated,
+      firebaseUser.uid
+    ).catch(() => setCloudSyncStatus('error'));
+
+    return { ok: true, message: summary };
+  };
+
+  const deleteAdminPromoEvent = async (
+    eventId: string
+  ): Promise<{ ok: boolean; message?: string }> => {
+    if (!isAdminUser || !firebaseUser) {
+      return { ok: false, message: 'Solo administradores autorizados pueden eliminar este evento.' };
+    }
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target || !target.isPromoOnly) {
+      return { ok: false, message: 'Evento de solo difusión no encontrado.' };
+    }
+    const nextEvents = eventProposalsRef.current.filter((ev) => ev.id !== eventId);
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+    try {
+      await deleteAdminPromoEventFromCloud(eventId);
+    } catch {
+      setCloudSyncStatus('error');
+    }
+    return { ok: true, message: `"${target.title}" eliminado.` };
+  };
+
   const convertBarDirectEventToCall = (
     eventId: string
   ): { ok: boolean; message?: string } => {
@@ -7255,6 +7603,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginWithCustomAccount,
         logout,
         firebaseUser,
+        isAdminUser,
+        createAdminPromoEvent,
+        updateAdminPromoEvent,
+        setAdminPromoEventStatus,
+        deleteAdminPromoEvent,
         cloudSyncStatus,
         cloudSyncError,
         connectCloudWithGoogle,

@@ -920,9 +920,11 @@ export function isEventEligibleForPostShowConfirmation(params: {
   publicEntryMode?: string;
   ticketPriceARS?: number;
   postShowConfirmation?: PostShowConfirmation;
+  isPromoOnly?: boolean;
   nowMs?: number;
   delayMs?: number;
 }): boolean {
+  if (params.isPromoOnly) return false;
   if (params.postShowConfirmation?.confirmed) return false;
   if (!['confirmada', 'publicada', 'finalizada', 'agotada', 'archivado'].includes(params.status)) {
     return false;

@@ -10,7 +10,7 @@ export const PLATFORM_CONFIG = {
    * - MINOR (1.X.0): nuevas funciones o mejoras visibles compatibles.
    * - PATCH (1.1.X): corrección de errores, limpiezas o ajustes pequeños.
    */
-  APP_VERSION: '1.6.0',
+  APP_VERSION: '1.7.0',
 
   /**
    * Porcentaje de comisión DeGira por intermediación por cuenta y orden de terceros.
@@ -43,3 +43,14 @@ export const PLATFORM_COMMISSION_PERCENT = PLATFORM_CONFIG.PLATFORM_COMMISSION_P
 export const POST_SHOW_CONFIRMATION_DELAY_MS = PLATFORM_CONFIG.POST_SHOW_CONFIRMATION_DELAY_MS;
 export const DEFAULT_CANCELLATION_POLICY = PLATFORM_CONFIG.DEFAULT_CANCELLATION_POLICY;
 export const ADMIN_SETTLEMENT_RECIPIENTS = PLATFORM_CONFIG.ADMIN_SETTLEMENT_RECIPIENTS;
+
+/** Correos Google verificados con acceso exclusivo al Panel Admin de eventos solo difusión. */
+export const ADMIN_EMAILS: readonly string[] = [
+  ADMIN_SETTLEMENT_RECIPIENTS.ariel.trim().toLowerCase(),
+  ADMIN_SETTLEMENT_RECIPIENTS.matias.trim().toLowerCase(),
+].filter(Boolean);
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email || typeof email !== 'string') return false;
+  return ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}

@@ -10,6 +10,7 @@ import {
   Wrench,
   LogOut,
   GitBranch,
+  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 
@@ -25,6 +26,8 @@ interface HeaderProps {
   onOpenInstall?: () => void;
   onSignOut?: () => void;
   onOpenGithubPush?: () => void;
+  isAdminUser?: boolean;
+  onOpenAdminPanel?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -36,6 +39,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenFeedback,
   onSignOut,
   onOpenGithubPush,
+  isAdminUser = false,
+  onOpenAdminPanel,
 }) => {
   const { role, notifications, userDisplayName } = useApp();
 
@@ -100,6 +105,20 @@ export const Header: React.FC<HeaderProps> = ({
           data-testid="header-tools"
           className="flex items-center gap-1 sm:gap-1.5 shrink-0"
         >
+          {isAdminUser && onOpenAdminPanel && (
+            <button
+              type="button"
+              data-testid="header-admin-panel-btn"
+              onClick={onOpenAdminPanel}
+              aria-label="Panel Admin"
+              title="Panel Admin · Eventos de solo difusión"
+              className="flex items-center justify-center sm:gap-1 w-8 sm:w-auto sm:px-2.5 h-8 sm:h-9 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
+          )}
+
           {onOpenGithubPush && (
             <button
               type="button"

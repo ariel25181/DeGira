@@ -12,6 +12,15 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'ariel.najlis@gmail.com',
+          'matiasnamad@gmail.com'
+        ];
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -216,7 +225,8 @@ service cloud.firestore {
           'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
           'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
           'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
-          'isDirectEvent', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
+          'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
+          'youtubeUrl', 'spotifyUrl', 'promoNote',
           'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
           'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
           'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
@@ -246,11 +256,15 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'acceptedProposalId', 128)
         && (!('acceptedEconomicVersion' in data) || (data.acceptedEconomicVersion is number && data.acceptedEconomicVersion >= 1))
         && (!('isDirectEvent' in data) || data.isDirectEvent is bool)
-        && (!('directCreatorRole' in data) || data.directCreatorRole in ['bar', 'musico'])
+        && (!('isPromoOnly' in data) || data.isPromoOnly is bool)
+        && (!('directCreatorRole' in data) || data.directCreatorRole in ['bar', 'musico', 'admin'])
         && isOptionalBoundedString(data, 'directCreatorId', 128)
         && isOptionalBoundedString(data, 'directEventType', 140)
         && isOptionalBoundedString(data, 'directLineupDescription', 400)
         && isOptionalBoundedString(data, 'directPaymentSummary', 240)
+        && isOptionalBoundedString(data, 'youtubeUrl', 400)
+        && isOptionalBoundedString(data, 'spotifyUrl', 400)
+        && isOptionalBoundedString(data, 'promoNote', 400)
         && (!('demoLinks' in data) || isBoundedStringList(data.demoLinks, 10))
         && (!('platformFeePercent' in data) || (data.platformFeePercent is number && data.platformFeePercent >= 0 && data.platformFeePercent <= 100))
         && (!('discountsARS' in data) || (data.discountsARS is number && data.discountsARS >= 0))
@@ -695,6 +709,8 @@ service cloud.firestore {
         && isValidEventProposal(incoming())
         && incoming().id == eventId
         && incoming().ownerUid == request.auth.uid
+        && (!('isPromoOnly' in incoming()) || incoming().isPromoOnly != true || isAdmin())
+        && (incoming().get('directCreatorRole', '') != 'admin' || isAdmin())
         && incoming().createdAtTimestamp == request.time
         && incoming().updatedAtTimestamp == request.time;
       allow update: if isSignedIn()
@@ -707,9 +723,10 @@ service cloud.firestore {
         && incoming().createdAtTimestamp == existing().createdAtTimestamp
         && incoming().updatedAtTimestamp == request.time
         && (
-          // Action 1: Bar Owner or shared test Bar Account manages event (edit details, publish/pause, cancel, reopen cancelled->propuesta, post-show & invoices)
+          // Action 1: Bar Owner or shared test Bar Account manages non-promo event (edit details, publish/pause, cancel, reopen cancelled->propuesta, post-show & invoices)
           (
             existing().status != 'archivado'
+            && existing().get('isPromoOnly', false) != true
             && (existing().status != 'cancelada' || incoming().status in ['propuesta', 'cancelada'])
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -728,6 +745,7 @@ service cloud.firestore {
           // Action 1b: Bar post-show confirmation, manual invoice entry & settlement on already-archived event (strictly read-only slots/status/capacity)
           (
             existing().status == 'archivado'
+            && existing().get('isPromoOnly', false) != true
             && incoming().status == 'archivado'
             && (existing().ownerUid == request.auth.uid || isDemoVenueId(existing().venueId) || existing().visibility == 'public')
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -794,7 +812,8 @@ service cloud.firestore {
           ||
           // Action 3: Spectator reservation/waitlist capacity update (only on published/sold-out shows, consistent capacity/status)
           (
-            existing().status in ['publicada', 'agotada']
+            existing().get('isPromoOnly', false) != true
+            && existing().status in ['publicada', 'agotada']
             && (
               (incoming().status == 'agotada' && incoming().remainingCapacity == 0)
               || (incoming().status == 'publicada' && incoming().remainingCapacity > 0)
@@ -803,13 +822,35 @@ service cloud.firestore {
               'remainingCapacity', 'status', 'waitlist', 'updatedAtTimestamp'
             ])
           )
+          ||
+          // Action 4: Verified Admin manages promo-only events (edit info/lineup/links/venue/date, publish/pause/cancel/reopen)
+          (
+            isAdmin()
+            && existing().get('isPromoOnly', false) == true
+            && incoming().get('isPromoOnly', false) == true
+            && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada', 'archivado']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
+              'date', 'startTime', 'endTime', 'targetGenres',
+              'directEventType', 'directLineupDescription',
+              'youtubeUrl', 'spotifyUrl', 'promoNote', 'demoLinks',
+              'slots', 'status', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
+              'lastActionActor', 'updatedAtTimestamp'
+            ])
+          )
         );
       allow delete: if isSignedIn()
         && isValidId(eventId)
         && (
-          existing().ownerUid == request.auth.uid
-          || isDemoVenueId(existing().venueId)
-          || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
+          (isAdmin() && existing().get('isPromoOnly', false) == true)
+          || (
+            existing().get('isPromoOnly', false) != true
+            && (
+              existing().ownerUid == request.auth.uid
+              || isDemoVenueId(existing().venueId)
+              || existing().updatedAtTimestamp < (timestamp.date(2026, 12, 16) + duration.value(18, 'h') + duration.value(18, 'm'))
+            )
+          )
         );
     }
 
