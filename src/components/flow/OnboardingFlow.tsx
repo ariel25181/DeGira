@@ -58,6 +58,7 @@ import { APP_VERSION, DEFAULT_CANCELLATION_POLICY } from '../../config/platformC
 import { DEFAULT_BAR_PHOTO, DEFAULT_MUSICIAN_PHOTO } from '../../utils/eventPhoto.ts';
 import { AirbnbVenueOnboardingFields } from '../common/AirbnbVenueOnboardingFields.tsx';
 import { MusicianTrustPayoutFields } from '../common/MusicianTrustPayoutFields.tsx';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 
 interface OnboardingFlowProps {
   onComplete: (role: UserRole) => void;
@@ -677,14 +678,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         {step === 'auth' && (
           <div className="p-6 sm:p-7 space-y-5">
             {/* Back button & Role header */}
-            <div className="flex items-center justify-between">
-              <button
+            <div className="flex items-center justify-between gap-2">
+              <ModalBackButton
                 onClick={() => setStep('profile_select')}
-                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white font-semibold transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Cambiar perfil
-              </button>
+                label="Cambiar perfil"
+                ariaLabel="Cambiar perfil"
+                testId="onboarding-change-profile-btn"
+              />
               <div className="flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-200">
                 {selectedRole === 'bar' && <Wine className="w-3.5 h-3.5 text-rose-400" />}
                 {selectedRole === 'musico' && <Music className="w-3.5 h-3.5 text-amber-400" />}
