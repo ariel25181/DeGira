@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   X,
   Music,
@@ -284,8 +285,9 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Music className="w-4 h-4" />
             </div>
@@ -298,14 +300,6 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar modal"
-            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Content */}

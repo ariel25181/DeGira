@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   Wrench,
   Bug,
@@ -219,27 +220,21 @@ ${contactEmail ? `**Contacto:** ${contactEmail}\n` : ''}${mediaSummary ? `\n${me
     >
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center gap-3 shrink-0">
+          <ModalBackButton onClick={handleResetAndClose} ariaLabel="Volver" />
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Wrench className="w-5 h-5" />
             </div>
-            <div>
-              <h2 id="feedback-title" className="text-base font-extrabold text-white flex items-center gap-1.5">
+            <div className="min-w-0">
+              <h2 id="feedback-title" className="text-base font-extrabold text-white flex items-center gap-1.5 truncate">
                 Bugs, Mejoras & Feedback
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Tu reporte ayuda a construir la mejor app musical de Buenos Aires
               </p>
             </div>
           </div>
-          <button
-            onClick={handleResetAndClose}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-            aria-label="Cerrar modal"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Content body */}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   Share2,
   Copy,
@@ -88,30 +89,24 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     >
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto">
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center gap-3">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-2xl overflow-hidden border border-slate-700 shrink-0">
               <img src="./icons/degira-van.jpg" alt="DeGira Camioneta VW" className="w-full h-full object-cover" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 id="share-title" className="text-base font-extrabold text-white flex items-center gap-1.5">
                 Compartir DeGira
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
                   En vivo
                 </span>
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Invitá a músicos, anfitriones y amantes de la música
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-            aria-label="Cerrar modal"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Content */}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Star, CheckCircle, MessageSquare, ShieldCheck, X, Lock, ArrowRight } from 'lucide-react';
+import { Star, CheckCircle, MessageSquare, ShieldCheck, Lock, ArrowRight } from 'lucide-react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import { useApp } from '../../context/AppContext.tsx';
 import { Review } from '../../types/index.ts';
 import { formatDateBA } from '../../utils/bookingLogic.ts';
@@ -160,27 +161,21 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto">
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold shrink-0">
               <Star className="w-5 h-5 fill-amber-400" />
             </div>
-            <div>
-              <h3 className="text-lg font-bold text-white font-display">
+            <div className="min-w-0">
+              <h3 className="text-lg font-bold text-white font-display truncate">
                 Calificar a {targetName}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Feedback bilateral • Fecha: {formatDateBA(showDate)}
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Cerrar modal de reseña"
-            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-full transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Content */}

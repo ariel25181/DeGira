@@ -10,7 +10,7 @@ export const PLATFORM_CONFIG = {
    * - MINOR (1.X.0): nuevas funciones o mejoras visibles compatibles.
    * - PATCH (1.1.X): corrección de errores, limpiezas o ajustes pequeños.
    */
-  APP_VERSION: '1.3.0',
+  APP_VERSION: '1.6.0',
 
   /**
    * Porcentaje de comisión DeGira por intermediación por cuenta y orden de terceros.

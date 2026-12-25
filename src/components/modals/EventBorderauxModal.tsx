@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   X,
   DollarSign,
@@ -136,8 +137,9 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
     >
       <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-800">
-          <div className="flex items-start gap-3 min-w-0">
+        <div className="flex items-start gap-3 px-4 sm:px-6 py-4 border-b border-slate-800">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
               <DollarSign className="w-5 h-5" />
             </div>
@@ -150,14 +152,6 @@ export const EventBorderauxModal: React.FC<EventBorderauxModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar borderaux"
-            className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Scrollable body */}

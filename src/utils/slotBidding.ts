@@ -1913,3 +1913,54 @@ export function findVenueDateConflicts(params: {
 export function formatVenueDateConflictMessage(conflict: EventProposal): string {
   return `Ya existe un evento en este espacio en esa fecha y horario: "${conflict.title}" (${conflict.eventCode}, ${conflict.startTime} a ${conflict.endTime} hs). Elegí otra fecha u horario, o editá/cancelá el evento existente.`;
 }
+
+export function findMusicianDirectDateConflicts(params: {
+  musicianId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  eventProposals: EventProposal[];
+  excludeEventId?: string;
+  nowMs?: number;
+}): EventProposal[] {
+  const {
+    musicianId,
+    date,
+    startTime,
+    endTime,
+    eventProposals,
+    excludeEventId,
+    nowMs = Date.now(),
+  } = params;
+  if (!musicianId || !date || !startTime || !endTime) return [];
+  return eventProposals.filter((ev) => {
+    if (excludeEventId && ev.id === excludeEventId) return false;
+    if (ev.date !== date) return false;
+    if (ev.status === 'cancelada') return false;
+    if (isEventArchived(ev, nowMs)) return false;
+
+    const isOwnDirect =
+      Boolean(ev.isDirectEvent) &&
+      ev.directCreatorRole === 'musico' &&
+      ev.directCreatorId === musicianId;
+    const isAssignedShow = (ev.slots || []).some(
+      (s) => s.status === 'confirmado' && s.assignedMusicianId === musicianId
+    );
+    if (!isOwnDirect && !isAssignedShow) return false;
+
+    if (isOwnDirect) {
+      return doTimeRangesOverlap(startTime, endTime, ev.startTime, ev.endTime);
+    }
+    return (ev.slots || []).some(
+      (s) =>
+        s.status === 'confirmado' &&
+        s.assignedMusicianId === musicianId &&
+        doTimeRangesOverlap(startTime, endTime, s.startTime, s.endTime)
+    );
+  });
+}
+
+export function formatMusicianDateConflictMessage(conflict: EventProposal): string {
+  return `Ya tenés una fecha en ese día y horario: "${conflict.title}" (${conflict.eventCode}, ${conflict.venueName}, ${conflict.startTime} a ${conflict.endTime} hs). Elegí otra fecha u horario.`;
+}
+

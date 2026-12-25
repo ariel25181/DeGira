@@ -155,6 +155,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventProposal | null>(null);
   const [isCreateDirectMusicianModalOpen, setIsCreateDirectMusicianModalOpen] = useState(false);
+  const [editingDirectMusicianEvent, setEditingDirectMusicianEvent] = useState<EventProposal | null>(null);
   const [isCreateOpportunityModalOpen, setIsCreateOpportunityModalOpen] = useState(false);
   const [prefillOpportunityDraft, setPrefillOpportunityDraft] = useState<OpportunityPrefillDraft | null>(null);
   const [biddingEvent, setBiddingEvent] = useState<EventProposal | null>(null);
@@ -194,6 +195,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   // Expandable proposal details (Host and Musician both default to collapsed for scannable lists)
   const [expandedProposalId, setExpandedProposalId] = useState<string | null>(null);
   const [expandedBarProposalIds, setExpandedBarProposalIds] = useState<Record<string, boolean>>({});
+  const [expandedMusicianProposalIds, setExpandedMusicianProposalIds] = useState<Record<string, boolean>>({});
 
   // Cascading status & event filters for bar & musician
   const [barStatusFilter, setBarStatusFilter] = useState<'todos' | EventDisplayState>('todos');
@@ -225,7 +227,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
     setEditingPhotoEventId(null);
     setEditingPhotoError(null);
     setEditingEvent(null);
+    setEditingDirectMusicianEvent(null);
     setExpandedBarProposalIds({});
+    setExpandedMusicianProposalIds({});
     setBarStatusFilter('todos');
     setBarEventFilter('todos');
     setMusicianVenueFilter('todos');
@@ -352,6 +356,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
   const toggleExpand = (id: string) => {
     if (role === 'bar') {
       setExpandedBarProposalIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    } else if (role === 'musico') {
+      setExpandedMusicianProposalIds((prev) => ({ ...prev, [id]: !prev[id] }));
     } else {
       setExpandedProposalId((prev) => (prev === id ? null : id));
     }
@@ -875,6 +881,8 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
           const isExpanded =
             role === 'bar'
               ? Boolean(expandedBarProposalIds[proposal.id])
+              : role === 'musico'
+              ? Boolean(expandedMusicianProposalIds[proposal.id])
               : expandedProposalId === proposal.id;
             const effectiveStatus = getEffectiveEventStatus(proposal);
             const pendingReviewItem = pendingReviewByEventId.get(proposal.id);
@@ -945,11 +953,11 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     : 'bg-slate-900 border-slate-800 hover:border-amber-500/40'
                 }`}
               >
-                {/* Host Compact Summary Toggle Row (collapsed by default) */}
-                {role === 'bar' && (
+                {/* Compact Summary Toggle Row (collapsed by default for Host & Musician) */}
+                {(role === 'bar' || role === 'musico') && (
                   <button
                     type="button"
-                    data-testid={`bar-event-summary-${proposal.id}`}
+                    data-testid={`${role === 'bar' ? 'bar' : 'musician'}-event-summary-${proposal.id}`}
                     aria-expanded={isExpanded}
                     onClick={() => toggleExpand(proposal.id)}
                     className="w-full p-3.5 sm:px-5 sm:py-3.5 flex items-center gap-3 text-left hover:bg-slate-800/40 transition-colors"
@@ -971,6 +979,14 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300">
+                        {role === 'musico' && (
+                          <>
+                            <span className="font-semibold text-slate-200 truncate max-w-[140px]">
+                              {proposal.venueName}
+                            </span>
+                            <span className="text-slate-600">•</span>
+                          </>
+                        )}
                         <span className="font-mono font-bold text-amber-400">
                           {proposal.eventCode}
                         </span>
@@ -1005,9 +1021,9 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                   </button>
                 )}
 
-                {/* Header & Full Body (always visible for non-bar, expandable for bar) */}
-                {(role !== 'bar' || isExpanded) && (
-                <div className={`p-4 sm:p-5 space-y-3 ${role === 'bar' ? 'border-t border-slate-800/80' : ''}`}>
+                {/* Header & Full Body (expandable for Host & Musician) */}
+                {(role !== 'bar' && role !== 'musico' || isExpanded) && (
+                <div className={`p-4 sm:p-5 space-y-3 ${(role === 'bar' || role === 'musico') ? 'border-t border-slate-800/80' : ''}`}>
                   <div className="flex flex-col-reverse gap-2.5">
                     <div className="flex items-start space-x-3 min-w-0 flex-1 w-full">
                       <img
@@ -2006,26 +2022,46 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                 </button>
                               )}
                               {isCancelled && !isArchived && (
-                                <button
-                                  type="button"
-                                  data-testid={`musician-reopen-direct-${proposal.id}`}
-                                  onClick={() => {
-                                    const res = reopenEventProposal(proposal.id);
-                                    setCancelFeedback(
-                                      res.message ||
-                                        (res.ok
-                                          ? `"${proposal.title}" volvió a Propuesta.`
-                                          : 'No se pudo reabrir el evento.')
-                                    );
-                                  }}
-                                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center gap-1.5"
-                                >
-                                  <RotateCcw className="w-3.5 h-3.5" />
-                                  <span>Volver a propuesta</span>
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    data-testid={`musician-reopen-direct-${proposal.id}`}
+                                    onClick={() => {
+                                      const res = reopenEventProposal(proposal.id);
+                                      setCancelFeedback(
+                                        res.message ||
+                                          (res.ok
+                                            ? `"${proposal.title}" volvió a Propuesta.`
+                                            : 'No se pudo reabrir el evento.')
+                                      );
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-colors flex items-center gap-1.5"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    <span>Volver a propuesta</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid={`musician-edit-cancelled-direct-${proposal.id}`}
+                                    onClick={() => setEditingDirectMusicianEvent(proposal)}
+                                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 text-xs font-bold transition-colors flex items-center gap-1.5"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span>Editar y reabrir</span>
+                                  </button>
+                                </>
                               )}
                               {!isReadOnly && (
                                 <>
+                                  <button
+                                    type="button"
+                                    data-testid={`musician-edit-direct-${proposal.id}`}
+                                    onClick={() => setEditingDirectMusicianEvent(proposal)}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold transition-colors flex items-center gap-1.5"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-amber-400" />
+                                    <span>Editar</span>
+                                  </button>
                                   {(effectiveStatus === 'para_publicar' || effectiveStatus === 'propuesta') &&
                                     (proposal.publicEntryMode === 'paga' || Number(proposal.ticketPriceARS || 0) > 0 ? (
                                       <span
@@ -2171,7 +2207,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                     )}
 
                   {/* Toggle expand to see bids & negotiation (disabled on Direct Events) */}
-                  {role !== 'bar' && !proposal.isDirectEvent && (
+                  {role !== 'bar' && role !== 'musico' && !proposal.isDirectEvent && (
                     proposalBids.length > 0 ? (
                       <div className="pt-2">
                         <button
@@ -2997,8 +3033,13 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
       />
 
       <CreateDirectMusicianEventModal
-        isOpen={isCreateDirectMusicianModalOpen}
-        onClose={() => setIsCreateDirectMusicianModalOpen(false)}
+        isOpen={isCreateDirectMusicianModalOpen || Boolean(editingDirectMusicianEvent)}
+        editingEvent={editingDirectMusicianEvent}
+        onSaved={(msg) => setCancelFeedback(msg)}
+        onClose={() => {
+          setIsCreateDirectMusicianModalOpen(false);
+          setEditingDirectMusicianEvent(null);
+        }}
         onCreated={() => setViewMode('bar_calls')}
       />
 

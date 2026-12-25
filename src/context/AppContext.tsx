@@ -95,6 +95,8 @@ import {
   applyReopenEventTransition,
   findVenueDateConflicts,
   formatVenueDateConflictMessage,
+  findMusicianDirectDateConflicts,
+  formatMusicianDateConflictMessage,
   getBarCancellationPolicyState,
   getMusicianCancellationPolicyState,
   ADMIN_URGENCY_EMAIL,
@@ -2626,16 +2628,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const publishConflicts = findVenueDateConflicts({
-      venueId: target.venueId,
-      date: target.date,
-      startTime: target.startTime,
-      endTime: target.endTime,
-      eventProposals: eventProposalsRef.current,
-      excludeEventId: target.id,
-    });
+    const isMusicianDirectPublish = Boolean(
+      target.isDirectEvent && target.directCreatorRole === 'musico'
+    );
+    const publishConflicts = isMusicianDirectPublish
+      ? findMusicianDirectDateConflicts({
+          musicianId: target.directCreatorId || currentMusician?.id || '',
+          date: target.date,
+          startTime: target.startTime,
+          endTime: target.endTime,
+          eventProposals: eventProposalsRef.current,
+          excludeEventId: target.id,
+        })
+      : findVenueDateConflicts({
+          venueId: target.venueId,
+          date: target.date,
+          startTime: target.startTime,
+          endTime: target.endTime,
+          eventProposals: eventProposalsRef.current,
+          excludeEventId: target.id,
+        });
     if (publishConflicts.length > 0) {
-      const msg = formatVenueDateConflictMessage(publishConflicts[0]);
+      const msg = isMusicianDirectPublish
+        ? formatMusicianDateConflictMessage(publishConflicts[0])
+        : formatVenueDateConflictMessage(publishConflicts[0]);
       setNotifications((prev) => [
         {
           id: makeUniqueId('notif-pub-blocked-clash'),
@@ -4226,6 +4242,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           message: `${formatVenueDateConflictMessage(reopenConflicts[0])} Usá "Editar y reabrir" para cambiar la fecha u horario.`,
         };
       }
+    } else {
+      const musReopenConflicts = findMusicianDirectDateConflicts({
+        musicianId: target.directCreatorId || currentMusician?.id || '',
+        date: target.date,
+        startTime: target.startTime,
+        endTime: target.endTime,
+        eventProposals: eventProposalsRef.current,
+        excludeEventId: target.id,
+      });
+      if (musReopenConflicts.length > 0) {
+        return {
+          ok: false,
+          message: `${formatMusicianDateConflictMessage(musReopenConflicts[0])} Usá "Editar y reabrir" para cambiar la fecha u horario.`,
+        };
+      }
     }
 
     const transition = applyReopenEventTransition({
@@ -4288,11 +4319,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!target) {
       return { ok: false, message: 'Evento no encontrado.' };
     }
-    if (role !== 'bar') {
-      return { ok: false, message: 'Solo el anfitrión puede editar los datos de este evento.' };
-    }
-    if (currentVenue && target.venueId !== currentVenue.id) {
-      return { ok: false, message: 'No podés editar un evento de otro anfitrión.' };
+    const isMusicianDirectEdit = Boolean(
+      target.isDirectEvent && target.directCreatorRole === 'musico'
+    );
+    if (isMusicianDirectEdit && role === 'musico') {
+      if (!currentMusician || target.directCreatorId !== currentMusician.id) {
+        return { ok: false, message: 'No podés editar un evento directo de otro músico.' };
+      }
+    } else {
+      if (role !== 'bar') {
+        return { ok: false, message: 'Solo el anfitrión puede editar los datos de este evento.' };
+      }
+      if (currentVenue && target.venueId !== currentVenue.id) {
+        return { ok: false, message: 'No podés editar un evento de otro anfitrión.' };
+      }
     }
     if (isEventArchived(target)) {
       return { ok: false, message: 'Los eventos finalizados y archivados no se pueden editar.' };
@@ -4302,16 +4342,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextDate = rawFields.date ?? target.date;
     const nextStartTime = rawFields.startTime ?? target.startTime;
     const nextEndTime = rawFields.endTime ?? target.endTime;
-    const editConflicts = findVenueDateConflicts({
-      venueId: target.venueId,
-      date: nextDate,
-      startTime: nextStartTime,
-      endTime: nextEndTime,
-      eventProposals: eventProposalsRef.current,
-      excludeEventId: target.id,
-    });
-    if (editConflicts.length > 0) {
-      return { ok: false, message: formatVenueDateConflictMessage(editConflicts[0]) };
+    if (isMusicianDirectEdit && role === 'musico') {
+      const musCheck = canMusicianUseEntryMode(
+        rawFields.publicEntryMode ?? target.publicEntryMode ?? 'a_la_gorra',
+        Number(rawFields.ticketPriceARS ?? target.ticketPriceARS ?? 0)
+      );
+      if (!musCheck.ok) {
+        return {
+          ok: false,
+          message: musCheck.reason || 'Los músicos solo pueden publicar fechas gratuitas o a la gorra ($ 0).',
+        };
+      }
+      const musEditConflicts = findMusicianDirectDateConflicts({
+        musicianId: target.directCreatorId || currentMusician?.id || '',
+        date: nextDate,
+        startTime: nextStartTime,
+        endTime: nextEndTime,
+        eventProposals: eventProposalsRef.current,
+        excludeEventId: target.id,
+      });
+      if (musEditConflicts.length > 0) {
+        return { ok: false, message: formatMusicianDateConflictMessage(musEditConflicts[0]) };
+      }
+    } else {
+      const editConflicts = findVenueDateConflicts({
+        venueId: target.venueId,
+        date: nextDate,
+        startTime: nextStartTime,
+        endTime: nextEndTime,
+        eventProposals: eventProposalsRef.current,
+        excludeEventId: target.id,
+      });
+      if (editConflicts.length > 0) {
+        return { ok: false, message: formatVenueDateConflictMessage(editConflicts[0]) };
+      }
     }
 
     const shouldReopen = Boolean(reopenToProposal || target.status === 'cancelada');
@@ -4344,7 +4408,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : target.slots;
 
     const nowIso = new Date().toISOString();
-    const actorName = currentVenue?.name || target.venueName;
+    const actorName =
+      isMusicianDirectEdit && role === 'musico'
+        ? currentMusician?.stageName || target.directLineupDescription || 'Banda / Músico'
+        : currentVenue?.name || target.venueName;
     const summary =
       target.status === 'cancelada' && shouldReopen
         ? 'Evento reabierto como propuesta y editado'
@@ -4379,6 +4446,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         eventId,
         {
           ...(rawFields.title !== undefined ? { title: updatedEvent.title } : {}),
+          ...(rawFields.venueName !== undefined ? { venueName: updatedEvent.venueName } : {}),
+          ...(rawFields.venueAddress !== undefined ? { venueAddress: updatedEvent.venueAddress } : {}),
+          ...(rawFields.venueNeighborhood !== undefined ? { venueNeighborhood: updatedEvent.venueNeighborhood } : {}),
           ...(rawFields.date !== undefined ? { date: updatedEvent.date } : {}),
           ...(rawFields.startTime !== undefined ? { startTime: updatedEvent.startTime } : {}),
           ...(rawFields.endTime !== undefined ? { endTime: updatedEvent.endTime } : {}),

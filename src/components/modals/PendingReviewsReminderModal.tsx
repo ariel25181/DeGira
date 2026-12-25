@@ -1,4 +1,5 @@
 import React from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   X,
   Star,
@@ -54,12 +55,13 @@ export const PendingReviewsReminderModal: React.FC<PendingReviewsReminderModalPr
     >
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-start gap-3">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
               <Bell className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   {roleLabel}
@@ -79,15 +81,6 @@ export const PendingReviewsReminderModal: React.FC<PendingReviewsReminderModalPr
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar recordatorio de calificaciones"
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body: Detailed Pending Items */}

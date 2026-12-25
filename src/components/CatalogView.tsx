@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ModalBackButton } from './common/ModalBackButton.tsx';
 import {
   MapPin,
   Clock,
@@ -864,14 +865,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   alt={detailEvent.title}
                   className="w-full h-full object-cover"
                 />
-                <button
-                  type="button"
-                  onClick={() => setDetailEvent(null)}
-                  aria-label="Cerrar detalle del evento"
-                  className="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700 text-slate-100 flex items-center justify-center shadow-md"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="absolute top-3 left-3 z-10">
+                  <ModalBackButton
+                    onClick={() => setDetailEvent(null)}
+                    ariaLabel="Volver"
+                    className="bg-slate-950/85 hover:bg-slate-900 border-slate-700 shadow-md"
+                  />
+                </div>
               </div>
 
               <div className="p-5 space-y-4 overflow-y-auto text-xs text-slate-200">
@@ -1016,16 +1016,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       {reservingEvent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto">
-            <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3">
+              <ModalBackButton onClick={() => setReservingEvent(null)} ariaLabel="Volver" />
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
                   <Ticket className="w-4 h-4" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-white truncate">
                     Reservar Lugar en el Evento
                   </h3>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-400 truncate">
                     {reservingEvent.venueName} · Código:{' '}
                     <span className="font-mono text-amber-300 font-semibold">
                       {reservingEvent.eventCode}
@@ -1033,13 +1034,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => setReservingEvent(null)}
-                aria-label="Cerrar modal"
-                className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="p-5 space-y-4 text-xs text-slate-200 max-h-[80vh] overflow-y-auto">
@@ -1302,13 +1296,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
               <div className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[85vh] flex flex-col">
-                <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <div className="p-4 sm:p-5 border-b border-slate-800 flex items-start gap-3">
+                  <ModalBackButton onClick={() => setInspectingVenueEvent(null)} ariaLabel="Volver" />
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
                       <Star className="w-5 h-5 fill-amber-400" />
                     </div>
-                    <div>
-                      <h3 className="text-base font-bold text-white font-display">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold text-white font-display truncate">
                         {inspectingVenueEvent.venueName}
                       </h3>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
@@ -1332,13 +1327,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       </div>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setInspectingVenueEvent(null)}
-                    aria-label="Cerrar modal"
-                    className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 </div>
 
                 {/* Subtabs switcher */}
@@ -1701,8 +1689,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto"
             >
               <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[85vh] flex flex-col">
-                <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3">
+                  <ModalBackButton onClick={() => setInspectingMusicTarget(null)} ariaLabel="Volver" />
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     {musician?.avatarUrl ? (
                       <img
                         src={musician.avatarUrl}
@@ -1729,14 +1718,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setInspectingMusicTarget(null)}
-                    aria-label="Cerrar modal de música"
-                    className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 </div>
 
                 <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-200">

@@ -74,6 +74,7 @@ import { AirbnbVenueOnboardingFields } from './common/AirbnbVenueOnboardingField
 import { MusicianTrustPayoutFields } from './common/MusicianTrustPayoutFields.tsx';
 import { CreationStepHeader } from './common/CreationStepHeader.tsx';
 import { CreationStepGuide } from './common/CreationStepGuide.tsx';
+import { ModalBackButton } from './common/ModalBackButton.tsx';
 import {
   UserPassIllustration,
   VinylHeartIllustration,
@@ -179,8 +180,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     resetAllData,
   } = useApp();
 
-  // Spectator tabs (strictly isolated: Reservas, Por Calificar, Mis Datos)
-  const [spectatorTab, setSpectatorTab] = useState<'reservas' | 'pendientes_calificar' | 'preferencias'>('reservas');
+  // Spectator tabs (strictly isolated: Reservas, Por Calificar, Mis Datos — persisted)
+  const [spectatorTab, setSpectatorTab] = useState<'reservas' | 'pendientes_calificar' | 'preferencias'>(() => {
+    try {
+      const saved = localStorage.getItem('degira:profile_spectator_tab');
+      if (saved === 'reservas' || saved === 'pendientes_calificar' || saved === 'preferencias') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'reservas';
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('degira:profile_spectator_tab', spectatorTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [spectatorTab]);
   const [spectatorEventStateFilter, setSpectatorEventStateFilter] = useState<'todos' | EventDisplayState>('todos');
   const [spectatorEventKeyFilter, setSpectatorEventKeyFilter] = useState<string>('todos');
   const [spectatorResFilter, setSpectatorResFilter] = useState<SpectatorResFilterState>('todas');
@@ -192,7 +210,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [confirmCancelResId, setConfirmCancelResId] = useState<string | null>(null);
   const [expandedSpectatorResIds, setExpandedSpectatorResIds] = useState<Record<string, boolean>>({});
+  const [expandedMusicianProfileEventIds, setExpandedMusicianProfileEventIds] = useState<Record<string, boolean>>({});
   const [activeSpectatorStepId, setActiveSpectatorStepId] = useState<string | null>(null);
+  const [confirmedSpectatorSteps, setConfirmedSpectatorSteps] = useState<Record<string, boolean>>({});
+  const [editingSpectatorStepId, setEditingSpectatorStepId] = useState<string | null>(null);
 
   // Upload receipt & Mercado Pago checkout modal state
   const [selectedResForUpload, setSelectedResForUpload] = useState<PublicEventReservation | null>(null);
@@ -208,7 +229,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [rejectingResId, setRejectingResId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
-  // Musician / Venue tabs
+  // Musician / Venue tabs (persisted per role)
   const [activeTab, setActiveTab] = useState<
     | 'reviews'
     | 'backline'
@@ -219,7 +240,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     | 'cuenta_orden'
     | 'links_musica'
     | 'datos_confianza'
-  >('reviews');
+  >(() => {
+    try {
+      const saved = localStorage.getItem(`degira:profile_inner_tab:${role}`);
+      const validTabs = [
+        'reviews',
+        'backline',
+        'musica_publica',
+        'eventos_estados',
+        'eventos_interacciones',
+        'comprobantes',
+        'cuenta_orden',
+        'links_musica',
+        'datos_confianza',
+      ];
+      if (saved && validTabs.includes(saved)) {
+        return saved as
+          | 'reviews'
+          | 'backline'
+          | 'musica_publica'
+          | 'eventos_estados'
+          | 'eventos_interacciones'
+          | 'comprobantes'
+          | 'cuenta_orden'
+          | 'links_musica'
+          | 'datos_confianza';
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'reviews';
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(`degira:profile_inner_tab:${role}`, activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [role, activeTab]);
   const [barProfileEventFilter, setBarProfileEventFilter] = useState<'todos' | EventDisplayState>('todos');
   const [barProfileEventIdFilter, setBarProfileEventIdFilter] = useState<string>('todos');
   const [barProfileBidStatusFilter, setBarProfileBidStatusFilter] = useState<BarBidsFilterState>('todas');
@@ -1750,17 +1808,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* TAB 2: MIS PREFERENCIAS & DATOS PERSONALES */}
         {spectatorTab === 'preferencias' && (() => {
-          const contactDone = Boolean(
+          const contactValid = Boolean(
             customNameInput.trim() && customEmailInput.trim() && customPhoneInput.trim()
           );
-          const genresDone = selectedGenres.length > 0;
-          const hoodsDone = selectedHoods.length > 0;
+          const genresValid = selectedGenres.length > 0;
+          const hoodsValid = selectedHoods.length > 0;
+          const contactDone = Boolean(confirmedSpectatorSteps['spec-step-datos'] && contactValid);
+          const genresDone = Boolean(confirmedSpectatorSteps['spec-step-generos'] && genresValid);
+          const hoodsDone = Boolean(confirmedSpectatorSteps['spec-step-barrios'] && hoodsValid);
           const spectatorSteps = [
             { id: 'spec-step-datos', step: 1, label: 'Tus datos', completed: contactDone },
             { id: 'spec-step-generos', step: 2, label: 'Géneros', completed: genresDone },
             { id: 'spec-step-barrios', step: 3, label: 'Barrios', completed: hoodsDone },
           ];
-          const nextSpectatorStepId = spectatorSteps.find((s) => !s.completed)?.id;
+          const nextSpectatorStepId =
+            (editingSpectatorStepId &&
+              spectatorSteps.find((s) => s.id === editingSpectatorStepId && !s.completed)?.id) ||
+            spectatorSteps.find((s) => !s.completed)?.id;
           const expandedStepId = activeSpectatorStepId ?? nextSpectatorStepId ?? 'spec-step-datos';
           const toggleSpectatorStep = (id: string) => {
             setActiveSpectatorStepId((prev) => {
@@ -1774,10 +1838,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }, 40);
           };
-          const stepCardClass = (done: boolean, isNext: boolean) =>
+          const confirmSpectatorStep = (id: string) => {
+            if (id === 'spec-step-datos') {
+              updatePublicUserProfile({
+                name: customNameInput.trim() || userDisplayName,
+                email: customEmailInput.trim(),
+                phone: customPhoneInput.trim(),
+              });
+              setUserDataSavedFeedback(true);
+              setTimeout(() => setUserDataSavedFeedback(false), 2500);
+            }
+            const nextConfirmed = { ...confirmedSpectatorSteps, [id]: true };
+            setConfirmedSpectatorSteps(nextConfirmed);
+            setEditingSpectatorStepId((prev) => (prev === id ? null : prev));
+            const nextPending = [
+              { id: 'spec-step-datos', done: Boolean(nextConfirmed['spec-step-datos'] && contactValid) },
+              { id: 'spec-step-generos', done: Boolean(nextConfirmed['spec-step-generos'] && genresValid) },
+              { id: 'spec-step-barrios', done: Boolean(nextConfirmed['spec-step-barrios'] && hoodsValid) },
+            ].find((s) => !s.done)?.id;
+            if (nextPending) {
+              setActiveSpectatorStepId(nextPending);
+              setTimeout(() => {
+                document.getElementById(nextPending)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 80);
+            }
+          };
+          const editSpectatorStep = (id: string) => {
+            setConfirmedSpectatorSteps((prev) => ({ ...prev, [id]: false }));
+            setEditingSpectatorStepId(id);
+            setActiveSpectatorStepId(id);
+            setTimeout(() => {
+              document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 40);
+          };
+          const stepCardClass = (done: boolean, isHighlighted: boolean) =>
             `scroll-mt-4 rounded-2xl border overflow-hidden transition-colors ${
-              isNext
-                ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+              isHighlighted
+                ? 'bg-amber-500/[0.05] border-amber-400/75 ring-1 ring-inset ring-amber-400/25'
                 : done
                 ? 'bg-slate-950/70 border-emerald-500/35'
                 : 'bg-slate-950/70 border-slate-800'
@@ -1802,6 +1899,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <CreationStepGuide
               steps={spectatorSteps}
               onJumpToStep={jumpToSpectatorStep}
+              activeStepId={editingSpectatorStepId}
               completedText="¡Perfil completo y listo!"
             />
 
@@ -1841,6 +1939,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       }
                       completed={contactDone}
                       isNext={nextSpectatorStepId === 'spec-step-datos'}
+                      isEditing={editingSpectatorStepId === 'spec-step-datos' && !contactDone}
+                      canConfirm={contactValid}
+                      onConfirm={() => confirmSpectatorStep('spec-step-datos')}
+                      onEdit={() => editSpectatorStep('spec-step-datos')}
                     />
                   </div>
                   <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
@@ -1852,7 +1954,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 </div>
                 {expandedStepId === 'spec-step-datos' && (
-                <div className="px-4 pb-4 space-y-3 border-t border-slate-800/70 pt-3">
+                <div className={`px-4 pb-4 space-y-3 border-t border-slate-800/70 pt-3 ${contactDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="text-[11px] text-slate-400 block mb-1">Nombre completo:</label>
@@ -1886,18 +1988,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        updatePublicUserProfile({
-                          name: customNameInput.trim() || userDisplayName,
-                          email: customEmailInput.trim(),
-                          phone: customPhoneInput.trim(),
-                        });
-                        setUserDataSavedFeedback(true);
-                        setTimeout(() => setUserDataSavedFeedback(false), 2500);
-                      }}
-                      className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
+                      disabled={!contactValid}
+                      onClick={() => confirmSpectatorStep('spec-step-datos')}
+                      className={`px-4 py-2 font-bold text-xs rounded-xl shadow transition ${
+                        contactValid
+                          ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      }`}
                     >
-                      Guardar Datos de Contacto
+                      Confirmar Datos de Contacto
                     </button>
                     {userDataSavedFeedback && (
                       <span className="text-xs font-bold text-emerald-400 animate-in fade-in">
@@ -1940,6 +2039,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       hint={`${selectedGenres.length} seleccionado${selectedGenres.length === 1 ? '' : 's'}`}
                       completed={genresDone}
                       isNext={nextSpectatorStepId === 'spec-step-generos'}
+                      isEditing={editingSpectatorStepId === 'spec-step-generos' && !genresDone}
+                      canConfirm={genresValid}
+                      onConfirm={() => confirmSpectatorStep('spec-step-generos')}
+                      onEdit={() => editSpectatorStep('spec-step-generos')}
                     />
                   </div>
                   <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
@@ -1951,7 +2054,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 </div>
                 {expandedStepId === 'spec-step-generos' && (
-                <div className="px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2">
+                <div className={`px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2 ${genresDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
                   {allGenres.map((g) => {
                     const isSelected = selectedGenres.includes(g);
                     return (
@@ -2004,6 +2107,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       hint={`${selectedHoods.length} seleccionado${selectedHoods.length === 1 ? '' : 's'}`}
                       completed={hoodsDone}
                       isNext={nextSpectatorStepId === 'spec-step-barrios'}
+                      isEditing={editingSpectatorStepId === 'spec-step-barrios' && !hoodsDone}
+                      canConfirm={hoodsValid}
+                      onConfirm={() => confirmSpectatorStep('spec-step-barrios')}
+                      onEdit={() => editSpectatorStep('spec-step-barrios')}
                     />
                   </div>
                   <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
@@ -2015,7 +2122,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 </div>
                 {expandedStepId === 'spec-step-barrios' && (
-                <div className="px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2">
+                <div className={`px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2 ${hoodsDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
                   {allHoods.map((h) => {
                     const isSelected = selectedHoods.includes(h);
                     return (
@@ -2111,8 +2218,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               data-testid="mp-profile-checkout-modal"
               className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto"
             >
-              <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-2">
-                <div className="min-w-0">
+              <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3">
+                <ModalBackButton
+                  onClick={() => setSelectedResForMercadoPago(null)}
+                  ariaLabel="Volver"
+                />
+                <div className="min-w-0 flex-1">
                   <h3 className="text-base font-bold text-white truncate">
                     Pagar Entrada con Mercado Pago
                   </h3>
@@ -2120,14 +2231,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {selectedResForMercadoPago.eventTitle} • {selectedResForMercadoPago.venueName}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Cerrar modal de Mercado Pago"
-                  onClick={() => setSelectedResForMercadoPago(null)}
-                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
               <div className="p-4 sm:p-5 max-h-[80vh] overflow-y-auto">
                 <MercadoPagoPaymentPanel
@@ -3071,55 +3174,105 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </span>
                           </div>
 
-                          {/* Level 3: Event */}
-                          {stateSec.events.map((evItem) => (
+                          {/* Level 3: Event (collapsed by default) */}
+                          {stateSec.events.map((evItem) => {
+                            const evKey = `${vg.venueId}:${evItem.eventId}`;
+                            const isEvExpanded = Boolean(expandedMusicianProfileEventIds[evKey]);
+                            const evTitle =
+                              evItem.event?.title ||
+                              (evItem.legacyApplications[0]?.callDate
+                                ? `Convocatoria ${formatDateBA(evItem.legacyApplications[0].callDate)}`
+                                : 'Show / Convocatoria');
+                            const evDateLabel = evItem.event
+                              ? `${formatDateBA(evItem.event.date)} · ${evItem.event.startTime} hs`
+                              : evItem.legacyApplications[0]
+                              ? isLegacyCallArchived(evItem.legacyApplications[0], currentTime)
+                                ? 'Archivada'
+                                : 'Abierta'
+                              : '';
+                            const interactionsCount =
+                              evItem.statusGroups.reduce((sum, sg) => sum + sg.bids.length, 0) +
+                              evItem.legacyApplications.length;
+                            return (
                             <div
                               key={evItem.eventId}
                               data-testid={`profile-musician-event-group-${evItem.eventId}`}
-                              className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3"
+                              className="bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden"
                             >
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                                <div>
-                                  <h4 className="text-sm font-bold text-white">
-                                    {evItem.event?.title ||
-                                      (evItem.legacyApplications[0]?.callDate
-                                        ? `Convocatoria ${formatDateBA(evItem.legacyApplications[0].callDate)}`
-                                        : 'Show / Convocatoria')}
-                                  </h4>
-                                  <p className="text-[11px] text-slate-400">
-                                    {evItem.event
-                                      ? `${formatDateBA(evItem.event.date)} • ${evItem.event.startTime} a ${evItem.event.endTime} hs`
-                                      : evItem.legacyApplications[0]
-                                      ? `${vg.venueName} • ${
-                                          isLegacyCallArchived(evItem.legacyApplications[0], currentTime)
-                                            ? 'Convocatoria archivada'
-                                            : 'Convocatoria abierta'
-                                        }`
-                                      : ''}
-                                  </p>
+                              <button
+                                type="button"
+                                data-testid={`profile-musician-event-summary-${evItem.eventId}`}
+                                aria-expanded={isEvExpanded}
+                                onClick={() =>
+                                  setExpandedMusicianProfileEventIds((prev) => ({
+                                    ...prev,
+                                    [evKey]: !prev[evKey],
+                                  }))
+                                }
+                                className="w-full p-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-900/50 transition-colors"
+                              >
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <h4 className="text-sm font-bold text-white truncate">
+                                      {evTitle}
+                                    </h4>
+                                    {evItem.pendingReviewItem && (
+                                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0">
+                                        A calificar
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                                    {evDateLabel && (
+                                      <span className="whitespace-nowrap">{evDateLabel}</span>
+                                    )}
+                                    <span className="text-slate-600">•</span>
+                                    <span className="text-slate-300 font-semibold whitespace-nowrap">
+                                      {interactionsCount} {interactionsCount === 1 ? 'interacción' : 'interacciones'}
+                                    </span>
+                                    {evItem.event?.eventCode && (
+                                      <>
+                                        <span className="text-slate-600">•</span>
+                                        <span className="font-mono font-bold text-amber-400 whitespace-nowrap">
+                                          {evItem.event.eventCode}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
+                                <span className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 shrink-0">
+                                  {isEvExpanded ? (
+                                    <ChevronUp className="w-4 h-4" />
+                                  ) : (
+                                    <ChevronDown className="w-4 h-4" />
+                                  )}
+                                </span>
+                              </button>
 
-                                {evItem.pendingReviewItem && (
-                                  evItem.pendingReviewItem.availability.isAvailable &&
+                              {isEvExpanded && (
+                              <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-800 space-y-3">
+                              {evItem.pendingReviewItem && (
+                                <div className="flex items-center justify-end">
+                                  {evItem.pendingReviewItem.availability.isAvailable &&
                                   evItem.event &&
                                   onOpenReview360 ? (
                                     <button
                                       type="button"
                                       data-testid={`profile-musician-rate-event-${evItem.eventId}`}
                                       onClick={() => onOpenReview360(evItem.event!)}
-                                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 self-start sm:self-auto"
+                                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1"
                                     >
                                       <Star className="w-3.5 h-3.5 fill-slate-950" />
                                       <span>Calificar ahora</span>
                                     </button>
                                   ) : (
-                                    <span className="px-2.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1 self-start sm:self-auto">
+                                    <span className="px-2.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1">
                                       <Lock className="w-3 h-3" />
                                       <span>Habilita 2hs post-show ({evItem.pendingReviewItem.availability.unlockTimeText})</span>
                                     </span>
-                                  )
-                                )}
-                              </div>
+                                  )}
+                                </div>
+                              )}
 
                               {/* Level 4: Bar Interactions grouped by status */}
                               {evItem.statusGroups.map((sg) => (
@@ -3179,8 +3332,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   </div>
                                 );
                               })}
+                              </div>
+                              )}
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ))}
                     </div>

@@ -748,6 +748,9 @@ export async function syncEventProposalBarUpdate(
     Pick<
       EventProposal,
       | 'title'
+      | 'venueName'
+      | 'venueAddress'
+      | 'venueNeighborhood'
       | 'date'
       | 'startTime'
       | 'endTime'
@@ -814,6 +817,9 @@ export async function syncEventProposalBarUpdate(
     const patch: Record<string, any> = stripUndefined({
       ...fieldUpdates,
       ...(fieldUpdates.title !== undefined ? { title: clampString(fieldUpdates.title, 160, 'Show en Vivo') } : {}),
+      ...(fieldUpdates.venueName !== undefined ? { venueName: clampString(fieldUpdates.venueName, 140, 'Espacio') } : {}),
+      ...(fieldUpdates.venueAddress !== undefined ? { venueAddress: clampString(fieldUpdates.venueAddress, 200, 'Buenos Aires') } : {}),
+      ...(fieldUpdates.venueNeighborhood !== undefined ? { venueNeighborhood: clampString(fieldUpdates.venueNeighborhood, 80, 'Palermo Soho') } : {}),
       ...(fieldUpdates.date !== undefined ? { date: safeDate } : {}),
       ...(fieldUpdates.startTime !== undefined ? { startTime: clampString(fieldUpdates.startTime, 10, '21:00') } : {}),
       ...(fieldUpdates.endTime !== undefined ? { endTime: clampString(fieldUpdates.endTime, 10, '23:30') } : {}),

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, Star, Calendar, MessageSquare } from 'lucide-react';
+import { Star, Calendar, MessageSquare } from 'lucide-react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   formatReputationCount,
   formatReputationScore,
@@ -62,8 +63,9 @@ export const ReputationReviewsModal: React.FC<ReputationReviewsModalProps> = ({
     >
       <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-800">
-          <div className="min-w-0">
+        <div className="flex items-center gap-3 px-4 sm:px-6 py-4 border-b border-slate-800">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <Star className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
               <h2 className="text-base sm:text-lg font-bold text-white leading-tight truncate">
@@ -74,14 +76,6 @@ export const ReputationReviewsModal: React.FC<ReputationReviewsModalProps> = ({
               {targetName} · {targetType === 'venue' ? 'Anfitrión / Sala' : 'Músico / Banda'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar reseñas"
-            className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Summary strip */}

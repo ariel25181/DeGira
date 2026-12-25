@@ -4,11 +4,16 @@ import { useApp } from '../../context/AppContext.tsx';
 import {
   CachetMode,
   EconomicTerms,
+  EventProposal,
   MusicGenre,
   NeighborhoodBA,
   PublicEntryMode,
 } from '../../types/index.ts';
 import { offsetIsoDate, sanitizeNumericInput } from '../../utils/bookingLogic.ts';
+import {
+  findMusicianDirectDateConflicts,
+  formatMusicianDateConflictMessage,
+} from '../../utils/slotBidding.ts';
 import { sanitizeEconomicTermsForMode, validateEconomicTerms } from '../../utils/musicianOpportunities.ts';
 import { canMusicianUseEntryMode } from '../../domain/cuentaYOrdenRules.ts';
 import { buildDirectPaymentSummary } from '../../utils/directEvents.ts';
@@ -39,6 +44,8 @@ interface CreateDirectMusicianEventModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated?: (eventId: string) => void;
+  editingEvent?: EventProposal | null;
+  onSaved?: (message: string) => void;
 }
 
 const BA_NEIGHBORHOODS: NeighborhoodBA[] = [
@@ -71,8 +78,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
   isOpen,
   onClose,
   onCreated,
+  editingEvent = null,
+  onSaved,
 }) => {
-  const { currentMusician, createEventProposal } = useApp();
+  const isEditing = Boolean(editingEvent);
+  const { currentMusician, eventProposals, createEventProposal, editEventProposalDetails } = useApp();
 
   const [title, setTitle] = useState('');
   const [directEventType, setDirectEventType] = useState('');
@@ -103,6 +113,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
   const [venuePhoto, setVenuePhoto] = useState<string>(defaultMusicianPhoto);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
+  const [editingStepId, setEditingStepId] = useState<string | null>(null);
 
   const defaultMusicianLinks = buildDefaultEventDemoLinks(currentMusician);
 
@@ -110,6 +121,48 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     if (!isOpen) return;
     setFormError(null);
     setConfirmedSteps({});
+    setEditingStepId(null);
+    if (editingEvent) {
+      setTitle(editingEvent.title || '');
+      setDirectEventType(editingEvent.directEventType || '');
+      setDirectLineupDescription(editingEvent.directLineupDescription || currentMusician?.stageName || '');
+      setVenueName(editingEvent.venueName || '');
+      setVenueAddress(editingEvent.venueAddress || '');
+      setVenueNeighborhood((editingEvent.venueNeighborhood as NeighborhoodBA) || 'Palermo Soho');
+      setDate(editingEvent.date || offsetIsoDate(14));
+      setStartTime(editingEvent.startTime || '21:00');
+      setEndTime(editingEvent.endTime || '01:00');
+      setTotalCapacityText(String(editingEvent.totalCapacity || 120));
+      setCancelDaysBeforeText(
+        editingEvent.cancelDaysBefore !== undefined && editingEvent.cancelDaysBefore !== null
+          ? String(editingEvent.cancelDaysBefore)
+          : ''
+      );
+      setSelectedGenres(
+        editingEvent.targetGenres?.length ? [...editingEvent.targetGenres] : ['Indie', 'Rock']
+      );
+      setDemoLinks(editingEvent.demoLinks ? [...editingEvent.demoLinks] : []);
+      setVenuePhoto(
+        resolveEventPhotoUrl(
+          editingEvent.venuePhoto || currentMusician?.photos?.[0] || currentMusician?.avatarUrl,
+          DEFAULT_EVENT_PHOTO
+        )
+      );
+      const entryMode: PublicEntryMode =
+        editingEvent.publicEntryMode === 'gratuita' ? 'gratuita' : 'a_la_gorra';
+      setPublicEntryMode(entryMode);
+      setTicketPriceARS(0);
+      setEconomicTerms(
+        editingEvent.agreedEconomicTerms || {
+          remunerationMode: entryMode === 'gratuita' ? 'a_la_gorra' : 'a_la_gorra',
+          fixedCachetARS: 0,
+          hatEnabled: entryMode === 'a_la_gorra',
+          currency: 'ARS',
+        }
+      );
+      return;
+    }
+
     setTitle('');
     setDirectEventType('');
     setDirectLineupDescription(currentMusician?.stageName || '');
@@ -139,12 +192,11 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       hatEnabled: true,
       currency: 'ARS',
     });
-  }, [isOpen, currentMusician]);
+  }, [isOpen, editingEvent?.id, currentMusician]);
 
   if (!isOpen) return null;
 
   const toggleGenre = (genre: MusicGenre) => {
-    setConfirmedSteps((prev) => (prev['direct-mus-step-4'] ? prev : { ...prev, 'direct-mus-step-4': true }));
     setSelectedGenres((prev) =>
       prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
     );
@@ -228,6 +280,19 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       return;
     }
 
+    const conflicts = findMusicianDirectDateConflicts({
+      musicianId: currentMusician?.id || 'mus-1',
+      date,
+      startTime,
+      endTime,
+      eventProposals,
+      excludeEventId: editingEvent?.id,
+    });
+    if (conflicts.length > 0) {
+      setFormError(formatMusicianDateConflictMessage(conflicts[0]));
+      return;
+    }
+
     const cachetType: CachetMode =
       sanitizedTerms.remunerationMode === 'a_la_gorra' ? 'a_la_gorra' : 'fijo';
     const baseCachetARS =
@@ -237,6 +302,49 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
       publicEntryMode: effectiveEntryMode,
       ticketPriceARS: effectiveTicketPrice,
     });
+
+    if (editingEvent) {
+      const res = editEventProposalDetails(editingEvent.id, {
+        title: title.trim(),
+        venueName: venueName.trim(),
+        venueAddress: venueAddress.trim() || 'Buenos Aires',
+        venueNeighborhood,
+        venuePhoto: photoValidation.sanitized,
+        date,
+        startTime,
+        endTime,
+        totalCapacity: parsedCapacity,
+        baseCachetARS,
+        cachetType,
+        publicEntryMode: effectiveEntryMode,
+        agreedEconomicTerms: sanitizedTerms,
+        directEventType: directEventType.trim(),
+        directLineupDescription: directLineupDescription.trim(),
+        directPaymentSummary,
+        demoLinks: demoValidation.sanitized,
+        ticketPriceARS: effectiveTicketPrice,
+        ...(parsedCancelDays !== undefined ? { cancelDaysBefore: parsedCancelDays } : {}),
+        clearCancelDaysBefore: parsedCancelDays === undefined,
+        targetGenres: selectedGenres.length > 0 ? selectedGenres : ['Indie'],
+        slots: [
+          {
+            id: editingEvent.slots?.[0]?.id || 'slot-1',
+            startTime,
+            endTime,
+            requiredMusicians: currentMusician?.membersCount || 3,
+            status: 'libre',
+          },
+        ],
+        reopenToProposal: editingEvent.status === 'cancelada',
+      });
+      if (!res.ok) {
+        setFormError(res.message || 'No se pudieron guardar los cambios.');
+        return;
+      }
+      onSaved?.(res.message || 'Evento directo actualizado.');
+      onClose();
+      return;
+    }
 
     const created = createEventProposal({
       venueId: `ext-mus-${Date.now()}`,
@@ -289,6 +397,14 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
 
   const markConfirmed = (id: string) => {
     setConfirmedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    setEditingStepId((prev) => (prev === id ? null : prev));
+  };
+  const unconfirmStep = (id: string) => {
+    setConfirmedSteps((prev) => ({ ...prev, [id]: false }));
+    setEditingStepId(id);
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
   const step1Valid = Boolean(title.trim() && directEventType.trim() && directLineupDescription.trim());
   const step2Valid = Boolean(venueName.trim() && venueAddress.trim() && Number(totalCapacityText) >= 1);
@@ -309,14 +425,16 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     { id: 'direct-mus-step-4', step: 4, label: 'Música', completed: step4Done },
     { id: 'direct-mus-step-5', step: 5, label: 'Pago', completed: step5Done },
   ];
-  const nextStepId = guideSteps.find((s) => !s.completed)?.id;
+  const nextStepId =
+    (editingStepId && guideSteps.find((s) => s.id === editingStepId && !s.completed)?.id) ||
+    guideSteps.find((s) => !s.completed)?.id;
   const jumpToStep = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const cardCls = (done: boolean, isNext: boolean) =>
+  const cardCls = (done: boolean, isHighlighted: boolean) =>
     `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
-      isNext
-        ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+      isHighlighted
+        ? 'bg-amber-500/[0.05] border-amber-400/75 ring-1 ring-inset ring-amber-400/25'
         : done
         ? 'bg-slate-950/70 border-emerald-500/35'
         : 'bg-slate-950/70 border-slate-800'
@@ -347,21 +465,26 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           </div>
           <div className="min-w-0 flex-1">
             <h2 id="create-direct-mus-title" className="text-sm sm:text-base font-extrabold text-white truncate">
-              Evento Directo
+              {isEditing
+                ? editingEvent?.status === 'cancelada'
+                  ? 'Editar y reabrir evento'
+                  : 'Editar evento directo'
+                : 'Evento Directo'}
             </h2>
             <p className="text-[11px] text-slate-400 truncate">
-              {currentMusician?.stageName || 'Músico / Banda'} · Sin convocatoria
+              {isEditing
+                ? `${editingEvent?.eventCode || ''} · ${editingEvent?.status === 'cancelada' ? 'Volverá a Propuesta al guardar' : 'Actualizá los datos del show'}`
+                : `${currentMusician?.stageName || 'Músico / Banda'} · Sin convocatoria`}
             </p>
           </div>
         </div>
 
-        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} />
+        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} activeStepId={editingStepId} />
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs text-slate-300 bg-slate-900">
           {/* Paso 1: Datos y bandas */}
           <div
             id="direct-mus-step-1"
-            onChange={() => markConfirmed('direct-mus-step-1')}
             className={`${cardCls(step1Done, nextStepId === 'direct-mus-step-1')} space-y-3`}
           >
             <CreationStepHeader
@@ -372,10 +495,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Título, tipo y bandas"
               completed={step1Done}
               isNext={nextStepId === 'direct-mus-step-1'}
+              isEditing={editingStepId === 'direct-mus-step-1' && !step1Done}
               canConfirm={step1Valid}
               onConfirm={() => markConfirmed('direct-mus-step-1')}
+              onEdit={() => unconfirmStep('direct-mus-step-1')}
             />
-            <div className="space-y-2.5">
+            <div className={`space-y-2.5 ${step1Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               <div>
                 <label htmlFor="direct-mus-title-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
                   Título del evento
@@ -427,7 +552,6 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
           {/* Paso 2: Lugar y capacidad */}
           <div
             id="direct-mus-step-2"
-            onChange={() => markConfirmed('direct-mus-step-2')}
             className={`${cardCls(step2Done, nextStepId === 'direct-mus-step-2')} space-y-2.5`}
           >
             <CreationStepHeader
@@ -438,9 +562,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Espacio, dirección y capacidad"
               completed={step2Done}
               isNext={nextStepId === 'direct-mus-step-2'}
+              isEditing={editingStepId === 'direct-mus-step-2' && !step2Done}
               canConfirm={step2Valid}
               onConfirm={() => markConfirmed('direct-mus-step-2')}
+              onEdit={() => unconfirmStep('direct-mus-step-2')}
             />
+            <div className={`space-y-2.5 ${step2Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="direct-mus-venue-name" className="block text-[11px] text-slate-300 mb-1">
@@ -510,12 +637,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 />
               </div>
             </div>
+            </div>
           </div>
 
           {/* Paso 3: Fecha y horario */}
           <div
             id="direct-mus-step-3"
-            onChange={() => markConfirmed('direct-mus-step-3')}
             className={`${cardCls(step3Done, nextStepId === 'direct-mus-step-3')} space-y-2.5`}
           >
             <CreationStepHeader
@@ -526,9 +653,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Día y horario del show"
               completed={step3Done}
               isNext={nextStepId === 'direct-mus-step-3'}
+              isEditing={editingStepId === 'direct-mus-step-3' && !step3Done}
               canConfirm={step3Valid}
               onConfirm={() => markConfirmed('direct-mus-step-3')}
+              onEdit={() => unconfirmStep('direct-mus-step-3')}
             />
+            <div className={step3Done ? 'opacity-70 pointer-events-none select-none' : ''}>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="col-span-2 sm:col-span-1">
                 <label htmlFor="direct-mus-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
@@ -589,12 +719,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 />
               </div>
             </div>
+            </div>
           </div>
 
           {/* Paso 4: Estilo, foto y demos */}
           <div
             id="direct-mus-step-4"
-            onChange={() => markConfirmed('direct-mus-step-4')}
             className={`${cardCls(step4Done, nextStepId === 'direct-mus-step-4')} space-y-3`}
           >
             <CreationStepHeader
@@ -605,9 +735,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Géneros, portada y demos"
               completed={step4Done}
               isNext={nextStepId === 'direct-mus-step-4'}
+              isEditing={editingStepId === 'direct-mus-step-4' && !step4Done}
               canConfirm={step4Valid}
               onConfirm={() => markConfirmed('direct-mus-step-4')}
+              onEdit={() => unconfirmStep('direct-mus-step-4')}
             />
+            <div className={`space-y-3 ${step4Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="space-y-1.5">
               <span className="block text-[11px] font-semibold text-slate-300">Géneros musicales:</span>
               <div className="flex flex-wrap gap-1.5">
@@ -649,12 +782,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               testIdPrefix="direct-mus-demos"
               helperText="Sumá links de Spotify o YouTube."
             />
+            </div>
           </div>
 
           {/* Paso 5: Entrada y pago */}
           <div
             id="direct-mus-step-5"
-            onChange={() => markConfirmed('direct-mus-step-5')}
             className={`${cardCls(step5Done, nextStepId === 'direct-mus-step-5')} space-y-2.5`}
           >
             <CreationStepHeader
@@ -665,9 +798,12 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               hint="Gratis o a la gorra ($ 0)"
               completed={step5Done}
               isNext={nextStepId === 'direct-mus-step-5'}
+              isEditing={editingStepId === 'direct-mus-step-5' && !step5Done}
               canConfirm={step5Valid}
               onConfirm={() => markConfirmed('direct-mus-step-5')}
+              onEdit={() => unconfirmStep('direct-mus-step-5')}
             />
+            <div className={step5Done ? 'opacity-70 pointer-events-none select-none' : ''}>
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
               onChangePublicEntryMode={setPublicEntryMode}
@@ -682,6 +818,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               allowedEntryModes={['a_la_gorra', 'gratuita']}
               testIdPrefix="direct-mus-econ"
             />
+            </div>
           </div>
 
           {formError && (
@@ -702,7 +839,13 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               <div className="w-9 h-9 rounded-xl bg-slate-950/90 border border-amber-200/30 flex items-center justify-center shrink-0">
                 <DirectEventIllustration className="w-6 h-6" />
               </div>
-              <span>Publicar Directo en Cartelera</span>
+              <span>
+                {isEditing
+                  ? editingEvent?.status === 'cancelada'
+                    ? 'Guardar y volver a Propuesta'
+                    : 'Guardar cambios del evento'
+                  : 'Publicar Directo en Cartelera'}
+              </span>
             </div>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>

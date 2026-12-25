@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.tsx';
 import { X, QrCode, CheckCircle2, AlertTriangle, Search, Users, Clock, ShieldCheck, Ticket } from 'lucide-react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 
 interface BarDoorCheckInModalProps {
   isOpen: boolean;
@@ -110,8 +111,9 @@ export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({
     >
       <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-4 sm:p-6 text-slate-100 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-800">
-          <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+        <div className="flex items-start gap-2.5 sm:gap-3 pb-4 border-b border-slate-800">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
             <div className="p-2 sm:p-2.5 bg-amber-500/15 text-amber-400 rounded-xl border border-amber-500/30 shrink-0">
               <QrCode className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
@@ -136,14 +138,6 @@ export const BarDoorCheckInModal: React.FC<BarDoorCheckInModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar control de puerta"
-            className="p-2 text-slate-400 hover:text-white rounded-full hover:bg-slate-800 transition shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Métricas rápidas de sala */}

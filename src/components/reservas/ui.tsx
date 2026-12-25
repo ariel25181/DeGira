@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import { BookingError } from '../../lib/bookingsApi.ts';
 
 export const ars = (n: number) => '$' + Math.round(n).toLocaleString('es-AR');
@@ -26,7 +27,7 @@ export const inputCls = 'w-full rounded-xl bg-slate-950 border border-slate-700 
 export const Sheet: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
   <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
     <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl border border-slate-800 bg-slate-900 text-slate-100 p-5 space-y-3 shadow-2xl">
-      <div className="flex items-center justify-between"><h2 className="text-base font-bold text-white">{title}</h2><button aria-label="Cerrar" onClick={onClose} className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xl flex items-center justify-center transition-colors">×</button></div>
+      <div className="flex items-center gap-3"><ModalBackButton onClick={onClose} ariaLabel="Volver" /><h2 className="text-base font-bold text-white truncate">{title}</h2></div>
       {children}
     </div>
   </div>

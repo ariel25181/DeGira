@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   GitBranch,
   KeyRound,
@@ -122,8 +123,13 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
     >
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900 flex items-center gap-3">
+          <ModalBackButton
+            onClick={handleClose}
+            ariaLabel="Volver"
+            className={isPushing ? 'opacity-40 pointer-events-none' : ''}
+          />
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-amber-400 shrink-0">
               <GitBranch className="w-5 h-5" />
             </div>
@@ -136,16 +142,6 @@ export const GitHubPushModal: React.FC<GitHubPushModalProps> = ({
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isPushing}
-            aria-label="Cerrar modal de push a GitHub"
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors disabled:opacity-40"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body */}

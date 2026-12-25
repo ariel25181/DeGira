@@ -150,6 +150,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [formError, setFormError] = useState<string | null>(null);
   const formErrorRef = useRef<HTMLDivElement | null>(null);
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
+  const [editingStepId, setEditingStepId] = useState<string | null>(null);
   useEffect(() => {
     if (formError && formErrorRef.current) {
       formErrorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -202,6 +203,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       setIsCreatingNewVenue(false);
       setFormError(null);
       setConfirmedSteps({});
+      setEditingStepId(null);
       setTitle(editingEvent.title || '');
       setDate(editingEvent.date || offsetIsoDate(7));
       setStartTime(editingEvent.startTime || '20:30');
@@ -330,6 +332,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setTitle('');
     setFormError(null);
     setConfirmedSteps({});
+    setEditingStepId(null);
     setCancelDaysBeforeText('2');
     setCachetType('fijo');
     setRemunerationMode('fijo');
@@ -382,7 +385,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     hasCustomPhoto && customVenuePhoto ? customVenuePhoto : defaultVenuePhoto;
 
   const toggleGenre = (genre: MusicGenre) => {
-    setConfirmedSteps((prev) => (prev['bar-event-step-5'] ? prev : { ...prev, 'bar-event-step-5': true }));
     setSelectedGenres((prev) =>
       prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
     );
@@ -954,6 +956,14 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
 
   const markConfirmed = (id: string) => {
     setConfirmedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    setEditingStepId((prev) => (prev === id ? null : prev));
+  };
+  const unconfirmStep = (id: string) => {
+    setConfirmedSteps((prev) => ({ ...prev, [id]: false }));
+    setEditingStepId(id);
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
 
   const step1Valid = true;
@@ -993,14 +1003,16 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
         ]
       : []),
   ];
-  const nextStepId = guideSteps.find((s) => !s.completed)?.id;
+  const nextStepId =
+    (editingStepId && guideSteps.find((s) => s.id === editingStepId && !s.completed)?.id) ||
+    guideSteps.find((s) => !s.completed)?.id;
   const jumpToStep = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const cardCls = (done: boolean, isNext: boolean) =>
+  const cardCls = (done: boolean, isHighlighted: boolean) =>
     `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
-      isNext
-        ? 'bg-amber-500/[0.04] border-amber-400/70 ring-1 ring-inset ring-amber-400/20'
+      isHighlighted
+        ? 'bg-amber-500/[0.05] border-amber-400/75 ring-1 ring-inset ring-amber-400/25'
         : done
         ? 'bg-slate-950/70 border-emerald-500/35'
         : 'bg-slate-950/70 border-slate-800'
@@ -1044,7 +1056,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           </div>
         </div>
 
-        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} />
+        <CreationStepGuide steps={guideSteps} onJumpToStep={jumpToStep} activeStepId={editingStepId} />
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs text-slate-300">
@@ -1064,9 +1076,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint={creationMode === 'directo' ? 'Cartelera directa' : 'Con convocatoria'}
               completed={step1Done}
               isNext={nextStepId === 'bar-event-step-1'}
+              isEditing={editingStepId === 'bar-event-step-1' && !step1Done}
               canConfirm={step1Valid}
               onConfirm={() => markConfirmed('bar-event-step-1')}
+              onEdit={() => unconfirmStep('bar-event-step-1')}
             />
+            <div className={`space-y-2.5 ${step1Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
@@ -1074,7 +1089,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 aria-pressed={creationMode === 'convocatoria'}
                 onClick={() => {
                   setCreationMode('convocatoria');
-                  markConfirmed('bar-event-step-1');
                 }}
                 className={`group w-full min-h-[62px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   creationMode === 'convocatoria'
@@ -1105,7 +1119,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 aria-pressed={creationMode === 'directo'}
                 onClick={() => {
                   setCreationMode('directo');
-                  markConfirmed('bar-event-step-1');
                   if (cancelDaysBeforeText === '') {
                     setCancelDaysBeforeText('2');
                   }
@@ -1142,6 +1155,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 Se publica directo en Cartelera y Ticketera (podés convocar músicos hasta <strong className="text-white">5 días hábiles antes</strong>).
               </p>
             )}
+            </div>
           </div>
 
           {/* Paso 2: Local / Sala (orden vertical con botones ilustrados) */}
@@ -1154,9 +1168,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint={isCreatingNewVenue ? 'Nuevo espacio' : 'Sala existente'}
               completed={stepVenueDone}
               isNext={nextStepId === 'bar-event-step-2'}
+              isEditing={editingStepId === 'bar-event-step-2' && !stepVenueDone}
               canConfirm={stepVenueValid}
               onConfirm={() => markConfirmed('bar-event-step-2')}
+              onEdit={() => unconfirmStep('bar-event-step-2')}
             />
+            <div className={`space-y-2.5 ${stepVenueDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
@@ -1165,7 +1182,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 onClick={() => {
                   if (!hasExistingVenues) return;
                   setIsCreatingNewVenue(false);
-                  markConfirmed('bar-event-step-2');
                 }}
                 className={`group w-full min-h-[60px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
                   !hasExistingVenues
@@ -1199,7 +1215,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 onClick={() => {
                   if (isEditing) return;
                   setIsCreatingNewVenue(true);
-                  markConfirmed('bar-event-step-2');
                 }}
                 className={`group w-full min-h-[60px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
                   isEditing
@@ -1241,7 +1256,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   onChange={(e) => {
                     if (isEditing) return;
                     setSelectedVenueId(e.target.value);
-                    markConfirmed('bar-event-step-2');
                   }}
                   className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs font-semibold focus:border-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 >
@@ -1311,12 +1325,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 />
               </div>
             )}
+            </div>
           </div>
 
           {/* Paso 3: Datos del evento */}
           <div
             id="bar-event-step-3"
-            onChange={() => markConfirmed('bar-event-step-3')}
             className={`${cardCls(stepDataDone, nextStepId === 'bar-event-step-3')} space-y-3`}
           >
             <CreationStepHeader
@@ -1327,9 +1341,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint="Título, portada y fecha"
               completed={stepDataDone}
               isNext={nextStepId === 'bar-event-step-3'}
+              isEditing={editingStepId === 'bar-event-step-3' && !stepDataDone}
               canConfirm={stepDataValid}
               onConfirm={() => markConfirmed('bar-event-step-3')}
+              onEdit={() => unconfirmStep('bar-event-step-3')}
             />
+            <div className={`space-y-3 ${stepDataDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
 
             {/* Title */}
             <div>
@@ -1439,13 +1456,13 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 </div>
               </div>
             )}
+            </div>
           </div>
 
           {/* Paso 4: Pago y entradas */}
           {creationMode === 'directo' ? (
             <div
               id="bar-event-step-4"
-              onChange={() => markConfirmed('bar-event-step-4')}
               className={`${cardCls(stepPayDone, nextStepId === 'bar-event-step-4')} space-y-3`}
             >
               <CreationStepHeader
@@ -1456,9 +1473,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 hint="Capacidad y entrada paga"
                 completed={stepPayDone}
                 isNext={nextStepId === 'bar-event-step-4'}
+                isEditing={editingStepId === 'bar-event-step-4' && !stepPayDone}
                 canConfirm={stepPayValid}
                 onConfirm={() => markConfirmed('bar-event-step-4')}
+                onEdit={() => unconfirmStep('bar-event-step-4')}
               />
+              <div className={`space-y-3 ${stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-400 mb-1">
@@ -1515,11 +1535,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               >
                 <strong className="text-amber-300">Cuenta y Orden de Terceros:</strong> Para publicar en Cartelera las entradas deben ser pagas (&gt; $ 0) y cobradas online vía Mercado Pago bajo custodia DeGira (comisión {PLATFORM_COMMISSION_PERCENT}% · {AIRBNB_POLICY_DETAILS[eventCancellationPolicy].shortLabel}).
               </div>
+              </div>
             </div>
           ) : (
           <div
             id="bar-event-step-4"
-            onChange={() => markConfirmed('bar-event-step-4')}
             className={`${cardCls(stepPayDone, nextStepId === 'bar-event-step-4')} space-y-3`}
           >
             <CreationStepHeader
@@ -1530,9 +1550,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint="Caché y entradas"
               completed={stepPayDone}
               isNext={nextStepId === 'bar-event-step-4'}
+              isEditing={editingStepId === 'bar-event-step-4' && !stepPayDone}
               canConfirm={stepPayValid}
               onConfirm={() => markConfirmed('bar-event-step-4')}
+              onEdit={() => unconfirmStep('bar-event-step-4')}
             />
+            <div className={`space-y-3 ${stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <label className="block text-[11px] font-bold text-slate-300">
               Modalidad de remuneración al músico:
             </label>
@@ -1544,7 +1567,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 onClick={() => {
                   setRemunerationMode('fijo');
                   setCachetType('fijo');
-                  markConfirmed('bar-event-step-4');
                   if (baseCachetText === '0' || baseCachetText === '') {
                     setBaseCachetText('70000');
                   }
@@ -1575,7 +1597,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 onClick={() => {
                   setRemunerationMode('a_la_gorra');
                   setCachetType('a_la_gorra');
-                  markConfirmed('bar-event-step-4');
                   setBaseCachetText('0');
                   setIsFreeEntry(true);
                   setTicketPriceText('0');
@@ -1606,7 +1627,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 onClick={() => {
                   setRemunerationMode('porcentaje_entradas');
                   setCachetType('fijo');
-                  markConfirmed('bar-event-step-4');
                   setBaseCachetText('0');
                   setIsFreeEntry(false);
                   if (ticketPriceText === '0' || ticketPriceText === '') {
@@ -1777,7 +1797,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   onClick={() => {
                     if (remunerationMode === 'a_la_gorra') return;
                     setIsFreeEntry(false);
-                    markConfirmed('bar-event-step-4');
                     if (ticketPriceText === '0' || ticketPriceText === '') {
                       setTicketPriceText('8000');
                     }
@@ -1806,7 +1825,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   onClick={() => {
                     if (remunerationMode === 'porcentaje_entradas') return;
                     setIsFreeEntry(true);
-                    markConfirmed('bar-event-step-4');
                     setTicketPriceText('0');
                   }}
                   className={`w-full min-h-[50px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
@@ -1993,12 +2011,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </p>
             </div>
           </div>
+          </div>
           )}
 
           {/* Paso 5: Música y demos */}
           <div
             id="bar-event-step-5"
-            onChange={() => markConfirmed('bar-event-step-5')}
             className={`${cardCls(stepMusicDone, nextStepId === 'bar-event-step-5')} space-y-3`}
           >
             <CreationStepHeader
@@ -2009,9 +2027,12 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint={`${selectedGenres.length} género${selectedGenres.length === 1 ? '' : 's'}`}
               completed={stepMusicDone}
               isNext={nextStepId === 'bar-event-step-5'}
+              isEditing={editingStepId === 'bar-event-step-5' && !stepMusicDone}
               canConfirm={stepMusicValid}
               onConfirm={() => markConfirmed('bar-event-step-5')}
+              onEdit={() => unconfirmStep('bar-event-step-5')}
             />
+            <div className={`space-y-3 ${stepMusicDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <EventDemoLinksEditor
               links={demoLinks}
               onChange={setDemoLinks}
@@ -2045,13 +2066,13 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 })}
               </div>
             </div>
+            </div>
           </div>
 
           {/* Paso 6: Horarios y músicos (only when Con convocatoria) */}
           {creationMode === 'convocatoria' && (
           <div
             id="bar-event-step-6"
-            onChange={() => markConfirmed('bar-event-step-6')}
             className={`${cardCls(stepSlotsDone, nextStepId === 'bar-event-step-6')} space-y-3`}
           >
             <CreationStepHeader
@@ -2062,24 +2083,25 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint={`${slots.length} turno${slots.length === 1 ? '' : 's'}`}
               completed={stepSlotsDone}
               isNext={nextStepId === 'bar-event-step-6'}
+              isEditing={editingStepId === 'bar-event-step-6' && !stepSlotsDone}
               canConfirm={stepSlotsValid}
               onConfirm={() => markConfirmed('bar-event-step-6')}
+              onEdit={() => unconfirmStep('bar-event-step-6')}
               action={
-                <button
-                  type="button"
-                  onClick={() => {
-                    addSlot();
-                    markConfirmed('bar-event-step-6');
-                  }}
-                  className="text-[11px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Agregar</span>
-                </button>
+                !stepSlotsDone ? (
+                  <button
+                    type="button"
+                    onClick={addSlot}
+                    className="text-[11px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Agregar</span>
+                  </button>
+                ) : null
               }
             />
 
-            <div className="space-y-2">
+            <div className={`space-y-2 ${stepSlotsDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               {slots.map((s, idx) => (
                 <div
                   key={s.id}
@@ -2132,7 +2154,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           {creationMode === 'convocatoria' && (
           <div
             id="bar-event-step-7"
-            onChange={() => markConfirmed('bar-event-step-7')}
             className={`${cardCls(stepRiderDone, nextStepId === 'bar-event-step-7')} space-y-2.5`}
           >
             <CreationStepHeader
@@ -2143,16 +2164,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               hint="Escenario, sonido y backline"
               completed={stepRiderDone}
               isNext={nextStepId === 'bar-event-step-7'}
+              isEditing={editingStepId === 'bar-event-step-7' && !stepRiderDone}
               canConfirm={stepRiderValid}
               onConfirm={() => markConfirmed('bar-event-step-7')}
+              onEdit={() => unconfirmStep('bar-event-step-7')}
               action={
-                currentVenue?.defaultRiderTemplate ? (
+                !stepRiderDone && currentVenue?.defaultRiderTemplate ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      loadVenueRiderTemplate();
-                      markConfirmed('bar-event-step-7');
-                    }}
+                    onClick={loadVenueRiderTemplate}
                     className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[10px] font-bold rounded-lg border border-amber-500/30 transition flex items-center gap-1"
                   >
                     <Sparkles className="w-3 h-3" />
@@ -2162,6 +2182,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               }
             />
 
+            <div className={`space-y-2.5 ${stepRiderDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[10px] text-slate-400 block mb-0.5">Tamaño del Escenario</label>
@@ -2227,6 +2248,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               <label htmlFor="saveAsTemplate" className="text-[11px] text-slate-300 cursor-pointer">
                 Guardar este rider técnico como mi <strong className="text-white">Ficha Técnica de Sala</strong> predeterminada
               </label>
+            </div>
             </div>
           </div>
           )}

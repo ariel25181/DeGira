@@ -758,7 +758,7 @@ service cloud.firestore {
             ])
           )
           ||
-          // Action 2b: Musician creator manages their own direct event (publish/pause/cancel/reopen cancelled->propuesta)
+          // Action 2b: Musician creator manages their own direct event (edit details, publish/pause/cancel/reopen cancelled->propuesta)
           (
             existing().status != 'archivado'
             && existing().get('isDirectEvent', false) == true
@@ -768,6 +768,12 @@ service cloud.firestore {
             && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada']
             && incoming().slots.size() == existing().slots.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'venueName', 'venueAddress', 'venueNeighborhood',
+              'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
+              'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
+              'directEventType', 'directLineupDescription', 'directPaymentSummary',
+              'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'rider',
+              'platformFeePercent', 'mpEscrowCustody',
               'slots', 'status', 'venuePhoto', 'demoLinks', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])

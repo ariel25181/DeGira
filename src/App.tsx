@@ -74,25 +74,41 @@ function MainApp() {
   } = useApp();
   const { signOut } = useSession();
 
-  // Navigation tab
-  const [activeTab, setActiveTab] = useState<string>(() => {
-    return role === 'espectador' ? 'cartelera' : 'convocatorias';
-  });
+  // Navigation tab (persisted per role so the chosen screen is always remembered)
+  const getAllowedTabs = (r: string) =>
+    r === 'espectador'
+      ? ['cartelera', 'perfil']
+      : r === 'musico'
+      ? ['convocatorias', 'acuerdos', 'perfil']
+      : ['convocatorias', 'perfil'];
+  const getDefaultTab = (r: string) => (r === 'espectador' ? 'cartelera' : 'convocatorias');
+  const getSavedTab = (r: string) => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(`degira:active_tab:${r}`) : null;
+      if (saved && getAllowedTabs(r).includes(saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return getDefaultTab(r);
+  };
 
-  // Strict role-tab isolation guard
+  const [activeTab, setActiveTab] = useState<string>(() => getSavedTab(role));
+
+  // Restore saved tab when role changes
   useEffect(() => {
-    if (role === 'espectador') {
-      if (activeTab !== 'cartelera' && activeTab !== 'perfil') {
-        setActiveTab('cartelera');
-      }
-    } else if (role === 'musico') {
-      if (activeTab !== 'convocatorias' && activeTab !== 'acuerdos' && activeTab !== 'perfil') {
-        setActiveTab('convocatorias');
-      }
-    } else if (role === 'bar') {
-      if (activeTab !== 'convocatorias' && activeTab !== 'perfil') {
-        setActiveTab('convocatorias');
-      }
+    const allowed = getAllowedTabs(role);
+    if (!allowed.includes(activeTab)) {
+      setActiveTab(getSavedTab(role));
+    }
+  }, [role]);
+
+  // Persist current screen selection per role
+  useEffect(() => {
+    if (!getAllowedTabs(role).includes(activeTab)) return;
+    try {
+      localStorage.setItem(`degira:active_tab:${role}`, activeTab);
+    } catch {
+      // ignore storage errors
     }
   }, [role, activeTab]);
 

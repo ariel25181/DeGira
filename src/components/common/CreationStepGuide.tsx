@@ -12,14 +12,18 @@ interface CreationStepGuideProps {
   steps: GuideStepItem[];
   onJumpToStep: (elementId: string) => void;
   completedText?: string;
+  activeStepId?: string | null;
 }
 
 export const CreationStepGuide: React.FC<CreationStepGuideProps> = ({
   steps,
   onJumpToStep,
   completedText = '¡Todo listo para publicar!',
+  activeStepId = null,
 }) => {
-  const nextStep = steps.find((s) => !s.completed);
+  const nextStep =
+    (activeStepId ? steps.find((s) => s.id === activeStepId && !s.completed) : undefined) ||
+    steps.find((s) => !s.completed);
   const completedCount = steps.filter((s) => s.completed).length;
   const allDone = completedCount === steps.length && steps.length > 0;
   const progressPct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;

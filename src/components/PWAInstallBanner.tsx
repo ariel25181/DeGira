@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Smartphone, X, Share, PlusSquare } from 'lucide-react';
+import { ModalBackButton } from './common/ModalBackButton.tsx';
 import { usePWAInstall } from '../hooks/usePWAInstall.ts';
 
 interface PWAInstallGuideModalProps {
@@ -125,8 +126,9 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
     >
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div className="flex items-center space-x-2.5">
+        <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-center space-x-2.5 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-500/40 shrink-0">
               <img
                 src="./icons/degira-van.jpg"
@@ -134,26 +136,18 @@ export const PWAInstallGuideModal: React.FC<PWAInstallGuideModalProps> = ({
                 className="w-full h-full object-cover"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3
                 id="pwa-install-modal-title"
-                className="font-bold text-white font-display text-base"
+                className="font-bold text-white font-display text-base truncate"
               >
                 Instalar DeGira en tu Celular
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Acceso directo en pantalla de inicio como app nativa
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar guía de instalación"
-            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {isIOS ? [iosSection, androidSection] : [androidSection, iosSection]}

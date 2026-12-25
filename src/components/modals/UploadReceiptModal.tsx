@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   X,
   Upload,
@@ -166,27 +167,21 @@ export const UploadReceiptModal: React.FC<UploadReceiptModalProps> = ({
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 text-slate-100 rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3">
+          <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Upload className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-white">
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-white truncate">
                 Subir Comprobante de Pago
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Código del evento: <span className="font-mono text-amber-300 font-bold">{reservation.eventCode}</span>
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Cerrar modal"
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Content */}

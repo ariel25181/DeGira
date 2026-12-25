@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   X,
   Bell,
@@ -118,9 +119,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     <div className="fixed inset-0 z-50 flex justify-end bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-md bg-slate-900 border-l border-slate-800 text-slate-100 h-full flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
-          <div className="flex items-center space-x-2.5">
-            <div className="relative">
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <ModalBackButton onClick={onClose} ariaLabel="Volver" />
+            <div className="relative shrink-0">
               <Bell className="w-5 h-5 text-amber-400" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black flex items-center justify-center">
@@ -128,34 +130,25 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 </span>
               )}
             </div>
-            <div>
-              <h3 className="font-bold text-white font-display text-sm">
+            <div className="min-w-0">
+              <h3 className="font-bold text-white font-display text-sm truncate">
                 Centro de Novedades & Mensajes
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-400 truncate">
                 Avisos en la app y despachos de correos electrónicos
               </p>
             </div>
           </div>
-          <div className="flex items-center space-x-1.5">
-            {unreadCount > 0 && activeSubTab === 'app' && (
-              <button
-                onClick={markNotificationsAsRead}
-                title="Marcar todas como leídas"
-                className="text-xs text-slate-200 hover:bg-slate-700 font-semibold px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1"
-              >
-                <CheckCheck className="w-3.5 h-3.5" />
-                <span>Leer todas</span>
-              </button>
-            )}
+          {unreadCount > 0 && activeSubTab === 'app' && (
             <button
-              onClick={onClose}
-              aria-label="Cerrar panel de notificaciones"
-              className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+              onClick={markNotificationsAsRead}
+              title="Marcar todas como leídas"
+              className="text-xs text-slate-200 hover:bg-slate-700 font-semibold px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1 shrink-0"
             >
-              <X className="w-4 h-4" />
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>Leer todas</span>
             </button>
-          </div>
+          )}
         </div>
 
         {/* Segmented Selector: In-App Notifications vs Sent Emails */}

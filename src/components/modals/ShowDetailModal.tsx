@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   X,
   Calendar,
@@ -157,14 +158,14 @@ export const ShowDetailModal: React.FC<ShowDetailModalProps> = ({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
 
-          {/* Close button */}
-          <button
-            onClick={handleResetAndClose}
-            aria-label="Cerrar detalle del show"
-            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-white shadow-sm transition-colors z-10"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Back button */}
+          <div className="absolute top-4 left-4 z-10">
+            <ModalBackButton
+              onClick={handleResetAndClose}
+              ariaLabel="Volver"
+              className="bg-slate-950/85 hover:bg-slate-900 border-slate-700/90 shadow-md"
+            />
+          </div>
 
           {/* Share button */}
           <button
