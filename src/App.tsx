@@ -1012,6 +1012,7 @@ function MainApp() {
           onOpenInstall={() => setIsInstallGuideOpen(true)}
           onClose={() => setIsOnboardingOpen(false)}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
+          onOpenAdminPanel={isAdminUser ? () => setIsAdminPanelOpen(true) : undefined}
         />
       )}
 

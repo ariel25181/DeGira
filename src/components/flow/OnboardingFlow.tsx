@@ -68,6 +68,7 @@ interface OnboardingFlowProps {
   onOpenInstall?: () => void;
   onClose?: () => void;
   onOpenGithubPush?: () => void;
+  onOpenAdminPanel?: () => void;
 }
 
 type FlowStep = 'profile_select' | 'auth' | 'tour';
@@ -81,6 +82,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onOpenInstall,
   onClose,
   onOpenGithubPush,
+  onOpenAdminPanel,
 }) => {
   const { signIn, signUp, state } = useSession();
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -110,6 +112,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       }) => void)
     | undefined;
   let firebaseUser: { email?: string | null } | null = null;
+  let isAdminUser = false;
   let cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error' = 'local_only';
   let cloudSyncError: string | null = null;
   let connectCloudWithGoogle: (() => Promise<boolean>) | undefined;
@@ -120,6 +123,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     loginAsAccount = app.loginAsAccount;
     loginWithCustomAccount = app.loginWithCustomAccount;
     firebaseUser = app.firebaseUser;
+    isAdminUser = app.isAdminUser;
     cloudSyncStatus = app.cloudSyncStatus;
     cloudSyncError = app.cloudSyncError;
     connectCloudWithGoogle = app.connectCloudWithGoogle;
@@ -387,8 +391,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <span className="hidden sm:inline text-slate-200 font-semibold">• Bienvenida</span>
             </span>
 
-            {/* Quick utility buttons: Compartir, Feedback and Push */}
+            {/* Quick utility buttons: Admin (exclusive), Compartir, Feedback and Push */}
             <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
+              {isAdminUser && onOpenAdminPanel && (
+                <button
+                  type="button"
+                  data-testid="onboarding-admin-panel-btn"
+                  onClick={onOpenAdminPanel}
+                  aria-label="Panel Admin"
+                  title="Panel Admin · Eventos de solo difusión"
+                  className="flex items-center justify-center gap-1 h-8 px-2.5 sm:h-auto sm:py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap shrink-0"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Admin</span>
+                </button>
+              )}
               {onOpenShare && (
                 <button
                   type="button"
@@ -609,6 +626,34 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 </div>
                 <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
               </button>
+
+              {/* Option 4 (Exclusive): Admin Panel — hidden from all other users */}
+              {isAdminUser && onOpenAdminPanel && (
+                <button
+                  type="button"
+                  data-testid="onboarding-admin-card-btn"
+                  onClick={onOpenAdminPanel}
+                  className="w-full group text-left p-3.5 sm:p-4 rounded-2xl border border-amber-400/55 bg-amber-950/20 hover:border-amber-300 hover:bg-amber-950/35 transition-all duration-200 flex items-start gap-3 sm:gap-4"
+                >
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 font-black shrink-0 group-hover:scale-105 transition-transform">
+                    <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <h2 className="text-sm sm:text-base font-bold text-amber-200 group-hover:text-amber-100 transition-colors leading-snug">
+                        Panel Admin · Solo Difusión
+                      </h2>
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/45 shrink-0">
+                        Exclusivo
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      Publicar y editar eventos informativos en Cartelera con quién toca, links de YouTube y Spotify, sin convocatoria ni entradas.
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
+                </button>
+              )}
             </div>
 
             {/* Acción secundaria: explorar cartelera sin cuenta */}

@@ -291,7 +291,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   return (
     <div
       data-testid="admin-promo-panel-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
     >
       <div className="w-full max-w-2xl bg-slate-900 border border-amber-500/35 rounded-3xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[94vh]">
         {/* Header (universal Volver back arrow, no X cross) */}
