@@ -70,8 +70,6 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
     onChangePublicEntryMode(nextEntry);
     if (nextEntry === 'a_la_gorra' || nextEntry === 'gratuita') {
       onChangeTicketPriceARS(0);
-    } else if (ticketPriceARS <= 0) {
-      onChangeTicketPriceARS(8000);
     }
 
     if (nextEntry === 'paga' && economicTerms.remunerationMode === 'a_la_gorra') {
@@ -83,7 +81,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
           percentageConfig: {
             ...DEFAULT_PCT_CONFIG,
             isPendingNegotiation: allowPendingPercentageNegotiation,
-            percentage: allowPendingPercentageNegotiation ? null : 70,
+            percentage: null,
           },
         },
         nextEntry
@@ -108,9 +106,6 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
     } else if (nextMode === 'porcentaje_entradas') {
       nextEntry = 'paga';
       onChangePublicEntryMode('paga');
-      if (ticketPriceARS <= 0) {
-        onChangeTicketPriceARS(8000);
-      }
     } else if (nextMode === 'fijo') {
       if (!allowPaidEntry) {
         nextEntry = publicEntryMode === 'a_la_gorra' ? 'a_la_gorra' : 'gratuita';
@@ -121,9 +116,6 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
           nextEntry = 'paga';
           onChangePublicEntryMode('paga');
         }
-        if (renderEntrySection && nextEntry === 'paga' && ticketPriceARS <= 0) {
-          onChangeTicketPriceARS(8000);
-        }
       }
     } else if (publicEntryMode === 'a_la_gorra' && nextMode === 'mixto') {
       if (!allowPaidEntry) {
@@ -133,9 +125,6 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
       } else {
         nextEntry = 'paga';
         onChangePublicEntryMode('paga');
-        if (ticketPriceARS <= 0) {
-          onChangeTicketPriceARS(simplified && !renderEntrySection ? 0 : 8000);
-        }
       }
     }
 
@@ -148,7 +137,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
       draftTerms.fixedCachetARS =
         economicTerms.fixedCachetARS && economicTerms.fixedCachetARS > 0
           ? economicTerms.fixedCachetARS
-          : 70000;
+          : undefined;
       draftTerms.hatEnabled = false;
       draftTerms.percentageConfig = undefined;
     } else if (nextMode === 'a_la_gorra') {
@@ -161,16 +150,16 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
       draftTerms.percentageConfig = economicTerms.percentageConfig || {
         ...DEFAULT_PCT_CONFIG,
         isPendingNegotiation: false,
-        percentage: 70,
+        percentage: null,
       };
     } else if (nextMode === 'mixto') {
       draftTerms.fixedCachetARS =
         economicTerms.fixedCachetARS && economicTerms.fixedCachetARS > 0
           ? economicTerms.fixedCachetARS
-          : 40000;
+          : 0;
       draftTerms.percentageConfig = economicTerms.percentageConfig || {
         ...DEFAULT_PCT_CONFIG,
-        percentage: 50,
+        percentage: null,
         isPendingNegotiation: false,
       };
       draftTerms.hatEnabled = Boolean(economicTerms.hatEnabled);
@@ -202,18 +191,18 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
     ? ['fijo', 'porcentaje_entradas', 'mixto', 'a_la_gorra', 'a_definir']
     : ['fijo', 'porcentaje_entradas', 'mixto', 'a_la_gorra'];
 
-  const mixHasFixed = Boolean(economicTerms.fixedCachetARS && economicTerms.fixedCachetARS > 0);
+  const mixHasFixed = economicTerms.fixedCachetARS !== undefined;
   const mixHasPct = Boolean(economicTerms.percentageConfig);
   const mixHasHat = Boolean(economicTerms.hatEnabled);
 
   const toggleMixComponent = (component: 'fixed' | 'pct' | 'hat') => {
     const next: EconomicTerms = { ...economicTerms, remunerationMode: 'mixto' };
     if (component === 'fixed') {
-      next.fixedCachetARS = mixHasFixed ? undefined : 40000;
+      next.fixedCachetARS = mixHasFixed ? undefined : 0;
     } else if (component === 'pct') {
       next.percentageConfig = mixHasPct
         ? undefined
-        : { ...DEFAULT_PCT_CONFIG, percentage: 50, isPendingNegotiation: false };
+        : { ...DEFAULT_PCT_CONFIG, percentage: null, isPendingNegotiation: false };
     } else if (component === 'hat') {
       next.hatEnabled = !mixHasHat;
     }
@@ -426,7 +415,11 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                   type="number"
                   inputMode="numeric"
                   min={1}
-                  value={economicTerms.fixedCachetARS ?? ''}
+                  value={
+                    economicTerms.fixedCachetARS && economicTerms.fixedCachetARS > 0
+                      ? economicTerms.fixedCachetARS
+                      : ''
+                  }
                   onChange={(e) => {
                     const clean = sanitizeNumericInput(e.target.value);
                     onChangeEconomicTerms({
@@ -435,7 +428,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     });
                   }}
                   placeholder="Ej: 80000"
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 tabular-nums outline-none focus:border-amber-500"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 placeholder-slate-500 tabular-nums outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -543,7 +536,7 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                     const pending = e.target.checked;
                     updatePct({
                       isPendingNegotiation: pending,
-                      percentage: pending ? null : pct.percentage ?? 70,
+                      percentage: pending ? null : pct.percentage ?? null,
                       calculationBase: pct.calculationBase || 'ingresos_brutos',
                     });
                   }}
@@ -855,14 +848,15 @@ export const EconomicTermsEditor: React.FC<EconomicTermsEditorProps> = ({
                             min={0}
                             max={100}
                             step="0.5"
-                            value={share.percentage}
+                            value={share.percentage > 0 ? share.percentage : ''}
+                            placeholder="Ej: 30"
                             onChange={(e) => {
                               const updated = shares.map((s, i) =>
                                 i === idx ? { ...s, percentage: Number(e.target.value) || 0 } : s
                               );
                               updatePct({ additionalShares: updated });
                             }}
-                            className="col-span-4 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 font-semibold tabular-nums outline-none"
+                            className="col-span-4 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 font-semibold tabular-nums outline-none"
                           />
                           <button
                             type="button"

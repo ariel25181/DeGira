@@ -82,12 +82,18 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [touchedSteps, setTouchedSteps] = useState<Record<string, boolean>>({});
+  const [profileReviewed, setProfileReviewed] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
     setConfirmedSteps({});
     setEditingStepId(null);
+    setExpandedSteps({});
+    setTouchedSteps({});
+    setProfileReviewed(false);
     if (initialDraft) {
       setTitle(initialDraft.title);
       setMembersCountText(String(initialDraft.membersCount || 3));
@@ -221,30 +227,50 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
   const ratingValue = currentMusician?.rating ?? 0;
   const reviewCount = currentMusician?.reviewCount ?? 0;
 
+  const toggleStep = (id: string) => {
+    setExpandedSteps((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const markConfirmed = (id: string) => {
     setConfirmedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
     setEditingStepId((prev) => (prev === id ? null : prev));
+    setExpandedSteps((prev) => ({ ...prev, [id]: false }));
   };
   const unconfirmStep = (id: string) => {
     setConfirmedSteps((prev) => ({ ...prev, [id]: false }));
     setEditingStepId(id);
+    setExpandedSteps((prev) => ({ ...prev, [id]: true }));
     setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 40);
   };
+  const markTouched = (id: string) => {
+    setTouchedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+  const stepBodyTouchHandlers = (id: string) => ({
+    onInputCapture: () => markTouched(id),
+    onChangeCapture: () => markTouched(id),
+    onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).closest('button, input, select, textarea')) {
+        markTouched(id);
+      }
+    },
+  });
+
   const step1Valid = Boolean(title.trim() && Number(membersCountText) >= 1);
   const step2Valid = Boolean(technicalRequirements.trim());
   const step3Valid = demoLinks.some((l) => l.trim().length > 0);
   const stepDatesValid = proposedDates.some((d) => Boolean(d.date && d.slots.length > 0));
+  const stepPayValid =
+    economicTerms.remunerationMode !== 'fijo' || Number(economicTerms.fixedCachetARS || 0) > 0;
   const datesStepNum = currentMusician ? 5 : 4;
   const payStepNum = currentMusician ? 6 : 5;
 
   const step1Done = Boolean(confirmedSteps['opp-step-1'] && step1Valid);
   const step2Done = Boolean(confirmedSteps['opp-step-2'] && step2Valid);
   const step3Done = Boolean(confirmedSteps['opp-step-3'] && step3Valid);
-  const step4Done = Boolean(confirmedSteps['opp-step-4']);
+  const step4Done = Boolean(confirmedSteps['opp-step-4'] && profileReviewed);
   const stepDatesDone = Boolean(confirmedSteps['opp-step-dates'] && stepDatesValid);
-  const stepPayDone = Boolean(confirmedSteps['opp-step-pay']);
+  const stepPayDone = Boolean(confirmedSteps['opp-step-pay'] && stepPayValid);
 
   const guideSteps = [
     { id: 'opp-step-1', step: 1, label: 'Propuesta', completed: step1Done },
@@ -260,7 +286,10 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
     (editingStepId && guideSteps.find((s) => s.id === editingStepId && !s.completed)?.id) ||
     guideSteps.find((s) => !s.completed)?.id;
   const jumpToStep = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setExpandedSteps((prev) => ({ ...prev, [id]: true }));
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
   const cardCls = (done: boolean, isHighlighted: boolean) =>
     `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
@@ -335,11 +364,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               completed={step1Done}
               isNext={nextStepId === 'opp-step-1'}
               isEditing={editingStepId === 'opp-step-1' && !step1Done}
-              canConfirm={step1Valid}
+              canConfirm={Boolean(touchedSteps['opp-step-1']) && step1Valid}
               onConfirm={() => markConfirmed('opp-step-1')}
               onEdit={() => unconfirmStep('opp-step-1')}
+              collapsible
+              expanded={Boolean(expandedSteps['opp-step-1'])}
+              onToggleExpand={() => toggleStep('opp-step-1')}
             />
-            <div className={step1Done ? 'opacity-70 pointer-events-none select-none' : ''}>
+            {expandedSteps['opp-step-1'] && (
+            <div {...stepBodyTouchHandlers('opp-step-1')} className={step1Done ? 'opacity-70 pointer-events-none select-none' : ''}>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label htmlFor="opp-title-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
@@ -375,6 +408,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               </div>
             </div>
             </div>
+            )}
           </div>
 
           {/* Paso 2: Equipamiento */}
@@ -391,11 +425,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               completed={step2Done}
               isNext={nextStepId === 'opp-step-2'}
               isEditing={editingStepId === 'opp-step-2' && !step2Done}
-              canConfirm={step2Valid}
+              canConfirm={Boolean(touchedSteps['opp-step-2']) && step2Valid}
               onConfirm={() => markConfirmed('opp-step-2')}
               onEdit={() => unconfirmStep('opp-step-2')}
+              collapsible
+              expanded={Boolean(expandedSteps['opp-step-2'])}
+              onToggleExpand={() => toggleStep('opp-step-2')}
             />
-            <div className={step2Done ? 'opacity-70 pointer-events-none select-none' : ''}>
+            {expandedSteps['opp-step-2'] && (
+            <div {...stepBodyTouchHandlers('opp-step-2')} className={step2Done ? 'opacity-70 pointer-events-none select-none' : ''}>
             <textarea
               id="opp-tech-req"
               data-testid="opp-tech-req"
@@ -407,6 +445,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-500"
             />
             </div>
+            )}
           </div>
 
           {/* Paso 3: Links a demos */}
@@ -423,11 +462,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               completed={step3Done}
               isNext={nextStepId === 'opp-step-3'}
               isEditing={editingStepId === 'opp-step-3' && !step3Done}
-              canConfirm={step3Valid}
+              canConfirm={Boolean(touchedSteps['opp-step-3']) && step3Valid}
               onConfirm={() => markConfirmed('opp-step-3')}
               onEdit={() => unconfirmStep('opp-step-3')}
+              collapsible
+              expanded={Boolean(expandedSteps['opp-step-3'])}
+              onToggleExpand={() => toggleStep('opp-step-3')}
               action={
-                !step3Done && demoLinks.length < 3 ? (
+                expandedSteps['opp-step-3'] && !step3Done && demoLinks.length < 3 ? (
                   <button
                     type="button"
                     data-testid="opp-add-demo-btn"
@@ -441,7 +483,8 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               }
             />
 
-            <div className={`space-y-2 ${step3Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['opp-step-3'] && (
+            <div {...stepBodyTouchHandlers('opp-step-3')} className={`space-y-2 ${step3Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               {demoLinks.map((linkVal, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <input
@@ -470,6 +513,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 </div>
               ))}
             </div>
+            )}
           </div>
 
           {/* Paso 4: Perfil y rating del músico */}
@@ -488,30 +532,46 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 completed={step4Done}
                 isNext={nextStepId === 'opp-step-4'}
                 isEditing={editingStepId === 'opp-step-4' && !step4Done}
-                canConfirm={true}
+                canConfirm={Boolean(touchedSteps['opp-step-4']) && profileReviewed}
                 onConfirm={() => markConfirmed('opp-step-4')}
                 onEdit={() => unconfirmStep('opp-step-4')}
+                collapsible
+                expanded={Boolean(expandedSteps['opp-step-4'])}
+                onToggleExpand={() => toggleStep('opp-step-4')}
               />
-              <div className={`flex flex-wrap items-center justify-between gap-2 ${step4Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
-                <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
-                  <strong className="text-white">{currentMusician.stageName}</strong>
-                  <span className="inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <span>
-                      {reviewCount > 0 ? `${ratingValue.toFixed(1)} (${reviewCount} ${reviewCount === 1 ? 'reseña' : 'reseñas'})` : 'Sin reseñas aún'}
+              {expandedSteps['opp-step-4'] && (
+              <div {...stepBodyTouchHandlers('opp-step-4')} className={`space-y-2.5 ${step4Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+                    <strong className="text-white">{currentMusician.stageName}</strong>
+                    <span className="inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <span>
+                        {reviewCount > 0 ? `${ratingValue.toFixed(1)} (${reviewCount} ${reviewCount === 1 ? 'reseña' : 'reseñas'})` : 'Sin reseñas aún'}
+                      </span>
                     </span>
-                  </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="opp-musician-profile-link"
+                    onClick={() => onViewMusician?.(currentMusician.id)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Ver perfil</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  data-testid="opp-musician-profile-link"
-                  onClick={() => onViewMusician?.(currentMusician.id)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Ver perfil</span>
-                </button>
+                <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1 border-t border-slate-800/70">
+                  <input
+                    type="checkbox"
+                    checked={profileReviewed}
+                    onChange={(e) => setProfileReviewed(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 accent-amber-500"
+                  />
+                  <span>Revisé cómo verán mi perfil los anfitriones</span>
+                </label>
               </div>
+              )}
             </div>
           )}
 
@@ -529,11 +589,14 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               completed={stepDatesDone}
               isNext={nextStepId === 'opp-step-dates'}
               isEditing={editingStepId === 'opp-step-dates' && !stepDatesDone}
-              canConfirm={stepDatesValid}
+              canConfirm={Boolean(touchedSteps['opp-step-dates']) && stepDatesValid}
               onConfirm={() => markConfirmed('opp-step-dates')}
               onEdit={() => unconfirmStep('opp-step-dates')}
+              collapsible
+              expanded={Boolean(expandedSteps['opp-step-dates'])}
+              onToggleExpand={() => toggleStep('opp-step-dates')}
               action={
-                !stepDatesDone && proposedDates.length < 3 ? (
+                expandedSteps['opp-step-dates'] && !stepDatesDone && proposedDates.length < 3 ? (
                   <button
                     type="button"
                     data-testid="opp-add-date-btn"
@@ -547,7 +610,8 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               }
             />
 
-            <div className={`space-y-3 ${stepDatesDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['opp-step-dates'] && (
+            <div {...stepBodyTouchHandlers('opp-step-dates')} className={`space-y-3 ${stepDatesDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               {proposedDates.map((dateOpt, dIdx) => (
                 <div
                   key={dateOpt.id}
@@ -684,6 +748,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
                 </div>
               ))}
             </div>
+            )}
           </div>
 
           {/* Paso 6: Modalidad de pago */}
@@ -700,11 +765,15 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               completed={stepPayDone}
               isNext={nextStepId === 'opp-step-pay'}
               isEditing={editingStepId === 'opp-step-pay' && !stepPayDone}
-              canConfirm={true}
+              canConfirm={Boolean(touchedSteps['opp-step-pay']) && stepPayValid}
               onConfirm={() => markConfirmed('opp-step-pay')}
               onEdit={() => unconfirmStep('opp-step-pay')}
+              collapsible
+              expanded={Boolean(expandedSteps['opp-step-pay'])}
+              onToggleExpand={() => toggleStep('opp-step-pay')}
             />
-            <div className={stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}>
+            {expandedSteps['opp-step-pay'] && (
+            <div {...stepBodyTouchHandlers('opp-step-pay')} className={stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}>
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
               onChangePublicEntryMode={setPublicEntryMode}
@@ -720,6 +789,7 @@ export const CreateMusicianOpportunityModal: React.FC<CreateMusicianOpportunityM
               testIdPrefix="opp-econ"
             />
             </div>
+            )}
           </div>
 
           {formError && (

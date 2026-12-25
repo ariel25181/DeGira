@@ -114,6 +114,8 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [touchedSteps, setTouchedSteps] = useState<Record<string, boolean>>({});
 
   const defaultMusicianLinks = buildDefaultEventDemoLinks(currentMusician);
 
@@ -122,6 +124,8 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     setFormError(null);
     setConfirmedSteps({});
     setEditingStepId(null);
+    setExpandedSteps({});
+    setTouchedSteps({});
     if (editingEvent) {
       setTitle(editingEvent.title || '');
       setDirectEventType(editingEvent.directEventType || '');
@@ -395,22 +399,41 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     onClose();
   };
 
+  const toggleStep = (id: string) => {
+    setExpandedSteps((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const markConfirmed = (id: string) => {
     setConfirmedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
     setEditingStepId((prev) => (prev === id ? null : prev));
+    setExpandedSteps((prev) => ({ ...prev, [id]: false }));
   };
   const unconfirmStep = (id: string) => {
     setConfirmedSteps((prev) => ({ ...prev, [id]: false }));
     setEditingStepId(id);
+    setExpandedSteps((prev) => ({ ...prev, [id]: true }));
     setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 40);
   };
+  const markTouched = (id: string) => {
+    setTouchedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+  const stepBodyTouchHandlers = (id: string) => ({
+    onInputCapture: () => markTouched(id),
+    onChangeCapture: () => markTouched(id),
+    onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).closest('button, input, select, textarea')) {
+        markTouched(id);
+      }
+    },
+  });
+
   const step1Valid = Boolean(title.trim() && directEventType.trim() && directLineupDescription.trim());
   const step2Valid = Boolean(venueName.trim() && venueAddress.trim() && Number(totalCapacityText) >= 1);
   const step3Valid = Boolean(date && startTime && endTime);
   const step4Valid = selectedGenres.length > 0 && demoLinks.some((l) => l.trim().length > 0);
-  const step5Valid = true;
+  const step5Valid =
+    economicTerms.remunerationMode !== 'fijo' || Number(economicTerms.fixedCachetARS || 0) > 0;
 
   const step1Done = Boolean(confirmedSteps['direct-mus-step-1'] && step1Valid);
   const step2Done = Boolean(confirmedSteps['direct-mus-step-2'] && step2Valid);
@@ -429,7 +452,10 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
     (editingStepId && guideSteps.find((s) => s.id === editingStepId && !s.completed)?.id) ||
     guideSteps.find((s) => !s.completed)?.id;
   const jumpToStep = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setExpandedSteps((prev) => ({ ...prev, [id]: true }));
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
   const cardCls = (done: boolean, isHighlighted: boolean) =>
     `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
@@ -496,11 +522,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               completed={step1Done}
               isNext={nextStepId === 'direct-mus-step-1'}
               isEditing={editingStepId === 'direct-mus-step-1' && !step1Done}
-              canConfirm={step1Valid}
+              canConfirm={Boolean(touchedSteps['direct-mus-step-1']) && step1Valid}
               onConfirm={() => markConfirmed('direct-mus-step-1')}
               onEdit={() => unconfirmStep('direct-mus-step-1')}
+              collapsible
+              expanded={Boolean(expandedSteps['direct-mus-step-1'])}
+              onToggleExpand={() => toggleStep('direct-mus-step-1')}
             />
-            <div className={`space-y-2.5 ${step1Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['direct-mus-step-1'] && (
+            <div {...stepBodyTouchHandlers('direct-mus-step-1')} className={`space-y-2.5 ${step1Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               <div>
                 <label htmlFor="direct-mus-title-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
                   Título del evento
@@ -547,6 +577,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
                 />
               </div>
             </div>
+            )}
           </div>
 
           {/* Paso 2: Lugar y capacidad */}
@@ -563,11 +594,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               completed={step2Done}
               isNext={nextStepId === 'direct-mus-step-2'}
               isEditing={editingStepId === 'direct-mus-step-2' && !step2Done}
-              canConfirm={step2Valid}
+              canConfirm={Boolean(touchedSteps['direct-mus-step-2']) && step2Valid}
               onConfirm={() => markConfirmed('direct-mus-step-2')}
               onEdit={() => unconfirmStep('direct-mus-step-2')}
+              collapsible
+              expanded={Boolean(expandedSteps['direct-mus-step-2'])}
+              onToggleExpand={() => toggleStep('direct-mus-step-2')}
             />
-            <div className={`space-y-2.5 ${step2Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['direct-mus-step-2'] && (
+            <div {...stepBodyTouchHandlers('direct-mus-step-2')} className={`space-y-2.5 ${step2Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="direct-mus-venue-name" className="block text-[11px] text-slate-300 mb-1">
@@ -638,6 +673,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               </div>
             </div>
             </div>
+            )}
           </div>
 
           {/* Paso 3: Fecha y horario */}
@@ -654,11 +690,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               completed={step3Done}
               isNext={nextStepId === 'direct-mus-step-3'}
               isEditing={editingStepId === 'direct-mus-step-3' && !step3Done}
-              canConfirm={step3Valid}
+              canConfirm={Boolean(touchedSteps['direct-mus-step-3']) && step3Valid}
               onConfirm={() => markConfirmed('direct-mus-step-3')}
               onEdit={() => unconfirmStep('direct-mus-step-3')}
+              collapsible
+              expanded={Boolean(expandedSteps['direct-mus-step-3'])}
+              onToggleExpand={() => toggleStep('direct-mus-step-3')}
             />
-            <div className={step3Done ? 'opacity-70 pointer-events-none select-none' : ''}>
+            {expandedSteps['direct-mus-step-3'] && (
+            <div {...stepBodyTouchHandlers('direct-mus-step-3')} className={step3Done ? 'opacity-70 pointer-events-none select-none' : ''}>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="col-span-2 sm:col-span-1">
                 <label htmlFor="direct-mus-date" className="block text-[11px] font-semibold text-slate-300 mb-1">
@@ -720,6 +760,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               </div>
             </div>
             </div>
+            )}
           </div>
 
           {/* Paso 4: Estilo, foto y demos */}
@@ -736,11 +777,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               completed={step4Done}
               isNext={nextStepId === 'direct-mus-step-4'}
               isEditing={editingStepId === 'direct-mus-step-4' && !step4Done}
-              canConfirm={step4Valid}
+              canConfirm={Boolean(touchedSteps['direct-mus-step-4']) && step4Valid}
               onConfirm={() => markConfirmed('direct-mus-step-4')}
               onEdit={() => unconfirmStep('direct-mus-step-4')}
+              collapsible
+              expanded={Boolean(expandedSteps['direct-mus-step-4'])}
+              onToggleExpand={() => toggleStep('direct-mus-step-4')}
             />
-            <div className={`space-y-3 ${step4Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['direct-mus-step-4'] && (
+            <div {...stepBodyTouchHandlers('direct-mus-step-4')} className={`space-y-3 ${step4Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="space-y-1.5">
               <span className="block text-[11px] font-semibold text-slate-300">Géneros musicales:</span>
               <div className="flex flex-wrap gap-1.5">
@@ -783,6 +828,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               helperText="Sumá links de Spotify o YouTube."
             />
             </div>
+            )}
           </div>
 
           {/* Paso 5: Entrada y pago */}
@@ -799,11 +845,15 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               completed={step5Done}
               isNext={nextStepId === 'direct-mus-step-5'}
               isEditing={editingStepId === 'direct-mus-step-5' && !step5Done}
-              canConfirm={step5Valid}
+              canConfirm={Boolean(touchedSteps['direct-mus-step-5']) && step5Valid}
               onConfirm={() => markConfirmed('direct-mus-step-5')}
               onEdit={() => unconfirmStep('direct-mus-step-5')}
+              collapsible
+              expanded={Boolean(expandedSteps['direct-mus-step-5'])}
+              onToggleExpand={() => toggleStep('direct-mus-step-5')}
             />
-            <div className={step5Done ? 'opacity-70 pointer-events-none select-none' : ''}>
+            {expandedSteps['direct-mus-step-5'] && (
+            <div {...stepBodyTouchHandlers('direct-mus-step-5')} className={step5Done ? 'opacity-70 pointer-events-none select-none' : ''}>
             <EconomicTermsEditor
               publicEntryMode={publicEntryMode}
               onChangePublicEntryMode={setPublicEntryMode}
@@ -819,6 +869,7 @@ export const CreateDirectMusicianEventModal: React.FC<CreateDirectMusicianEventM
               testIdPrefix="direct-mus-econ"
             />
             </div>
+            )}
           </div>
 
           {formError && (

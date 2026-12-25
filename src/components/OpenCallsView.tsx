@@ -165,7 +165,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
 
   // Counter offer state inline for bar / musician
   const [counterInputId, setCounterInputId] = useState<string | null>(null);
-  const [counterAmountText, setCounterAmountText] = useState<string>('75000');
+  const [counterAmountText, setCounterAmountText] = useState<string>('');
   const [counterCachetType, setCounterCachetType] = useState<CachetMode>('fijo');
   const [counterMusiciansCount, setCounterMusiciansCount] = useState<number>(2);
   const [counterNote, setCounterNote] = useState<string>('');
@@ -2510,11 +2510,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                       <button
                                         onClick={() => {
                                           setCounterCachetType(bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
-                                          setCounterAmountText(
-                                            bid.proposedCachetARS > 0
-                                              ? String(bid.proposedCachetARS)
-                                              : String(proposal.baseCachetARS || 70000)
-                                          );
+                                          setCounterAmountText('');
                                           setCounterNote('');
                                           setNegError(null);
                                           setCounterInputId(isCounteringThis ? null : bid.id);
@@ -2684,11 +2680,7 @@ export const OpenCallsView: React.FC<OpenCallsViewProps> = ({
                                   <button
                                     onClick={() => {
                                       setCounterCachetType(bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
-                                      setCounterAmountText(
-                                        bid.proposedCachetARS > 0
-                                          ? String(bid.proposedCachetARS)
-                                          : String(proposal.baseCachetARS || 70000)
-                                      );
+                                      setCounterAmountText('');
                                       setCounterMusiciansCount(bid.musiciansCount || 1);
                                       setCounterNote('');
                                       setNegError(null);

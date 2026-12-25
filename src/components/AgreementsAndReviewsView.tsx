@@ -111,7 +111,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
     success: boolean;
   } | null>(null);
   const [counterInputId, setCounterInputId] = useState<string | null>(null);
-  const [counterAmountText, setCounterAmountText] = useState<string>('80000');
+  const [counterAmountText, setCounterAmountText] = useState<string>('');
   const [counterCachetType, setCounterCachetType] = useState<CachetMode>('fijo');
   const [counterMusiciansCount, setCounterMusiciansCount] = useState<number>(2);
   const [counterNote, setCounterNote] = useState<string>('');
@@ -1020,11 +1020,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               <button
                                 onClick={() => {
                                   setCounterCachetType(bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
-                                  setCounterAmountText(
-                                    bid.proposedCachetARS > 0
-                                      ? String(bid.proposedCachetARS)
-                                      : String(event?.baseCachetARS || 70000)
-                                  );
+                                  setCounterAmountText('');
                                   setCounterNote('');
                                   setNegError(null);
                                   setCounterInputId(isCounteringThis ? null : bid.id);
@@ -1878,11 +1874,7 @@ export const AgreementsAndReviewsView: React.FC<AgreementsAndReviewsViewProps> =
                               <button
                                 onClick={() => {
                                   setCounterCachetType(bid.cachetType === 'a_la_gorra' ? 'a_la_gorra' : 'fijo');
-                                  setCounterAmountText(
-                                    bid.proposedCachetARS > 0
-                                      ? String(bid.proposedCachetARS)
-                                      : String(event?.baseCachetARS || 70000)
-                                  );
+                                  setCounterAmountText('');
                                   setCounterMusiciansCount(bid.musiciansCount || 1);
                                   setCounterNote('');
                                   setNegError(null);

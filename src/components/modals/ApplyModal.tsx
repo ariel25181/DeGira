@@ -19,9 +19,7 @@ interface ApplyModalProps {
 export const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, openCall }) => {
   const { currentMusician, reviews360, applyToOpenCall } = useApp();
 
-  const [proposedCachetText, setProposedCachetText] = useState<string>(
-    String(openCall?.cachetAmountARS || currentMusician?.minCachetDefault || 120000)
-  );
+  const [proposedCachetText, setProposedCachetText] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [demoTrack, setDemoTrack] = useState<string>(
     currentMusician?.spotifyDemoTitle || 'Demo en Vivo (Set 2026)'
@@ -137,7 +135,8 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, openCal
                 min={1}
                 value={proposedCachetText}
                 onChange={(e) => setProposedCachetText(sanitizeNumericInput(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-white font-bold focus:outline-none focus:border-amber-500"
+                placeholder={`Ej: ${openCall.cachetAmountARS || 120000}`}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-white font-bold placeholder-slate-500 focus:outline-none focus:border-amber-500"
                 required
               />
             </div>

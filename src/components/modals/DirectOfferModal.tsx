@@ -18,9 +18,7 @@ export const DirectOfferModal: React.FC<DirectOfferModalProps> = ({
 }) => {
   const { currentVenue, sendDirectOffer } = useApp();
 
-  const [offeredCachetText, setOfferedCachetText] = useState<string>(
-    String(availability?.expectedCachetARS || 110000)
-  );
+  const [offeredCachetText, setOfferedCachetText] = useState<string>('');
   const [note, setNote] = useState<string>('');
 
   if (!isOpen || !availability || !currentVenue) return null;
@@ -107,7 +105,8 @@ export const DirectOfferModal: React.FC<DirectOfferModalProps> = ({
                 min={1}
                 value={offeredCachetText}
                 onChange={(e) => setOfferedCachetText(sanitizeNumericInput(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-emerald-400 font-bold focus:outline-none focus:border-amber-500"
+                placeholder={`Ej: ${availability.expectedCachetARS || 110000}`}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-emerald-400 font-bold placeholder-slate-500 focus:outline-none focus:border-amber-500"
                 required
               />
             </div>

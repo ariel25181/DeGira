@@ -214,6 +214,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [activeSpectatorStepId, setActiveSpectatorStepId] = useState<string | null>(null);
   const [confirmedSpectatorSteps, setConfirmedSpectatorSteps] = useState<Record<string, boolean>>({});
   const [editingSpectatorStepId, setEditingSpectatorStepId] = useState<string | null>(null);
+  const [touchedSpectatorSteps, setTouchedSpectatorSteps] = useState<Record<string, boolean>>({});
 
   // Upload receipt & Mercado Pago checkout modal state
   const [selectedResForUpload, setSelectedResForUpload] = useState<PublicEventReservation | null>(null);
@@ -1825,12 +1826,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             (editingSpectatorStepId &&
               spectatorSteps.find((s) => s.id === editingSpectatorStepId && !s.completed)?.id) ||
             spectatorSteps.find((s) => !s.completed)?.id;
-          const expandedStepId = activeSpectatorStepId ?? nextSpectatorStepId ?? 'spec-step-datos';
+          const expandedStepId = activeSpectatorStepId;
           const toggleSpectatorStep = (id: string) => {
-            setActiveSpectatorStepId((prev) => {
-              const current = prev ?? nextSpectatorStepId ?? 'spec-step-datos';
-              return current === id ? '' : id;
-            });
+            setActiveSpectatorStepId((prev) => (prev === id ? null : id));
           };
           const jumpToSpectatorStep = (id: string) => {
             setActiveSpectatorStepId(id);
@@ -1851,18 +1849,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             const nextConfirmed = { ...confirmedSpectatorSteps, [id]: true };
             setConfirmedSpectatorSteps(nextConfirmed);
             setEditingSpectatorStepId((prev) => (prev === id ? null : prev));
-            const nextPending = [
-              { id: 'spec-step-datos', done: Boolean(nextConfirmed['spec-step-datos'] && contactValid) },
-              { id: 'spec-step-generos', done: Boolean(nextConfirmed['spec-step-generos'] && genresValid) },
-              { id: 'spec-step-barrios', done: Boolean(nextConfirmed['spec-step-barrios'] && hoodsValid) },
-            ].find((s) => !s.done)?.id;
-            if (nextPending) {
-              setActiveSpectatorStepId(nextPending);
-              setTimeout(() => {
-                document.getElementById(nextPending)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 80);
-            }
+            setActiveSpectatorStepId((prev) => (prev === id ? null : prev));
           };
+          const markSpectatorTouched = (id: string) => {
+            setTouchedSpectatorSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+          };
+          const spectatorTouchHandlers = (id: string) => ({
+            onInputCapture: () => markSpectatorTouched(id),
+            onChangeCapture: () => markSpectatorTouched(id),
+            onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+              if ((e.target as HTMLElement).closest('button, input, select, textarea')) {
+                markSpectatorTouched(id);
+              }
+            },
+          });
           const editSpectatorStep = (id: string) => {
             setConfirmedSpectatorSteps((prev) => ({ ...prev, [id]: false }));
             setEditingSpectatorStepId(id);
@@ -1940,7 +1940,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       completed={contactDone}
                       isNext={nextSpectatorStepId === 'spec-step-datos'}
                       isEditing={editingSpectatorStepId === 'spec-step-datos' && !contactDone}
-                      canConfirm={contactValid}
+                      canConfirm={Boolean(touchedSpectatorSteps['spec-step-datos']) && contactValid}
                       onConfirm={() => confirmSpectatorStep('spec-step-datos')}
                       onEdit={() => editSpectatorStep('spec-step-datos')}
                     />
@@ -1954,7 +1954,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 </div>
                 {expandedStepId === 'spec-step-datos' && (
-                <div className={`px-4 pb-4 space-y-3 border-t border-slate-800/70 pt-3 ${contactDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+                <div {...spectatorTouchHandlers('spec-step-datos')} className={`px-4 pb-4 space-y-3 border-t border-slate-800/70 pt-3 ${contactDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="text-[11px] text-slate-400 block mb-1">Nombre completo:</label>
@@ -1988,10 +1988,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
-                      disabled={!contactValid}
+                      disabled={!touchedSpectatorSteps['spec-step-datos'] || !contactValid}
                       onClick={() => confirmSpectatorStep('spec-step-datos')}
                       className={`px-4 py-2 font-bold text-xs rounded-xl shadow transition ${
-                        contactValid
+                        touchedSpectatorSteps['spec-step-datos'] && contactValid
                           ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                           : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
@@ -2040,7 +2040,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       completed={genresDone}
                       isNext={nextSpectatorStepId === 'spec-step-generos'}
                       isEditing={editingSpectatorStepId === 'spec-step-generos' && !genresDone}
-                      canConfirm={genresValid}
+                      canConfirm={Boolean(touchedSpectatorSteps['spec-step-generos']) && genresValid}
                       onConfirm={() => confirmSpectatorStep('spec-step-generos')}
                       onEdit={() => editSpectatorStep('spec-step-generos')}
                     />
@@ -2054,7 +2054,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 </div>
                 {expandedStepId === 'spec-step-generos' && (
-                <div className={`px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2 ${genresDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+                <div {...spectatorTouchHandlers('spec-step-generos')} className={`px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2 ${genresDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
                   {allGenres.map((g) => {
                     const isSelected = selectedGenres.includes(g);
                     return (
@@ -2108,7 +2108,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       completed={hoodsDone}
                       isNext={nextSpectatorStepId === 'spec-step-barrios'}
                       isEditing={editingSpectatorStepId === 'spec-step-barrios' && !hoodsDone}
-                      canConfirm={hoodsValid}
+                      canConfirm={Boolean(touchedSpectatorSteps['spec-step-barrios']) && hoodsValid}
                       onConfirm={() => confirmSpectatorStep('spec-step-barrios')}
                       onEdit={() => editSpectatorStep('spec-step-barrios')}
                     />
@@ -2122,7 +2122,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 </div>
                 {expandedStepId === 'spec-step-barrios' && (
-                <div className={`px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2 ${hoodsDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+                <div {...spectatorTouchHandlers('spec-step-barrios')} className={`px-4 pb-4 border-t border-slate-800/70 pt-3 flex flex-wrap gap-2 ${hoodsDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
                   {allHoods.map((h) => {
                     const isSelected = selectedHoods.includes(h);
                     return (

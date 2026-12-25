@@ -40,7 +40,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
   const [date, setDate] = useState<string>('2026-10-31');
   const [soundcheckTime, setSoundcheckTime] = useState<string>('19:00');
   const [showTime, setShowTime] = useState<string>('21:30 a 23:00 (2 sets)');
-  const [cachetAmountText, setCachetAmountText] = useState<string>('120000');
+  const [cachetAmountText, setCachetAmountText] = useState<string>('');
   const [cachetType, setCachetType] = useState<'fijo' | 'fijo_mas_consumo' | 'taquilla' | 'a_convenir'>('fijo_mas_consumo');
   const [cachetDetails, setCachetDetails] = useState<string>('En efectivo al finalizar + cena de cortesía');
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>(['Jazz', 'Bossa & MPB']);
@@ -200,7 +200,7 @@ export const PublishOpenCallModal: React.FC<PublishOpenCallModalProps> = ({ isOp
                 min={1}
                 value={cachetAmountText}
                 onChange={(e) => setCachetAmountText(sanitizeNumericInput(e.target.value))}
-                placeholder="Monto en ARS"
+                placeholder="Ej: 120000"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-3 text-sm text-emerald-400 font-bold placeholder-slate-500 focus:outline-none focus:border-amber-500"
                 required
               />

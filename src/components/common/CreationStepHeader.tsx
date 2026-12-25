@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Pencil } from 'lucide-react';
+import { Check, Pencil, ChevronDown, ChevronUp } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip.tsx';
 
 interface CreationStepHeaderProps {
@@ -18,6 +18,9 @@ interface CreationStepHeaderProps {
   editLabel?: string;
   action?: React.ReactNode;
   align?: 'left' | 'right' | 'center';
+  collapsible?: boolean;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 export const CreationStepHeader: React.FC<CreationStepHeaderProps> = ({
@@ -36,10 +39,35 @@ export const CreationStepHeader: React.FC<CreationStepHeaderProps> = ({
   editLabel = 'Editar',
   action,
   align = 'left',
+  collapsible = false,
+  expanded = true,
+  onToggleExpand,
 }) => {
   const showYellow = !completed && (isNext || isEditing);
+  const handleRowClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!collapsible || !onToggleExpand) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    onToggleExpand();
+  };
+  const handleRowKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!collapsible || !onToggleExpand) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      if ((e.target as HTMLElement).closest('button')) return;
+      e.preventDefault();
+      onToggleExpand();
+    }
+  };
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div
+      role={collapsible ? 'button' : undefined}
+      tabIndex={collapsible ? 0 : undefined}
+      aria-expanded={collapsible ? expanded : undefined}
+      onClick={handleRowClick}
+      onKeyDown={handleRowKeyDown}
+      className={`flex items-center justify-between gap-2 ${
+        collapsible ? 'cursor-pointer select-none' : ''
+      }`}
+    >
       <div className="flex items-center gap-2.5 min-w-0">
         {illustration && (
           <div
@@ -93,7 +121,7 @@ export const CreationStepHeader: React.FC<CreationStepHeaderProps> = ({
           )}
         </div>
       </div>
-      {(action || (completed && onEdit) || (!completed && onConfirm)) && (
+      {(action || (completed && onEdit) || (!completed && onConfirm) || collapsible) && (
         <div className="shrink-0 flex items-center gap-1.5">
           {action}
           {completed && onEdit ? (
@@ -124,6 +152,20 @@ export const CreationStepHeader: React.FC<CreationStepHeaderProps> = ({
               <span>{confirmLabel}</span>
             </button>
           ) : null}
+          {collapsible && onToggleExpand && (
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-label={expanded ? `Colapsar paso ${step}: ${title}` : `Expandir paso ${step}: ${title}`}
+              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 flex items-center justify-center text-slate-300 hover:text-white transition-colors shrink-0"
+            >
+              {expanded ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>

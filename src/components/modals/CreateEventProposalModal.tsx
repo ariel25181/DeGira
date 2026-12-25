@@ -136,14 +136,14 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [totalCapacityText, setTotalCapacityText] = useState('80');
   const [cachetType, setCachetType] = useState<CachetMode>('fijo');
   const [remunerationMode, setRemunerationMode] = useState<RemunerationMode>('fijo');
-  const [baseCachetText, setBaseCachetText] = useState('70000');
-  const [percentageRateText, setPercentageRateText] = useState('70');
+  const [baseCachetText, setBaseCachetText] = useState('');
+  const [percentageRateText, setPercentageRateText] = useState('');
   const [percentageBeneficiary, setPercentageBeneficiary] = useState<'musico' | 'bar'>('musico');
   const [calculationBase, setCalculationBase] =
     useState<PercentageCalculationBase>('ingresos_netos_cargos');
   const [includeHatInMixto, setIncludeHatInMixto] = useState(false);
   const [isFreeEntry, setIsFreeEntry] = useState(false);
-  const [ticketPriceText, setTicketPriceText] = useState('8000');
+  const [ticketPriceText, setTicketPriceText] = useState('');
   const [cancelDaysBeforeText, setCancelDaysBeforeText] = useState('2');
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>(['Jazz', 'Blues & Soul']);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
@@ -151,6 +151,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const formErrorRef = useRef<HTMLDivElement | null>(null);
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [touchedSteps, setTouchedSteps] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (formError && formErrorRef.current) {
       formErrorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -161,10 +163,10 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
   const [directEventType, setDirectEventType] = useState('');
   const [directLineupDescription, setDirectLineupDescription] = useState('');
   const [directPublicEntryMode, setDirectPublicEntryMode] = useState<PublicEntryMode>('paga');
-  const [directTicketPriceARS, setDirectTicketPriceARS] = useState<number>(8000);
+  const [directTicketPriceARS, setDirectTicketPriceARS] = useState<number>(0);
   const [directEconomicTerms, setDirectEconomicTerms] = useState<EconomicTerms>({
     remunerationMode: 'fijo',
-    fixedCachetARS: 70000,
+    fixedCachetARS: undefined,
     hatEnabled: false,
     currency: 'ARS',
   });
@@ -204,6 +206,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       setFormError(null);
       setConfirmedSteps({});
       setEditingStepId(null);
+      setExpandedSteps({});
+      setTouchedSteps({});
       setTitle(editingEvent.title || '');
       setDate(editingEvent.date || offsetIsoDate(7));
       setStartTime(editingEvent.startTime || '20:30');
@@ -222,16 +226,17 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           : 'fijo'
       );
       setBaseCachetText(
-        String(
-          terms?.fixedCachetARS ??
-            (editingEvent.baseCachetARS > 0 ? editingEvent.baseCachetARS : 70000)
-        )
+        terms?.fixedCachetARS && terms.fixedCachetARS > 0
+          ? String(terms.fixedCachetARS)
+          : editingEvent.baseCachetARS > 0
+          ? String(editingEvent.baseCachetARS)
+          : ''
       );
       setPercentageRateText(
         terms?.percentageConfig?.percentage !== undefined &&
           terms?.percentageConfig?.percentage !== null
           ? String(terms.percentageConfig.percentage)
-          : '70'
+          : ''
       );
       setPercentageBeneficiary(
         terms?.percentageConfig?.beneficiaryParty === 'bar' ? 'bar' : 'musico'
@@ -247,11 +252,11 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
           : 'paga');
       setIsFreeEntry(entryMode === 'gratuita');
       setTicketPriceText(
-        String(
-          entryMode === 'gratuita' || entryMode === 'a_la_gorra'
-            ? 0
-            : editingEvent.ticketPriceARS ?? 8000
-        )
+        entryMode === 'gratuita' || entryMode === 'a_la_gorra'
+          ? '0'
+          : editingEvent.ticketPriceARS && editingEvent.ticketPriceARS > 0
+          ? String(editingEvent.ticketPriceARS)
+          : ''
       );
       setCancelDaysBeforeText(
         editingEvent.cancelDaysBefore !== undefined && editingEvent.cancelDaysBefore !== null
@@ -269,7 +274,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       setDirectTicketPriceARS(
         entryMode === 'gratuita' || entryMode === 'a_la_gorra'
           ? 0
-          : Number(editingEvent.ticketPriceARS ?? 8000)
+          : Number(editingEvent.ticketPriceARS || 0)
       );
       setDirectEconomicTerms(
         terms || {
@@ -333,24 +338,26 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     setFormError(null);
     setConfirmedSteps({});
     setEditingStepId(null);
+    setExpandedSteps({});
+    setTouchedSteps({});
     setCancelDaysBeforeText('2');
     setCachetType('fijo');
     setRemunerationMode('fijo');
-    setBaseCachetText('70000');
-    setPercentageRateText('70');
+    setBaseCachetText('');
+    setPercentageRateText('');
     setPercentageBeneficiary('musico');
     setCalculationBase('ingresos_netos_cargos');
     setIncludeHatInMixto(false);
     setIsFreeEntry(false);
-    setTicketPriceText('8000');
+    setTicketPriceText('');
     setCreationMode('convocatoria');
     setDirectEventType('');
     setDirectLineupDescription('');
     setDirectPublicEntryMode('paga');
-    setDirectTicketPriceARS(8000);
+    setDirectTicketPriceARS(0);
     setDirectEconomicTerms({
       remunerationMode: 'fijo',
-      fixedCachetARS: 70000,
+      fixedCachetARS: undefined,
       hatEnabled: false,
       currency: 'ARS',
     });
@@ -954,17 +961,35 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     onClose();
   };
 
+  const toggleStep = (id: string) => {
+    setExpandedSteps((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const markConfirmed = (id: string) => {
     setConfirmedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
     setEditingStepId((prev) => (prev === id ? null : prev));
+    setExpandedSteps((prev) => ({ ...prev, [id]: false }));
   };
   const unconfirmStep = (id: string) => {
     setConfirmedSteps((prev) => ({ ...prev, [id]: false }));
     setEditingStepId(id);
+    setExpandedSteps((prev) => ({ ...prev, [id]: true }));
     setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 40);
   };
+
+  const markTouched = (id: string) => {
+    setTouchedSteps((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+  const stepBodyTouchHandlers = (id: string) => ({
+    onInputCapture: () => markTouched(id),
+    onChangeCapture: () => markTouched(id),
+    onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).closest('button, input, select, textarea')) {
+        markTouched(id);
+      }
+    },
+  });
 
   const step1Valid = true;
   const stepVenueValid = isCreatingNewVenue
@@ -977,10 +1002,29 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
       endTime &&
       (creationMode === 'convocatoria' || (directEventType.trim() && directLineupDescription.trim()))
   );
-  const stepPayValid = true;
+  const stepPayValid =
+    creationMode === 'directo'
+      ? Number(totalCapacityText) >= 1 &&
+        (directEconomicTerms.remunerationMode === 'a_la_gorra' ||
+          directPublicEntryMode === 'gratuita' ||
+          directTicketPriceARS > 0) &&
+        (directEconomicTerms.remunerationMode !== 'fijo' ||
+          Number(directEconomicTerms.fixedCachetARS || 0) > 0)
+      : Number(totalCapacityText) >= 1 &&
+        (remunerationMode === 'a_la_gorra' ||
+          ((remunerationMode !== 'fijo' || Number(baseCachetText) > 0) &&
+            (isFreeEntry || Number(ticketPriceText) > 0)));
   const stepMusicValid = selectedGenres.length > 0;
   const stepSlotsValid = slots.length > 0;
   const stepRiderValid = Boolean(stageSize.trim() && soundSystem.trim());
+
+  const step1CanConfirm = Boolean(touchedSteps['bar-event-step-1'] && step1Valid);
+  const stepVenueCanConfirm = Boolean(touchedSteps['bar-event-step-2'] && stepVenueValid);
+  const stepDataCanConfirm = Boolean(touchedSteps['bar-event-step-3'] && stepDataValid);
+  const stepPayCanConfirm = Boolean(touchedSteps['bar-event-step-4'] && stepPayValid);
+  const stepMusicCanConfirm = Boolean(touchedSteps['bar-event-step-5'] && stepMusicValid);
+  const stepSlotsCanConfirm = Boolean(touchedSteps['bar-event-step-6'] && stepSlotsValid);
+  const stepRiderCanConfirm = Boolean(touchedSteps['bar-event-step-7'] && stepRiderValid);
 
   const step1Done = Boolean(confirmedSteps['bar-event-step-1'] && step1Valid);
   const stepVenueDone = Boolean(confirmedSteps['bar-event-step-2'] && stepVenueValid);
@@ -1007,7 +1051,10 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
     (editingStepId && guideSteps.find((s) => s.id === editingStepId && !s.completed)?.id) ||
     guideSteps.find((s) => !s.completed)?.id;
   const jumpToStep = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setExpandedSteps((prev) => ({ ...prev, [id]: true }));
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
   const cardCls = (done: boolean, isHighlighted: boolean) =>
     `scroll-mt-4 p-3.5 rounded-2xl border transition-colors ${
@@ -1077,11 +1124,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={step1Done}
               isNext={nextStepId === 'bar-event-step-1'}
               isEditing={editingStepId === 'bar-event-step-1' && !step1Done}
-              canConfirm={step1Valid}
+              canConfirm={step1CanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-1')}
               onEdit={() => unconfirmStep('bar-event-step-1')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-1'])}
+              onToggleExpand={() => toggleStep('bar-event-step-1')}
             />
-            <div className={`space-y-2.5 ${step1Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-1'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-1')} className={`space-y-2.5 ${step1Done ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
@@ -1156,6 +1207,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </p>
             )}
             </div>
+            )}
           </div>
 
           {/* Paso 2: Local / Sala (orden vertical con botones ilustrados) */}
@@ -1169,11 +1221,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={stepVenueDone}
               isNext={nextStepId === 'bar-event-step-2'}
               isEditing={editingStepId === 'bar-event-step-2' && !stepVenueDone}
-              canConfirm={stepVenueValid}
+              canConfirm={stepVenueCanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-2')}
               onEdit={() => unconfirmStep('bar-event-step-2')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-2'])}
+              onToggleExpand={() => toggleStep('bar-event-step-2')}
             />
-            <div className={`space-y-2.5 ${stepVenueDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-2'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-2')} className={`space-y-2.5 ${stepVenueDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
@@ -1326,6 +1382,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </div>
             )}
             </div>
+            )}
           </div>
 
           {/* Paso 3: Datos del evento */}
@@ -1342,11 +1399,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={stepDataDone}
               isNext={nextStepId === 'bar-event-step-3'}
               isEditing={editingStepId === 'bar-event-step-3' && !stepDataDone}
-              canConfirm={stepDataValid}
+              canConfirm={stepDataCanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-3')}
               onEdit={() => unconfirmStep('bar-event-step-3')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-3'])}
+              onToggleExpand={() => toggleStep('bar-event-step-3')}
             />
-            <div className={`space-y-3 ${stepDataDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-3'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-3')} className={`space-y-3 ${stepDataDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
 
             {/* Title */}
             <div>
@@ -1457,6 +1518,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </div>
             )}
             </div>
+            )}
           </div>
 
           {/* Paso 4: Pago y entradas */}
@@ -1474,11 +1536,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 completed={stepPayDone}
                 isNext={nextStepId === 'bar-event-step-4'}
                 isEditing={editingStepId === 'bar-event-step-4' && !stepPayDone}
-                canConfirm={stepPayValid}
+                canConfirm={stepPayCanConfirm}
                 onConfirm={() => markConfirmed('bar-event-step-4')}
                 onEdit={() => unconfirmStep('bar-event-step-4')}
+                collapsible
+                expanded={Boolean(expandedSteps['bar-event-step-4'])}
+                onToggleExpand={() => toggleStep('bar-event-step-4')}
               />
-              <div className={`space-y-3 ${stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+              {expandedSteps['bar-event-step-4'] && (
+              <div {...stepBodyTouchHandlers('bar-event-step-4')} className={`space-y-3 ${stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-400 mb-1">
@@ -1536,6 +1602,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 <strong className="text-amber-300">Cuenta y Orden de Terceros:</strong> Para publicar en Cartelera las entradas deben ser pagas (&gt; $ 0) y cobradas online vía Mercado Pago bajo custodia DeGira (comisión {PLATFORM_COMMISSION_PERCENT}% · {AIRBNB_POLICY_DETAILS[eventCancellationPolicy].shortLabel}).
               </div>
               </div>
+              )}
             </div>
           ) : (
           <div
@@ -1551,11 +1618,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={stepPayDone}
               isNext={nextStepId === 'bar-event-step-4'}
               isEditing={editingStepId === 'bar-event-step-4' && !stepPayDone}
-              canConfirm={stepPayValid}
+              canConfirm={stepPayCanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-4')}
               onEdit={() => unconfirmStep('bar-event-step-4')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-4'])}
+              onToggleExpand={() => toggleStep('bar-event-step-4')}
             />
-            <div className={`space-y-3 ${stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-4'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-4')} className={`space-y-3 ${stepPayDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <label className="block text-[11px] font-bold text-slate-300">
               Modalidad de remuneración al músico:
             </label>
@@ -1567,9 +1638,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 onClick={() => {
                   setRemunerationMode('fijo');
                   setCachetType('fijo');
-                  if (baseCachetText === '0' || baseCachetText === '') {
-                    setBaseCachetText('70000');
-                  }
                 }}
                 className={`w-full min-h-[54px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   remunerationMode === 'fijo'
@@ -1629,12 +1697,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   setCachetType('fijo');
                   setBaseCachetText('0');
                   setIsFreeEntry(false);
-                  if (ticketPriceText === '0' || ticketPriceText === '') {
-                    setTicketPriceText('8000');
-                  }
-                  if (!percentageRateText || percentageRateText === '0') {
-                    setPercentageRateText('70');
-                  }
                 }}
                 className={`w-full min-h-[54px] p-2.5 rounded-2xl border transition-all active:scale-[0.985] flex items-center gap-3 text-left ${
                   remunerationMode === 'porcentaje_entradas'
@@ -1714,8 +1776,9 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                       min={0}
                       max={100}
                       value={percentageRateText}
+                      placeholder={percentageBeneficiary === 'bar' ? 'Ej: 30' : 'Ej: 70'}
                       onChange={(e) => setPercentageRateText(sanitizeNumericInput(e.target.value))}
-                      className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-slate-100 tabular-nums outline-none focus:border-amber-500"
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-slate-100 placeholder-slate-500 tabular-nums outline-none focus:border-amber-500"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1797,9 +1860,6 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   onClick={() => {
                     if (remunerationMode === 'a_la_gorra') return;
                     setIsFreeEntry(false);
-                    if (ticketPriceText === '0' || ticketPriceText === '') {
-                      setTicketPriceText('8000');
-                    }
                   }}
                   className={`w-full min-h-[50px] p-2.5 rounded-2xl border transition-all flex items-center gap-3 text-left ${
                     remunerationMode === 'a_la_gorra'
@@ -1925,7 +1985,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                   required
                   disabled={remunerationMode === 'a_la_gorra' || isFreeEntry}
                   readOnly={remunerationMode === 'a_la_gorra' || isFreeEntry}
-                  placeholder="8000"
+                  placeholder="Ej: 8000"
                   value={remunerationMode === 'a_la_gorra' || isFreeEntry ? '0' : ticketPriceText}
                   onChange={(e) => {
                     if (remunerationMode === 'a_la_gorra' || isFreeEntry) return;
@@ -2011,6 +2071,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </p>
             </div>
           </div>
+          )}
           </div>
           )}
 
@@ -2028,11 +2089,15 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={stepMusicDone}
               isNext={nextStepId === 'bar-event-step-5'}
               isEditing={editingStepId === 'bar-event-step-5' && !stepMusicDone}
-              canConfirm={stepMusicValid}
+              canConfirm={stepMusicCanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-5')}
               onEdit={() => unconfirmStep('bar-event-step-5')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-5'])}
+              onToggleExpand={() => toggleStep('bar-event-step-5')}
             />
-            <div className={`space-y-3 ${stepMusicDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-5'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-5')} className={`space-y-3 ${stepMusicDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <EventDemoLinksEditor
               links={demoLinks}
               onChange={setDemoLinks}
@@ -2067,6 +2132,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </div>
             </div>
             </div>
+            )}
           </div>
 
           {/* Paso 6: Horarios y músicos (only when Con convocatoria) */}
@@ -2084,11 +2150,14 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={stepSlotsDone}
               isNext={nextStepId === 'bar-event-step-6'}
               isEditing={editingStepId === 'bar-event-step-6' && !stepSlotsDone}
-              canConfirm={stepSlotsValid}
+              canConfirm={stepSlotsCanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-6')}
               onEdit={() => unconfirmStep('bar-event-step-6')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-6'])}
+              onToggleExpand={() => toggleStep('bar-event-step-6')}
               action={
-                !stepSlotsDone ? (
+                expandedSteps['bar-event-step-6'] && !stepSlotsDone ? (
                   <button
                     type="button"
                     onClick={addSlot}
@@ -2101,7 +2170,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               }
             />
 
-            <div className={`space-y-2 ${stepSlotsDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-6'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-6')} className={`space-y-2 ${stepSlotsDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
               {slots.map((s, idx) => (
                 <div
                   key={s.id}
@@ -2147,6 +2217,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
                 </div>
               ))}
             </div>
+            )}
           </div>
           )}
 
@@ -2165,11 +2236,14 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               completed={stepRiderDone}
               isNext={nextStepId === 'bar-event-step-7'}
               isEditing={editingStepId === 'bar-event-step-7' && !stepRiderDone}
-              canConfirm={stepRiderValid}
+              canConfirm={stepRiderCanConfirm}
               onConfirm={() => markConfirmed('bar-event-step-7')}
               onEdit={() => unconfirmStep('bar-event-step-7')}
+              collapsible
+              expanded={Boolean(expandedSteps['bar-event-step-7'])}
+              onToggleExpand={() => toggleStep('bar-event-step-7')}
               action={
-                !stepRiderDone && currentVenue?.defaultRiderTemplate ? (
+                expandedSteps['bar-event-step-7'] && !stepRiderDone && currentVenue?.defaultRiderTemplate ? (
                   <button
                     type="button"
                     onClick={loadVenueRiderTemplate}
@@ -2182,7 +2256,8 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               }
             />
 
-            <div className={`space-y-2.5 ${stepRiderDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+            {expandedSteps['bar-event-step-7'] && (
+            <div {...stepBodyTouchHandlers('bar-event-step-7')} className={`space-y-2.5 ${stepRiderDone ? 'opacity-70 pointer-events-none select-none' : ''}`}>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[10px] text-slate-400 block mb-0.5">Tamaño del Escenario</label>
@@ -2250,6 +2325,7 @@ export const CreateEventProposalModal: React.FC<CreateEventProposalModalProps> =
               </label>
             </div>
             </div>
+            )}
           </div>
           )}
 

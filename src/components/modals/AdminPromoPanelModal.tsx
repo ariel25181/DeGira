@@ -107,9 +107,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [startTime, setStartTime] = useState('21:00');
   const [endTime, setEndTime] = useState('23:30');
 
-  // Step confirmation state
+  // Step confirmation & accordion state (collapsed by default)
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [touchedSteps, setTouchedSteps] = useState<Record<string, boolean>>({});
 
   // Feedback messages
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -140,12 +142,16 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setEndTime('23:30');
     setConfirmedSteps({});
     setEditingStepId(null);
+    setExpandedSteps({});
+    setTouchedSteps({});
   };
 
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
     setConfirmDeleteId(null);
+    setExpandedSteps({});
+    setTouchedSteps({});
   }, [isOpen]);
 
   if (!isOpen || !isAdminUser) return null;
@@ -168,6 +174,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setEndTime(ev.endTime || '23:30');
     setConfirmedSteps({});
     setEditingStepId(STEP_IDS.show);
+    setExpandedSteps({});
+    setTouchedSteps({});
     setFeedback(null);
     setPanelTab('form');
   };
@@ -178,22 +186,45 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     );
   };
 
+  const markTouched = (stepId: string) => {
+    setTouchedSteps((prev) => (prev[stepId] ? prev : { ...prev, [stepId]: true }));
+  };
+
+  const stepBodyTouchHandlers = (stepId: string) => ({
+    onInputCapture: () => markTouched(stepId),
+    onChangeCapture: () => markTouched(stepId),
+    onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).closest('button, input, select, textarea')) {
+        markTouched(stepId);
+      }
+    },
+  });
+
+  const toggleStep = (stepId: string) => {
+    setExpandedSteps((prev) => ({ ...prev, [stepId]: !prev[stepId] }));
+  };
+
   const confirmStep = (stepId: string) => {
     setConfirmedSteps((prev) => ({ ...prev, [stepId]: true }));
     setEditingStepId((prev) => (prev === stepId ? null : prev));
+    setExpandedSteps((prev) => ({ ...prev, [stepId]: false }));
     setFeedback(null);
   };
 
   const unconfirmStep = (stepId: string) => {
     setConfirmedSteps((prev) => ({ ...prev, [stepId]: false }));
     setEditingStepId(stepId);
+    setExpandedSteps((prev) => ({ ...prev, [stepId]: true }));
   };
 
   const jumpToStep = (elementId: string) => {
-    const el = document.getElementById(elementId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setExpandedSteps((prev) => ({ ...prev, [elementId]: true }));
+    setTimeout(() => {
+      const el = document.getElementById(elementId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 40);
   };
 
   const youtubeInvalid =
@@ -423,12 +454,16 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   completed={showDone}
                   isNext={activeStepId === STEP_IDS.show}
                   isEditing={editingStepId === STEP_IDS.show && !showDone}
-                  canConfirm={canConfirmShow}
+                  canConfirm={Boolean(touchedSteps[STEP_IDS.show]) && canConfirmShow}
                   onConfirm={() => confirmStep(STEP_IDS.show)}
                   onEdit={() => unconfirmStep(STEP_IDS.show)}
+                  collapsible
+                  expanded={Boolean(expandedSteps[STEP_IDS.show])}
+                  onToggleExpand={() => toggleStep(STEP_IDS.show)}
                 />
 
-                <div className={showDone ? 'opacity-65 pointer-events-none select-none space-y-3' : 'space-y-3'}>
+                {expandedSteps[STEP_IDS.show] && (
+                <div {...stepBodyTouchHandlers(STEP_IDS.show)} className={showDone ? 'opacity-65 pointer-events-none select-none space-y-3' : 'space-y-3'}>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1">
                       Título del evento *
@@ -566,6 +601,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     accent="amber"
                   />
                 </div>
+                )}
               </section>
 
               {/* PASO 2: Lugar */}
@@ -588,12 +624,16 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   completed={placeDone}
                   isNext={activeStepId === STEP_IDS.place}
                   isEditing={editingStepId === STEP_IDS.place && !placeDone}
-                  canConfirm={canConfirmPlace}
+                  canConfirm={Boolean(touchedSteps[STEP_IDS.place]) && canConfirmPlace}
                   onConfirm={() => confirmStep(STEP_IDS.place)}
                   onEdit={() => unconfirmStep(STEP_IDS.place)}
+                  collapsible
+                  expanded={Boolean(expandedSteps[STEP_IDS.place])}
+                  onToggleExpand={() => toggleStep(STEP_IDS.place)}
                 />
 
-                <div className={placeDone ? 'opacity-65 pointer-events-none select-none space-y-3' : 'space-y-3'}>
+                {expandedSteps[STEP_IDS.place] && (
+                <div {...stepBodyTouchHandlers(STEP_IDS.place)} className={placeDone ? 'opacity-65 pointer-events-none select-none space-y-3' : 'space-y-3'}>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-300 mb-1">
@@ -639,6 +679,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     />
                   </div>
                 </div>
+                )}
               </section>
 
               {/* PASO 3: Cuándo */}
@@ -661,12 +702,16 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   completed={whenDone}
                   isNext={activeStepId === STEP_IDS.when}
                   isEditing={editingStepId === STEP_IDS.when && !whenDone}
-                  canConfirm={canConfirmWhen}
+                  canConfirm={Boolean(touchedSteps[STEP_IDS.when]) && canConfirmWhen}
                   onConfirm={() => confirmStep(STEP_IDS.when)}
                   onEdit={() => unconfirmStep(STEP_IDS.when)}
+                  collapsible
+                  expanded={Boolean(expandedSteps[STEP_IDS.when])}
+                  onToggleExpand={() => toggleStep(STEP_IDS.when)}
                 />
 
-                <div className={whenDone ? 'opacity-65 pointer-events-none select-none grid grid-cols-1 sm:grid-cols-3 gap-3' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'}>
+                {expandedSteps[STEP_IDS.when] && (
+                <div {...stepBodyTouchHandlers(STEP_IDS.when)} className={whenDone ? 'opacity-65 pointer-events-none select-none grid grid-cols-1 sm:grid-cols-3 gap-3' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'}>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1">
                       Fecha *
@@ -701,6 +746,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     />
                   </div>
                 </div>
+                )}
               </section>
             </div>
 

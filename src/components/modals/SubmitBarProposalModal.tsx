@@ -65,11 +65,11 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
   const [barDecision, setBarDecision] = useState<'aceptar_todo' | 'contraofertar_pago'>('aceptar_todo');
 
   const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('paga');
-  const [ticketPriceARS, setTicketPriceARS] = useState<number>(8000);
+  const [ticketPriceARS, setTicketPriceARS] = useState<number>(0);
   const [economicTerms, setEconomicTerms] = useState<EconomicTerms>({
     remunerationMode: 'porcentaje_entradas',
     percentageConfig: {
-      percentage: 70,
+      percentage: null,
       isPendingNegotiation: false,
       beneficiaryParty: 'musico',
       calculationBase: 'ingresos_brutos',
@@ -123,7 +123,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
         normEntry === 'paga'
           ? existingProposal.ticketPriceARS > 0
             ? existingProposal.ticketPriceARS
-            : 8000
+            : 0
           : 0
       );
       setEconomicTerms(
@@ -173,7 +173,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
       defaultEntry === 'paga'
         ? opportunity.expectedTicketPriceARS > 0
           ? opportunity.expectedTicketPriceARS
-          : 8000
+          : 0
         : 0
     );
 
@@ -191,7 +191,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           ? { fixedCachetARS: 0, hatEnabled: true }
           : {
               percentageConfig: {
-                percentage: 70,
+                percentage: null,
                 isPendingNegotiation: false,
                 beneficiaryParty: 'musico',
                 calculationBase: 'ingresos_brutos',
@@ -210,7 +210,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
         percentageConfig: {
           ...oppTerms.percentageConfig,
           isPendingNegotiation: false,
-          percentage: 70,
+          percentage: null,
           calculationBase: oppTerms.percentageConfig.calculationBase || 'ingresos_brutos',
         },
       };
@@ -306,7 +306,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           ? barDecision === 'aceptar_todo'
             ? opportunity.expectedTicketPriceARS > 0
               ? opportunity.expectedTicketPriceARS
-              : 8000
+              : 0
             : ticketPriceARS
           : 0;
 
@@ -359,7 +359,7 @@ export const SubmitBarProposalModal: React.FC<SubmitBarProposalModalProps> = ({
           : normalizedCounterEntry === 'paga'
           ? ticketPriceARS > 0
             ? ticketPriceARS
-            : 8000
+            : 0
           : 0;
       if (role === 'musico' && !keepBarPaidTicket) {
         const musCheck = canMusicianUseEntryMode(normalizedCounterEntry, normalizedCounterPrice);

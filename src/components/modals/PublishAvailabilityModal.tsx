@@ -31,9 +31,7 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
 
   const [date, setDate] = useState<string>('2026-10-31');
   const [timeSlot, setTimeSlot] = useState<'tarde' | 'noche' | 'trasnoche' | 'todo_el_dia'>('noche');
-  const [expectedCachetText, setExpectedCachetText] = useState<string>(
-    String(currentMusician?.minCachetDefault || 100000)
-  );
+  const [expectedCachetText, setExpectedCachetText] = useState<string>('');
   const [selectedHoods, setSelectedHoods] = useState<NeighborhoodBA[]>([
     'Palermo Soho',
     'San Telmo',
@@ -139,7 +137,8 @@ export const PublishAvailabilityModal: React.FC<PublishAvailabilityModalProps> =
                 min={1}
                 value={expectedCachetText}
                 onChange={(e) => setExpectedCachetText(sanitizeNumericInput(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-emerald-400 font-bold focus:outline-none focus:border-amber-500"
+                placeholder={`Ej: ${currentMusician?.minCachetDefault || 100000}`}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-sm text-emerald-400 font-bold placeholder-slate-500 focus:outline-none focus:border-amber-500"
                 required
               />
             </div>

@@ -39,9 +39,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
   const { currentMusician, activeMusicianId, submitSlotBid, slotBids, eventProposals, liveShows } = useApp();
 
   const [cachetAgreement, setCachetAgreement] = useState<'agree' | 'counter' | 'a_la_gorra'>('agree');
-  const [counterCachetText, setCounterCachetText] = useState<string>(
-    String(event?.baseCachetARS || 70000)
-  );
+  const [counterCachetText, setCounterCachetText] = useState<string>('');
   const [musiciansCount, setMusiciansCount] = useState<number>(
     slot?.requiredMusicians || currentMusician?.membersCount || 2
   );
@@ -103,7 +101,7 @@ export const MusicianBidModal: React.FC<MusicianBidModalProps> = ({
       closeTimerRef.current = null;
     }
     setCachetAgreement('agree');
-    setCounterCachetText(event.baseCachetARS > 0 ? String(event.baseCachetARS) : '70000');
+    setCounterCachetText('');
     setMusiciansCount(slot.requiredMusicians || currentMusician?.membersCount || 2);
     setNote('');
     setCancelDaysBeforeText('');
