@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
+  Users,
+  LogIn,
   Music2,
   MapPin,
   Calendar,
@@ -21,6 +23,10 @@ import { useApp } from '../../context/AppContext.tsx';
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../../types/index.ts';
 import { formatDateBA, offsetIsoDate } from '../../utils/bookingLogic.ts';
 import { isValidDemoLinkUrl, normalizeDemoLinkInput } from '../../utils/eventDemoLinks.ts';
+import {
+  resolvePromoContributedDateLabel,
+  resolvePromoContributorName,
+} from '../../utils/promoAttribution.ts';
 import {
   DEFAULT_EVENT_PHOTO,
   resolveEventPhotoUrl,
@@ -59,6 +65,7 @@ const BA_NEIGHBORHOODS: NeighborhoodBA[] = [
   'Gran Buenos Aires',
   'Córdoba',
   'Rosario',
+  'La Plata',
 ];
 
 const AVAILABLE_GENRES: MusicGenre[] = [
@@ -87,6 +94,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const {
     isAdminUser,
     firebaseUser,
+    role,
+    connectCloudWithGoogle,
     eventProposals,
     createAdminPromoEvent,
     updateAdminPromoEvent,
@@ -163,7 +172,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setTouchedSteps({});
   }, [isOpen]);
 
-  if (!isOpen || !isAdminUser) return null;
+  if (!isOpen) return null;
 
   const loadEventIntoForm = (ev: EventProposal) => {
     setEditingEventId(ev.id);
@@ -343,15 +352,17 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               testId="admin-promo-back-btn"
             />
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-                <ShieldCheck className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shrink-0">
+                <Users className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-extrabold text-white truncate font-display">
-                  Panel Admin · Solo Difusión
+                  Comunidad · Solo Difusión
                 </h2>
-                <p className="text-[10px] text-amber-300/80 truncate">
-                  Acceso exclusivo · {firebaseUser?.email}
+                <p className="text-[10px] text-cyan-200/85 truncate">
+                  {firebaseUser
+                    ? `Aportando como ${isAdminUser ? 'Admin' : role === 'bar' ? 'Anfitrión' : role === 'musico' ? 'Músico' : 'Público'} · ${firebaseUser.email}`
+                    : 'Abierto a anfitriones, músicos y público'}
                 </p>
               </div>
             </div>
@@ -424,8 +435,24 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
             <div className="p-4 space-y-4 overflow-y-auto flex-1">
               <div className="px-3 py-2 rounded-xl bg-cyan-950/35 border border-cyan-500/30 text-[11px] text-cyan-200">
-                Publicación informativa en Cartelera: sin convocatoria de músicos, sin cupos, sin entradas ni porcentajes.
+                Aportá un recital o fecha a la Cartelera de la comunidad: sin convocatoria de músicos, sin cupos, sin entradas ni porcentajes. Tu nombre y fecha quedarán debajo de “Solo difusión”.
               </div>
+
+              {!firebaseUser && (
+                <div className="p-3.5 rounded-2xl bg-amber-950/35 border border-amber-400/45 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-amber-100">
+                    Iniciá sesión con tu cuenta de Google para publicar aportes en la Cartelera.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void connectCloudWithGoogle()}
+                    className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Conectar con Google</span>
+                  </button>
+                </div>
+              )}
 
               {editingEventId && (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-950/35 border border-amber-500/35 text-xs text-amber-200">
@@ -786,10 +813,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         ) : (
           /* TAB: LIST OF PROMO EVENTS */
           <div className="p-4 space-y-3 overflow-y-auto flex-1">
-            {firebaseUser && promoEvents.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-cyan-950/35 border border-cyan-500/30">
-                <p className="text-[11px] text-cyan-100">
-                  Publicá los recitales precargados en Firestore para que todos los usuarios los vean.
+            {isAdminUser && firebaseUser && promoEvents.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-amber-950/30 border border-amber-500/35">
+                <p className="text-[11px] text-amber-100 inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Admin: sincronizá los recitales precargados en Firestore para todos los usuarios.</span>
                 </p>
                 <button
                   type="button"
@@ -800,7 +828,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     setIsSyncingCatalog(false);
                     setFeedback({ tone: res.ok ? 'ok' : 'error', text: res.message });
                   }}
-                  className="min-h-[34px] px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-[11px] font-bold disabled:opacity-50"
+                  className="min-h-[34px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold disabled:opacity-50"
                 >
                   {isSyncingCatalog ? 'Sincronizando...' : 'Sincronizar en la nube'}
                 </button>
@@ -839,6 +867,12 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   ? { label: 'Cancelada', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' }
                   : { label: 'Borrador', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
 
+                const canEditThis =
+                  Boolean(firebaseUser) &&
+                  (isAdminUser || ev.directCreatorId === firebaseUser?.uid);
+                const contributorName = resolvePromoContributorName(ev);
+                const contributedDate = resolvePromoContributedDateLabel(ev);
+
                 return (
                   <div
                     key={ev.id}
@@ -850,7 +884,13 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                         <img
                           src={resolveEventPhotoUrl(ev.venuePhoto, DEFAULT_EVENT_PHOTO)}
                           alt={ev.title}
-                          className="w-14 h-14 rounded-xl object-cover shrink-0 border border-slate-800"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (!img.src.endsWith(DEFAULT_EVENT_PHOTO)) {
+                              img.src = DEFAULT_EVENT_PHOTO;
+                            }
+                          }}
+                          className="w-14 h-14 rounded-xl object-cover object-[50%_20%] shrink-0 border border-slate-800"
                         />
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -861,6 +901,10 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                               {statusBadge.label}
                             </span>
                           </div>
+                          <p className="text-[10px] text-cyan-300/90 font-semibold truncate">
+                            Aportado por {contributorName}
+                            {contributedDate ? ` · ${contributedDate}` : ''}
+                          </p>
                           {ev.directLineupDescription && (
                             <p className="text-xs text-amber-200 flex items-center gap-1 truncate">
                               <Music2 className="w-3 h-3 text-amber-400 shrink-0" />
@@ -912,6 +956,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                       </div>
                     )}
 
+                    {canEditThis && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80">
                       <button
                         type="button"
@@ -1007,6 +1052,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                         </button>
                       )}
                     </div>
+                    )}
                   </div>
                 );
               })

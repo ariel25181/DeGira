@@ -645,7 +645,7 @@ function MainApp() {
           onSignOut={requestSignOut}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
           isAdminUser={isAdminUser}
-          onOpenAdminPanel={isAdminUser ? () => setIsAdminPanelOpen(true) : undefined}
+          onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
         />
 
         {/* PWA Update Available Banner */}
@@ -1012,7 +1012,7 @@ function MainApp() {
           onOpenInstall={() => setIsInstallGuideOpen(true)}
           onClose={() => setIsOnboardingOpen(false)}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
-          onOpenAdminPanel={isAdminUser ? () => setIsAdminPanelOpen(true) : undefined}
+          onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
         />
       )}
 
@@ -1047,13 +1047,11 @@ function MainApp() {
         onClose={() => setIsInstallGuideOpen(false)}
       />
 
-      {/* Exclusive Admin Panel Modal (invisible to non-admin users) */}
-      {isAdminUser && (
-        <AdminPromoPanelModal
-          isOpen={isAdminPanelOpen}
-          onClose={() => setIsAdminPanelOpen(false)}
-        />
-      )}
+      {/* Comunidad · Solo Difusión Panel Modal (open to all registered users) */}
+      <AdminPromoPanelModal
+        isOpen={isAdminPanelOpen}
+        onClose={() => setIsAdminPanelOpen(false)}
+      />
     </div>
   );
 }

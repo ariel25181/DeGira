@@ -39,7 +39,8 @@ export type NeighborhoodBA =
   | 'Núñez'
   | 'Gran Buenos Aires'
   | 'Córdoba'
-  | 'Rosario';
+  | 'Rosario'
+  | 'La Plata';
 
 export type MusicGenre =
   | 'Jazz'
@@ -506,7 +507,7 @@ export interface EventProposal {
   acceptedEconomicVersion?: number;
   isDirectEvent?: boolean;
   isPromoOnly?: boolean;
-  directCreatorRole?: 'bar' | 'musico' | 'admin';
+  directCreatorRole?: 'bar' | 'musico' | 'espectador' | 'admin';
   directCreatorId?: string;
   directEventType?: string;
   directLineupDescription?: string;
@@ -514,6 +515,8 @@ export interface EventProposal {
   youtubeUrl?: string;
   spotifyUrl?: string;
   promoNote?: string;
+  promoContributorName?: string;
+  promoContributedAt?: string;
   demoLinks?: string[];
   platformFeePercent?: number;
   discountsARS?: number;

@@ -15,6 +15,7 @@ import {
 import {
   ADMIN_PROMO_CATALOG_EVENTS,
   ADMIN_PROMO_CATALOG_IDS,
+  hydrateAdminPromoSeedVisuals,
   mergeAdminPromoCatalogEvents,
 } from '../data/adminPromoCatalog.ts';
 import {
@@ -1496,7 +1497,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 publicEventReservationsRef.current,
                 pendingCapacityOverridesRef.current
               );
-              const { events: nextEvents, archivedEvents } = archivePastEvents(merged);
+              const { events: nextEvents, archivedEvents } = archivePastEvents(
+                hydrateAdminPromoSeedVisuals(merged)
+              );
               eventProposalsRef.current = nextEvents;
               setEventProposals(nextEvents);
               if (archivedEvents.length > 0) {
@@ -4593,6 +4596,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return isValidDemoLinkUrl(normalized) ? normalized : undefined;
   };
 
+  const resolveCurrentCommunityContributorName = (): string => {
+    if (isAdminUser) return 'Admin';
+    if (role === 'bar') return currentVenue?.name?.trim() || firebaseUser?.displayName?.trim() || 'Anfitrión';
+    if (role === 'musico') return currentMusician?.stageName?.trim() || firebaseUser?.displayName?.trim() || 'Músico';
+    return currentPublicUser?.name?.trim() || firebaseUser?.displayName?.trim() || 'Usuario';
+  };
+
+  const canManagePromoEvent = (target: EventProposal): boolean => {
+    if (!firebaseUser) return false;
+    if (isAdminUser) return true;
+    return target.directCreatorId === firebaseUser.uid;
+  };
+
   const createAdminPromoEvent = (params: {
     title: string;
     directLineupDescription: string;
@@ -4610,8 +4626,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     promoNote?: string;
     publishImmediately?: boolean;
   }): { ok: boolean; event?: EventProposal; message?: string } => {
-    if (!isAdminUser || !firebaseUser) {
-      return { ok: false, message: 'Solo administradores autorizados pueden publicar eventos de solo difusión.' };
+    if (!firebaseUser) {
+      return { ok: false, message: 'Iniciá sesión con tu cuenta de Google para aportar un evento a la comunidad.' };
     }
     const cleanTitle = params.title.trim();
     const cleanLineup = params.directLineupDescription.trim();
@@ -4636,7 +4652,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nowIso = new Date().toISOString();
     const codeNumber = Math.floor(1000 + Math.random() * 9000);
     const status: EventProposal['status'] = params.publishImmediately === false ? 'propuesta' : 'publicada';
-    const actorLabel = `Admin (${firebaseUser.email || 'DeGira'})`;
+    const contributorName = resolveCurrentCommunityContributorName();
+    const creatorRole: NonNullable<EventProposal['directCreatorRole']> = isAdminUser ? 'admin' : role;
 
     const newPromo: EventProposal = {
       id: makeUniqueId('ev-promo'),
@@ -4657,13 +4674,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       originType: 'bar',
       isDirectEvent: true,
       isPromoOnly: true,
-      directCreatorRole: 'admin',
+      directCreatorRole: creatorRole,
       directCreatorId: firebaseUser.uid,
       ...(params.directEventType?.trim() ? { directEventType: params.directEventType.trim() } : {}),
       directLineupDescription: cleanLineup,
       ...(youtubeUrl ? { youtubeUrl } : {}),
       ...(spotifyUrl ? { spotifyUrl } : {}),
       ...(params.promoNote?.trim() ? { promoNote: params.promoNote.trim() } : {}),
+      promoContributorName: contributorName,
+      promoContributedAt: nowIso,
       demoLinks,
       ticketPriceARS: 0,
       targetGenres: params.targetGenres,
@@ -4684,14 +4703,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lighting: 'Solo difusión',
       },
       status,
-      eventCode: `DG-PRO-${codeNumber}`,
+      eventCode: `DG-COM-${codeNumber}`,
       createdAt: nowIso,
       lastActionAt: nowIso,
-      lastActionActor: actorLabel,
+      lastActionActor: contributorName,
       lastActionSummary:
         status === 'publicada'
-          ? 'Evento de solo difusión publicado en Cartelera por Admin'
-          : 'Evento de solo difusión guardado en borrador por Admin',
+          ? `Evento de solo difusión aportado a la comunidad por ${contributorName}`
+          : `Evento de solo difusión guardado en borrador por ${contributorName}`,
     };
 
     const nextEvents = [newPromo, ...eventProposalsRef.current];
@@ -4728,12 +4747,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       promoNote?: string;
     }
   ): { ok: boolean; event?: EventProposal; message?: string } => {
-    if (!isAdminUser || !firebaseUser) {
-      return { ok: false, message: 'Solo administradores autorizados pueden editar este evento.' };
+    if (!firebaseUser) {
+      return { ok: false, message: 'Iniciá sesión con Google para editar este evento.' };
     }
     const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
     if (!target || !target.isPromoOnly) {
       return { ok: false, message: 'Evento de solo difusión no encontrado.' };
+    }
+    if (!canManagePromoEvent(target)) {
+      return { ok: false, message: 'Solo quien aportó este evento o Admin pueden editarlo.' };
     }
     if (params.youtubeUrl?.trim() && !sanitizeOptionalMediaUrl(params.youtubeUrl)) {
       return { ok: false, message: 'El enlace de YouTube no es una URL válida.' };
@@ -4749,7 +4771,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(spotifyUrl ? [spotifyUrl] : []),
     ]);
     const nowIso = new Date().toISOString();
-    const actorLabel = `Admin (${firebaseUser.email || 'DeGira'})`;
+    const actorLabel = resolveCurrentCommunityContributorName();
     const nextSlots = target.slots.map((s) => ({
       ...s,
       startTime: params.startTime || s.startTime,
@@ -4776,7 +4798,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       slots: nextSlots,
       lastActionAt: nowIso,
       lastActionActor: actorLabel,
-      lastActionSummary: 'Evento de solo difusión actualizado por Admin',
+      lastActionSummary: `Evento de solo difusión actualizado por ${actorLabel}`,
     };
 
     const nextEvents = eventProposalsRef.current.map((ev) => (ev.id === eventId ? updated : ev));
@@ -4817,20 +4839,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     eventId: string,
     status: 'propuesta' | 'publicada' | 'cancelada'
   ): { ok: boolean; message?: string } => {
-    if (!isAdminUser || !firebaseUser) {
-      return { ok: false, message: 'Solo administradores autorizados pueden cambiar el estado.' };
+    if (!firebaseUser) {
+      return { ok: false, message: 'Iniciá sesión con Google para cambiar el estado.' };
     }
     const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
     if (!target || !target.isPromoOnly) {
       return { ok: false, message: 'Evento de solo difusión no encontrado.' };
     }
+    if (!canManagePromoEvent(target)) {
+      return { ok: false, message: 'Solo quien aportó este evento o Admin pueden modificar su estado.' };
+    }
     const nowIso = new Date().toISOString();
-    const actorLabel = `Admin (${firebaseUser.email || 'DeGira'})`;
+    const actorLabel = resolveCurrentCommunityContributorName();
     const summary =
       status === 'publicada'
         ? 'Evento de solo difusión publicado en Cartelera'
         : status === 'cancelada'
-        ? 'Evento de solo difusión cancelado por Admin'
+        ? `Evento de solo difusión cancelado por ${actorLabel}`
         : 'Evento de solo difusión movido a borrador';
 
     const updated: EventProposal = {
@@ -4864,12 +4889,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteAdminPromoEvent = async (
     eventId: string
   ): Promise<{ ok: boolean; message?: string }> => {
-    if (!isAdminUser || !firebaseUser) {
-      return { ok: false, message: 'Solo administradores autorizados pueden eliminar este evento.' };
+    if (!firebaseUser) {
+      return { ok: false, message: 'Iniciá sesión con Google para eliminar este evento.' };
     }
     const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
     if (!target || !target.isPromoOnly) {
       return { ok: false, message: 'Evento de solo difusión no encontrado.' };
+    }
+    if (!canManagePromoEvent(target)) {
+      return { ok: false, message: 'Solo quien aportó este evento o Admin pueden eliminarlo.' };
     }
     if (ADMIN_PROMO_CATALOG_IDS.has(eventId)) {
       const nextDeleted = readDeletedAdminPromoSeedIds();
@@ -4905,9 +4933,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
     const deletedSeedIds = readDeletedAdminPromoSeedIds();
+    const hydratedExisting = hydrateAdminPromoSeedVisuals(eventProposalsRef.current);
     const toSync = ADMIN_PROMO_CATALOG_EVENTS.filter((seed) => !deletedSeedIds.has(seed.id)).map(
       (seed) => {
-        const existing = eventProposalsRef.current.find((ev) => ev.id === seed.id);
+        const existing = hydratedExisting.find((ev) => ev.id === seed.id);
         return existing ? existing : { ...seed, directCreatorId: firebaseUser.uid };
       }
     );

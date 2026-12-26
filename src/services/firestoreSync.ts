@@ -276,6 +276,8 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     youtubeUrl: ev.youtubeUrl ? clampString(ev.youtubeUrl, 400) : undefined,
     spotifyUrl: ev.spotifyUrl ? clampString(ev.spotifyUrl, 400) : undefined,
     promoNote: ev.promoNote ? clampString(ev.promoNote, 400) : undefined,
+    promoContributorName: ev.promoContributorName ? clampString(ev.promoContributorName, 140) : undefined,
+    promoContributedAt: ev.promoContributedAt ? clampString(ev.promoContributedAt, 60) : undefined,
     demoLinks: ev.demoLinks !== undefined ? clampStringArray(ev.demoLinks, 10, 400) : undefined,
     platformFeePercent:
       ev.platformFeePercent !== undefined ? Math.max(0, Math.min(100, Number(ev.platformFeePercent) || 0)) : undefined,

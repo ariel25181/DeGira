@@ -56,6 +56,10 @@ import {
   formatReputationCount,
   formatReputationScore,
 } from '../utils/reputationDisplay.ts';
+import {
+  resolvePromoContributedDateLabel,
+  resolvePromoContributorName,
+} from '../utils/promoAttribution.ts';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -122,6 +126,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [selectedNeighborhood, setSelectedNeighborhood] = useState('Todos');
   const [selectedVenueId, setSelectedVenueId] = useState('todos');
   const [selectedGenre, setSelectedGenre] = useState('Todos');
+  const [selectedDayPreset, setSelectedDayPreset] = useState<string>('todos');
+  const [selectedExactDate, setSelectedExactDate] = useState<string>('');
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('todas');
+  const [selectedBand, setSelectedBand] = useState<string>('todas');
+  const [selectedFormat, setSelectedFormat] = useState<string>('todos');
+  const [selectedContributor, setSelectedContributor] = useState<string>('todos');
+  const [onlyFavoritesToggle, setOnlyFavoritesToggle] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<'fecha' | 'recientes' | 'nombre'>('fecha');
 
   const [favoriteEventIds, setFavoriteEventIds] = useState<string[]>(() => {
     try {
@@ -229,6 +241,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   const handleCategoryChange = (cat: CatalogQuickCategory) => {
     setActiveCategory(cat);
+    if (cat === 'favoritos') {
+      setOnlyFavoritesToggle(true);
+    } else if (onlyFavoritesToggle && cat === 'todos') {
+      setOnlyFavoritesToggle(false);
+    }
     if (cat === 'Jazz' || cat === 'Rock' || cat === 'Acústico' || cat === 'Indie') {
       setSelectedGenre(cat);
     } else if (
@@ -241,25 +258,139 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     }
   };
 
-  const publicEvents = catalogCascade.filteredEvents.filter((ev) => {
+  const resetAllFilters = () => {
+    setSelectedNeighborhood('Todos');
+    setSelectedVenueId('todos');
+    setSelectedGenre('Todos');
+    setSelectedDayPreset('todos');
+    setSelectedExactDate('');
+    setSelectedTimeSlot('todas');
+    setSelectedBand('todas');
+    setSelectedFormat('todos');
+    setSelectedContributor('todos');
+    setOnlyFavoritesToggle(false);
+    setSortBy('fecha');
+    setActiveCategory('todos');
+    setSearchQuery('');
+  };
+
+  const extractEventBands = (ev: EventProposal): string[] => {
+    const raw: string[] = [];
+    if (ev.directLineupDescription?.trim()) {
+      ev.directLineupDescription
+        .split(/[,·]|\sy\s/gi)
+        .map((part) => part.replace(/^(bandas invitadas|artista invitado|invitados):?\s*/i, '').trim())
+        .filter((p) => p.length >= 2 && p.length <= 60 && !/^más$/i.test(p))
+        .forEach((p) => raw.push(p));
+    }
+    ev.slots.forEach((s) => {
+      if (s.assignedMusicianName?.trim()) raw.push(s.assignedMusicianName.trim());
+    });
+    return Array.from(new Set(raw));
+  };
+
+  const bandOptions = Array.from(
+    new Set(carteleraEvents.flatMap((ev) => extractEventBands(ev)))
+  ).sort((a, b) => a.localeCompare(b, 'es'));
+
+  const contributorOptions = Array.from(
+    new Set(
+      carteleraEvents
+        .filter((ev) => ev.isPromoOnly)
+        .map((ev) => resolvePromoContributorName(ev))
+    )
+  ).sort((a, b) => a.localeCompare(b, 'es'));
+
+  const matchesDayPreset = (dateStr: string): boolean => {
+    if (selectedExactDate) return dateStr === selectedExactDate;
+    if (selectedDayPreset === 'todos') return true;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowIso = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, '0')}-${String(tomorrowDate.getDate()).padStart(2, '0')}`;
+    if (selectedDayPreset === 'hoy') return dateStr === todayIso;
+    if (selectedDayPreset === 'manana') return dateStr === tomorrowIso;
+    const parsed = new Date(`${dateStr}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return false;
+    const diffDays = (parsed.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime()) / 86400000;
+    if (selectedDayPreset === 'semana') return diffDays >= 0 && diffDays <= 7;
+    if (selectedDayPreset === 'mes') return diffDays >= 0 && diffDays <= 30;
+    if (selectedDayPreset === 'finde') {
+      const dow = parsed.getDay();
+      return diffDays >= 0 && (dow === 5 || dow === 6 || dow === 0);
+    }
+    return true;
+  };
+
+  const matchesTimeSlot = (startTime: string): boolean => {
+    if (selectedTimeSlot === 'todas') return true;
+    const hour = Number(String(startTime || '').split(':')[0]);
+    if (!Number.isFinite(hour)) return false;
+    if (selectedTimeSlot === 'tarde') return hour >= 12 && hour < 19;
+    if (selectedTimeSlot === 'noche') return hour >= 19 && hour < 22;
+    if (selectedTimeSlot === 'trasnoche') return hour >= 22 || hour < 6;
+    return true;
+  };
+
+  const filteredPublicEvents = catalogCascade.filteredEvents.filter((ev) => {
     const ticketPrice = ev.ticketPriceARS ?? 8000;
+    if ((activeCategory === 'favoritos' || onlyFavoritesToggle) && !favoriteEventIds.includes(ev.id)) {
+      return false;
+    }
+    if (activeCategory === 'difusion' && !ev.isPromoOnly) return false;
     if (activeCategory === 'gratis' && (ev.isPromoOnly || ticketPrice !== 0)) return false;
     if (activeCategory === 'pagos' && (ev.isPromoOnly || ticketPrice === 0)) return false;
-    if (activeCategory === 'favoritos' && !favoriteEventIds.includes(ev.id)) return false;
+
+    if (selectedFormat === 'difusion' && !ev.isPromoOnly) return false;
+    if (selectedFormat === 'gratis' && (ev.isPromoOnly || ticketPrice !== 0)) return false;
+    if (selectedFormat === 'pagos' && (ev.isPromoOnly || ticketPrice === 0)) return false;
+    if (selectedFormat === 'con_musica' && !(ev.youtubeUrl || ev.spotifyUrl || (ev.demoLinks && ev.demoLinks.length > 0))) {
+      return false;
+    }
+
+    if (!matchesDayPreset(ev.date)) return false;
+    if (!matchesTimeSlot(ev.startTime)) return false;
+
+    if (selectedBand !== 'todas') {
+      const evBands = extractEventBands(ev);
+      if (!evBands.some((b) => b.toLowerCase() === selectedBand.toLowerCase())) {
+        const fallbackText = `${ev.title} ${ev.directLineupDescription || ''}`.toLowerCase();
+        if (!fallbackText.includes(selectedBand.toLowerCase())) return false;
+      }
+    }
+
+    if (selectedContributor !== 'todos') {
+      if (!ev.isPromoOnly) return false;
+      if (resolvePromoContributorName(ev) !== selectedContributor) return false;
+    }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
+      const contributorText = ev.isPromoOnly ? resolvePromoContributorName(ev).toLowerCase() : '';
       const match =
         ev.title.toLowerCase().includes(q) ||
         ev.venueName.toLowerCase().includes(q) ||
         ev.venueNeighborhood.toLowerCase().includes(q) ||
         (ev.directEventType || '').toLowerCase().includes(q) ||
         (ev.directLineupDescription || '').toLowerCase().includes(q) ||
+        contributorText.includes(q) ||
         ev.targetGenres.some((g) => g.toLowerCase().includes(q)) ||
         ev.slots.some((s) => s.assignedMusicianName?.toLowerCase().includes(q));
       if (!match) return false;
     }
     return true;
+  });
+
+  const publicEvents = [...filteredPublicEvents].sort((a, b) => {
+    if (sortBy === 'nombre') return a.title.localeCompare(b.title, 'es');
+    if (sortBy === 'recientes') {
+      const ta = new Date(a.promoContributedAt || a.createdAt || 0).getTime();
+      const tb = new Date(b.promoContributedAt || b.createdAt || 0).getTime();
+      return tb - ta;
+    }
+    const keyA = `${a.date || ''}T${a.startTime || '00:00'}`;
+    const keyB = `${b.date || ''}T${b.startTime || '00:00'}`;
+    return keyA.localeCompare(keyB);
   });
 
   const handleStartReservation = (event: EventProposal) => {
@@ -285,6 +416,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     selectedNeighborhood !== 'Todos',
     catalogCascade.effectiveVenueId !== 'todos',
     catalogCascade.effectiveGenre !== 'Todos',
+    selectedDayPreset !== 'todos',
+    Boolean(selectedExactDate),
+    selectedTimeSlot !== 'todas',
+    selectedBand !== 'todas',
+    selectedFormat !== 'todos',
+    selectedContributor !== 'todos',
+    onlyFavoritesToggle,
   ].filter(Boolean).length;
 
   const renderAirbnbEventCard = (event: EventProposal, isCarouselItem: boolean) => {
@@ -323,19 +461,36 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             src={resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO)}
             alt={event.title}
             data-testid={`catalog-event-photo-${event.id}`}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.src.endsWith(DEFAULT_EVENT_PHOTO)) {
+                img.src = DEFAULT_EVENT_PHOTO;
+              }
+            }}
+            className={`w-full h-full object-cover ${isPromoOnly ? 'object-[50%_20%]' : ''} group-hover:scale-105 transition-transform duration-500`}
           />
 
           {/* Top-left single quiet highlight badge */}
-          <div className="absolute top-3 left-3">
+          <div className="absolute top-3 left-3 flex flex-col items-start gap-1 max-w-[78%]">
             {isPromoOnly ? (
-              <span
-                data-testid={`catalog-promo-badge-${event.id}`}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
-              >
-                <Megaphone className="w-3 h-3" />
-                <span>Solo difusión</span>
-              </span>
+              <>
+                <span
+                  data-testid={`catalog-promo-badge-${event.id}`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
+                >
+                  <Megaphone className="w-3 h-3" />
+                  <span>Solo difusión</span>
+                </span>
+                <span
+                  data-testid={`catalog-promo-attribution-${event.id}`}
+                  className="px-2 py-0.5 rounded-lg bg-slate-950/85 border border-cyan-500/35 text-[10px] font-semibold text-cyan-100 shadow-sm truncate max-w-full"
+                >
+                  Aportado por {resolvePromoContributorName(event)}
+                  {resolvePromoContributedDateLabel(event)
+                    ? ` · ${resolvePromoContributedDateLabel(event)}`
+                    : ''}
+                </span>
+              </>
             ) : isAgotada ? (
               <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-sm">
                 Agotada
@@ -708,7 +863,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     `${event.venueName}, ${event.venueAddress || ''}, ${event.venueNeighborhood}${
                       event.venueNeighborhood === 'Córdoba' ||
                       event.venueNeighborhood === 'Rosario' ||
-                      event.venueNeighborhood === 'Gran Buenos Aires'
+                      event.venueNeighborhood === 'Gran Buenos Aires' ||
+                      event.venueNeighborhood === 'La Plata'
                         ? ', Argentina'
                         : ', Buenos Aires'
                     }`
@@ -804,28 +960,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         activeFiltersCount={activeFiltersCount}
       />
 
-      {/* Cascading Dropdown Filters (always mounted in DOM for instant selection & test selectors) */}
-      <div className={showFiltersPanel ? 'block' : 'hidden'}>
+      {/* Cascading Dropdown Filters + Extra Smart Filters (always mounted in DOM for instant selection) */}
+      <div className={showFiltersPanel ? 'space-y-3' : 'hidden'}>
         <CascadingDropdownBar
           title="Filtros"
-          hasActiveFilters={
-            selectedNeighborhood !== 'Todos' ||
-            catalogCascade.effectiveVenueId !== 'todos' ||
-            catalogCascade.effectiveGenre !== 'Todos' ||
-            searchQuery.trim().length > 0
-          }
-          onReset={() => {
-            setSelectedNeighborhood('Todos');
-            setSelectedVenueId('todos');
-            setSelectedGenre('Todos');
-            setActiveCategory('todos');
-            setSearchQuery('');
-          }}
+          hasActiveFilters={activeFiltersCount > 0 || searchQuery.trim().length > 0}
+          onReset={resetAllFilters}
           fields={[
             {
               id: 'catalog-neighborhood-select',
               testId: 'catalog-neighborhood-select',
-              label: 'Barrio',
+              label: 'Barrio / Ciudad',
               value: selectedNeighborhood,
               onChange: (val) => {
                 setSelectedNeighborhood(val);
@@ -837,7 +982,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {
               id: 'catalog-venue-select',
               testId: 'catalog-venue-select',
-              label: 'Anfitrión',
+              label: 'Anfitrión / Lugar',
               value: catalogCascade.effectiveVenueId,
               onChange: (val) => {
                 setSelectedVenueId(val);
@@ -848,13 +993,198 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             {
               id: 'catalog-genre-select',
               testId: 'catalog-genre-select',
-              label: 'Género',
+              label: 'Estilo de música',
               value: catalogCascade.effectiveGenre,
               onChange: (val) => setSelectedGenre(val),
               options: catalogCascade.genreOptions,
             },
           ]}
         />
+
+        <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label
+                htmlFor="catalog-day-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Día
+              </label>
+              <select
+                id="catalog-day-select"
+                data-testid="catalog-day-select"
+                value={selectedDayPreset}
+                onChange={(e) => {
+                  setSelectedDayPreset(e.target.value);
+                  setSelectedExactDate('');
+                }}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="todos">Cualquier día</option>
+                <option value="hoy">Hoy</option>
+                <option value="manana">Mañana</option>
+                <option value="finde">Fines de semana</option>
+                <option value="semana">Próximos 7 días</option>
+                <option value="mes">Próximos 30 días</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="catalog-exact-date"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Fecha exacta
+              </label>
+              <input
+                id="catalog-exact-date"
+                type="date"
+                value={selectedExactDate}
+                onChange={(e) => {
+                  setSelectedExactDate(e.target.value);
+                  if (e.target.value) setSelectedDayPreset('todos');
+                }}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="catalog-time-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Franja horaria
+              </label>
+              <select
+                id="catalog-time-select"
+                data-testid="catalog-time-select"
+                value={selectedTimeSlot}
+                onChange={(e) => setSelectedTimeSlot(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="todas">Todas las franjas</option>
+                <option value="tarde">Tarde (12 a 19 hs)</option>
+                <option value="noche">Noche (19 a 22 hs)</option>
+                <option value="trasnoche">Trasnoche (22 hs+)</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="catalog-band-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Banda / Artista
+              </label>
+              <select
+                id="catalog-band-select"
+                data-testid="catalog-band-select"
+                value={selectedBand}
+                onChange={(e) => setSelectedBand(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="todas">Todas las bandas</option>
+                {bandOptions.map((band) => (
+                  <option key={band} value={band}>
+                    {band}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="catalog-format-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Formato
+              </label>
+              <select
+                id="catalog-format-select"
+                value={selectedFormat}
+                onChange={(e) => setSelectedFormat(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="todos">Todos los formatos</option>
+                <option value="difusion">Solo difusión</option>
+                <option value="gratis">Gratis / Gorra</option>
+                <option value="pagos">Con entrada</option>
+                <option value="con_musica">Con link YouTube / Spotify</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="catalog-contributor-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Aportado por
+              </label>
+              <select
+                id="catalog-contributor-select"
+                value={selectedContributor}
+                onChange={(e) => setSelectedContributor(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="todos">Cualquier usuario</option>
+                {contributorOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="catalog-sort-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Ordenar por
+              </label>
+              <select
+                id="catalog-sort-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'fecha' | 'recientes' | 'nombre')}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="fecha">Fecha más próxima</option>
+                <option value="recientes">Recién aportados</option>
+                <option value="nombre">Nombre (A–Z)</option>
+              </select>
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                data-testid="catalog-only-favorites-toggle"
+                onClick={() => {
+                  const next = !onlyFavoritesToggle;
+                  setOnlyFavoritesToggle(next);
+                  if (next) {
+                    setActiveCategory('favoritos');
+                  } else if (activeCategory === 'favoritos') {
+                    setActiveCategory('todos');
+                  }
+                }}
+                className={`w-full min-h-[38px] px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  onlyFavoritesToggle || activeCategory === 'favoritos'
+                    ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-rose-400/40'
+                }`}
+              >
+                <Heart
+                  className={`w-3.5 h-3.5 ${
+                    onlyFavoritesToggle || activeCategory === 'favoritos'
+                      ? 'fill-rose-400 text-rose-400'
+                      : 'text-rose-400'
+                  }`}
+                />
+                <span>Solo favoritos ({favoriteEventIds.length})</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Events Catalog Sections */}
@@ -882,13 +1212,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               {!showFiltersPanel && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedNeighborhood('Todos');
-                    setSelectedVenueId('todos');
-                    setSelectedGenre('Todos');
-                    setActiveCategory('todos');
-                    setSearchQuery('');
-                  }}
+                  onClick={resetAllFilters}
                   className="mt-2 inline-flex items-center px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
                 >
                   Restablecer filtros
@@ -993,7 +1317,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <img
                   src={resolveEventPhotoUrl(detailEvent.venuePhoto, DEFAULT_EVENT_PHOTO)}
                   alt={detailEvent.title}
-                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.src.endsWith(DEFAULT_EVENT_PHOTO)) {
+                      img.src = DEFAULT_EVENT_PHOTO;
+                    }
+                  }}
+                  className={`w-full h-full object-cover ${isPromoOnly ? 'object-[50%_20%]' : ''}`}
                 />
                 <div className="absolute top-3 left-3 z-10">
                   <ModalBackButton
@@ -1003,10 +1333,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   />
                 </div>
                 {isPromoOnly && (
-                  <div className="absolute top-3 right-3 z-10">
+                  <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-1 max-w-[65%]">
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950 shadow-md">
                       <Megaphone className="w-3 h-3" />
                       <span>Solo difusión</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-950/90 border border-cyan-500/40 text-[10px] font-semibold text-cyan-100 shadow-md truncate max-w-full">
+                      Aportado por {resolvePromoContributorName(detailEvent)}
+                      {resolvePromoContributedDateLabel(detailEvent)
+                        ? ` · ${resolvePromoContributedDateLabel(detailEvent)}`
+                        : ''}
                     </span>
                   </div>
                 )}

@@ -11,13 +11,15 @@ import {
   Disc3,
   Mic2,
   Headphones,
+  Megaphone,
 } from 'lucide-react';
 
 export type CatalogQuickCategory =
   | 'todos'
+  | 'favoritos'
+  | 'difusion'
   | 'gratis'
   | 'pagos'
-  | 'favoritos'
   | 'Jazz'
   | 'Rock'
   | 'Acústico'
@@ -40,9 +42,10 @@ const CATEGORIES: {
   icon: React.FC<{ className?: string }>;
 }[] = [
   { id: 'todos', label: 'Todos', icon: Music2 },
+  { id: 'favoritos', label: 'Favoritos', icon: Heart },
+  { id: 'difusion', label: 'Solo difusión', icon: Megaphone },
   { id: 'gratis', label: 'Gratis / Gorra', icon: Music },
   { id: 'pagos', label: 'Con entrada', icon: Ticket },
-  { id: 'favoritos', label: 'Favoritos', icon: Heart },
   { id: 'Jazz', label: 'Jazz', icon: Disc3 },
   { id: 'Rock', label: 'Rock', icon: Guitar },
   { id: 'Acústico', label: 'Acústico', icon: Mic2 },
@@ -69,7 +72,7 @@ export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Buscar show, anfitrión o barrio"
+            placeholder="Buscar banda, show, lugar o barrio/ciudad"
             aria-label="Buscar shows en cartelera"
             className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-400 font-medium focus:outline-none"
           />
