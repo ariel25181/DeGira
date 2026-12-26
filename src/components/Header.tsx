@@ -12,6 +12,7 @@ import {
   LogIn,
   GitBranch,
   Users,
+  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { APP_VERSION } from '../config/platformConfig.ts';
@@ -98,25 +99,39 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Role Pill (hidden while browsing as guest) */}
         {!isGuest && (
-          <div
-            data-testid="header-role-badge"
-            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] sm:text-xs shrink-0"
-          >
-            {role === 'musico' ? (
-              <>
-                <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="font-semibold text-slate-100 whitespace-nowrap">Músico</span>
-              </>
-            ) : role === 'bar' ? (
-              <>
-                <Wine className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="font-semibold text-slate-100 whitespace-nowrap">Anfitrión</span>
-              </>
-            ) : (
-              <>
-                <Ticket className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="font-semibold text-slate-100 whitespace-nowrap">Público</span>
-              </>
+          <div className="flex items-center gap-1 shrink-0">
+            <div
+              data-testid="header-role-badge"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] sm:text-xs shrink-0"
+            >
+              {role === 'musico' ? (
+                <>
+                  <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="font-semibold text-slate-100 whitespace-nowrap">Músico</span>
+                </>
+              ) : role === 'bar' ? (
+                <>
+                  <Wine className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="font-semibold text-slate-100 whitespace-nowrap">Anfitrión</span>
+                </>
+              ) : (
+                <>
+                  <Ticket className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="font-semibold text-slate-100 whitespace-nowrap">Público</span>
+                </>
+              )}
+            </div>
+            {isAdminUser && (
+              <button
+                type="button"
+                data-testid="header-admin-badge"
+                onClick={onOpenAdminPanel}
+                title="Perfil Administrador verificado · Abrir panel"
+                className="flex items-center gap-1 px-2 py-1 sm:py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[10px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+              >
+                <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
+                <span>Admin</span>
+              </button>
             )}
           </div>
         )}

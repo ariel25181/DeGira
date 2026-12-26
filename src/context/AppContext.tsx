@@ -4993,13 +4993,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
     setCloudSyncStatus('error');
-    const isPermissionIssue = /permission|PERMISSION_DENIED|insufficient/i.test(firstErrorMessage);
-    const isQuotaIssue = /quota|Quota exceeded/i.test(firstErrorMessage);
+    let parsedOp = '';
+    let parsedPath = '';
+    let parsedRaw = firstErrorMessage;
+    try {
+      const parsed = JSON.parse(firstErrorMessage);
+      if (parsed && typeof parsed === 'object') {
+        parsedOp = typeof parsed.operationType === 'string' ? parsed.operationType : '';
+        parsedPath = typeof parsed.path === 'string' ? parsed.path : '';
+        parsedRaw = typeof parsed.error === 'string' ? parsed.error : firstErrorMessage;
+      }
+    } catch {
+      // keep raw message
+    }
+    const isPermissionIssue = /permission|PERMISSION_DENIED|insufficient/i.test(parsedRaw);
+    const isQuotaIssue = /quota|Quota exceeded/i.test(parsedRaw);
+    const detailTag = [parsedOp, parsedPath].filter(Boolean).join(' ');
     const reasonHint = isQuotaIssue
       ? 'Se alcanzó el límite diario de Firestore (se reinicia a medianoche PT).'
       : isPermissionIssue
-      ? 'Firestore rechazó permisos en uno o más eventos. Revisá haber iniciado sesión con tu cuenta Admin verificada.'
-      : 'Revisá la conexión e intentá de nuevo.';
+      ? `Firestore rechazó permisos${detailTag ? ` (${detailTag})` : ''}. Revisá estar conectado con tu cuenta Admin verificada.`
+      : `Revisá la conexión e intentá de nuevo${detailTag ? ` (${detailTag})` : ''}.`;
     return {
       ok: false,
       syncedCount,

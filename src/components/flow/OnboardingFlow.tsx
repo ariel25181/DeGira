@@ -400,12 +400,24 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   type="button"
                   data-testid="onboarding-admin-panel-btn"
                   onClick={onOpenAdminPanel}
-                  aria-label="Comunidad"
-                  title="Comunidad · Aportar eventos de solo difusión"
-                  className="flex items-center justify-center gap-1 h-8 px-2.5 sm:h-auto sm:py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap shrink-0"
+                  aria-label={isAdminUser ? 'Panel Admin' : 'Comunidad'}
+                  title={
+                    isAdminUser
+                      ? 'Panel Admin y Comunidad · Eventos de solo difusión'
+                      : 'Comunidad · Aportar eventos de solo difusión'
+                  }
+                  className={`flex items-center justify-center gap-1 h-8 px-2.5 sm:h-auto sm:py-1.5 rounded-full border text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
+                    isAdminUser
+                      ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/55 text-amber-200'
+                      : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
+                  }`}
                 >
-                  <Users className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                  <span>Comunidad</span>
+                  {isAdminUser ? (
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  ) : (
+                    <Users className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                  )}
+                  <span>{isAdminUser ? 'Admin' : 'Comunidad'}</span>
                 </button>
               )}
               {onOpenShare && (
@@ -639,25 +651,46 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-1 transition-all shrink-0 self-center" />
               </button>
 
-              {/* Option 4: Comunidad — open to all registered users */}
+              {/* Option 4: Comunidad / Admin — open to all registered users */}
               {onOpenAdminPanel && (
                 <button
                   type="button"
                   data-testid="onboarding-admin-card-btn"
                   onClick={onOpenAdminPanel}
-                  className="w-full group text-left p-3.5 sm:p-4 rounded-2xl border border-cyan-400/45 bg-cyan-950/20 hover:border-cyan-300 hover:bg-cyan-950/35 transition-all duration-200 flex items-start gap-3 sm:gap-4"
+                  className={`w-full group text-left p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 flex items-start gap-3 sm:gap-4 ${
+                    isAdminUser
+                      ? 'border-amber-400/55 bg-amber-950/20 hover:border-amber-300 hover:bg-amber-950/35'
+                      : 'border-cyan-400/45 bg-cyan-950/20 hover:border-cyan-300 hover:bg-cyan-950/35'
+                  }`}
                 >
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-cyan-500/20 border border-cyan-400/45 flex items-center justify-center text-cyan-200 font-black shrink-0 group-hover:scale-105 transition-transform">
-                    <Users className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+                  <div
+                    className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl border flex items-center justify-center font-black shrink-0 group-hover:scale-105 transition-transform ${
+                      isAdminUser
+                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                        : 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                    }`}
+                  >
+                    {isAdminUser ? (
+                      <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+                    ) : (
+                      <Users className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <h2 className="text-sm sm:text-base font-bold text-cyan-100 group-hover:text-white transition-colors leading-snug">
-                        Comunidad · Solo Difusión
+                        {isAdminUser ? 'Panel Admin · Comunidad' : 'Comunidad · Solo Difusión'}
                       </h2>
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 shrink-0">
-                        Todos
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isAdminUser && (
+                          <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/50">
+                            Admin
+                          </span>
+                        )}
+                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">
+                          Todos
+                        </span>
+                      </div>
                     </div>
                     <p className="text-xs text-slate-300 mt-1 leading-relaxed">
                       Aportá recitales y fechas a la Cartelera siendo anfitrión, músico o público. Solo información, quién toca y links de YouTube y Spotify.
