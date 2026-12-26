@@ -938,10 +938,14 @@ export async function syncAdminPromoEventUpdate(
   uid?: string
 ): Promise<void> {
   const path = `eventProposals/${eventId}`;
+  let currentOp: OperationType = OperationType.GET;
+  let diag = '';
   try {
     const ref = doc(db, 'eventProposals', eventId);
     const snap = await getDoc(ref);
     if (!snap.exists()) {
+      currentOp = OperationType.CREATE;
+      diag = `exists=false uid=${uid ? 'yes' : 'no'}`;
       if (fallbackProposal && uid) {
         const merged: EventProposal = {
           ...fallbackProposal,
@@ -951,10 +955,14 @@ export async function syncAdminPromoEventUpdate(
           directCreatorRole: 'admin',
           ...(updates.clearCancelledAt ? { cancelledAt: undefined } : {}),
         };
-        await setDoc(ref, sanitizeEventProposalPayload(merged, uid));
+        const payload = sanitizeEventProposalPayload(merged, uid);
+        diag = `exists=false role=${String(payload.directCreatorRole)} promo=${String(payload.isPromoOnly)} status=${String(payload.status)} cap=${String(payload.totalCapacity)}/${String(payload.remainingCapacity)} cachet=${String(payload.cachetType)}:${String(payload.baseCachetARS)}`;
+        await setDoc(ref, payload);
       }
       return;
     }
+    const existingData = snap.data() || {};
+    currentOp = OperationType.UPDATE;
     const { clearCancelledAt, ...fields } = updates;
     const safeDate =
       fields.date && /^\d{4}-\d{2}-\d{2}$/.test(fields.date) ? fields.date : undefined;
@@ -992,9 +1000,28 @@ export async function syncAdminPromoEventUpdate(
         : {}),
       updatedAtTimestamp: serverTimestamp(),
     });
+    const allowedExistingKeys = new Set([
+      'id', 'venueId', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
+      'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
+      'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
+      'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
+      'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
+      'youtubeUrl', 'spotifyUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
+      'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
+      'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
+      'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
+      'cancelledAt', 'cancellationPolicy', 'mpEscrowCustody', 'postShowConfirmation', 'barInvoices',
+      'lastActionAt', 'lastActionSummary', 'lastActionActor',
+      'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp',
+    ]);
+    const extraKeys = Object.keys(existingData).filter((k) => !allowedExistingKeys.has(k));
+    const sameOwner = uid ? existingData.ownerUid === uid : false;
+    diag = `exists=true isPromo=${String(existingData.isPromoOnly)} sameOwner=${String(sameOwner)} role=${String(existingData.directCreatorRole)} status=${String(existingData.status)} vis=${String(existingData.visibility)} createdTs=${Boolean(existingData.createdAtTimestamp)} cachet=${String(existingData.cachetType)}:${String(existingData.baseCachetARS)} extra=[${extraKeys.join(',')}]`;
     await updateDoc(ref, patch);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    const enrichedError = diag ? new Error(`${rawMsg} | ${diag}`) : error;
+    handleFirestoreError(enrichedError, currentOp, path);
   }
 }
 
