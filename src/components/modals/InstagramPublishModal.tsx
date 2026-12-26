@@ -1,0 +1,415 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Instagram,
+  Copy,
+  Check,
+  Download,
+  Share2,
+  Send,
+  ExternalLink,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  Sparkles,
+} from 'lucide-react';
+import type { EventProposal } from '../../types/index.ts';
+import { useApp } from '../../context/AppContext.tsx';
+import { ModalBackButton } from '../common/ModalBackButton.tsx';
+import {
+  buildInstagramCaption,
+  downloadDataUrl,
+  INSTAGRAM_HANDLE,
+  INSTAGRAM_PROFILE_URL,
+  renderInstagramFlyerDataUrl,
+} from '../../utils/instagramShare.ts';
+
+interface InstagramPublishModalProps {
+  event: EventProposal | null;
+  onClose: () => void;
+}
+
+interface InstagramStatusResponse {
+  configured: boolean;
+  handle: string;
+  graphApiVersion: string;
+  mode: 'live' | 'manual_ready';
+}
+
+export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
+  event,
+  onClose,
+}) => {
+  const { isAdminUser, getAuthIdToken } = useApp();
+  const [caption, setCaption] = useState('');
+  const [flyerDataUrl, setFlyerDataUrl] = useState<string | null>(null);
+  const [usedRemotePhoto, setUsedRemotePhoto] = useState(true);
+  const [isRenderingFlyer, setIsRenderingFlyer] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState<InstagramStatusResponse | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishFeedback, setPublishFeedback] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+    permalink?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!event) return;
+    setCaption(buildInstagramCaption(event));
+    setCopied(false);
+    setPublishFeedback(null);
+    setFlyerDataUrl(null);
+    setIsRenderingFlyer(true);
+
+    let cancelled = false;
+    renderInstagramFlyerDataUrl(event)
+      .then((res) => {
+        if (!cancelled) {
+          setFlyerDataUrl(res.dataUrl);
+          setUsedRemotePhoto(res.usedRemotePhoto);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFlyerDataUrl(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsRenderingFlyer(false);
+      });
+
+    fetch('/api/instagram/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.configured === 'boolean') {
+          setStatus(data as InstagramStatusResponse);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStatus({
+            configured: false,
+            handle: INSTAGRAM_HANDLE,
+            graphApiVersion: 'v21.0',
+            mode: 'manual_ready',
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [event]);
+
+  if (!event) return null;
+
+  const activeHandle = status?.handle || INSTAGRAM_HANDLE;
+
+  const handleCopyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(caption);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard blocked
+    }
+  };
+
+  const handleDownloadFlyer = () => {
+    if (!flyerDataUrl) return;
+    const slug = event.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48);
+    downloadDataUrl(flyerDataUrl, `degira-${slug || 'evento'}-4x5.png`);
+  };
+
+  const handleNativeShare = async () => {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return;
+    try {
+      if (flyerDataUrl && typeof fetch === 'function') {
+        const blob = await (await fetch(flyerDataUrl)).blob();
+        const file = new File([blob], 'degira-flyer.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: event.title,
+            text: caption,
+          });
+          return;
+        }
+      }
+      await navigator.share({
+        title: event.title,
+        text: caption,
+      });
+    } catch {
+      // user cancelled
+    }
+  };
+
+  const handleAutoPublish = async () => {
+    if (!isAdminUser || !status?.configured) return;
+    setIsPublishing(true);
+    setPublishFeedback(null);
+    try {
+      const idToken = await getAuthIdToken();
+      if (!idToken) {
+        setPublishFeedback({
+          tone: 'error',
+          text: 'Iniciá sesión con Google como administrador para publicar automáticamente.',
+        });
+        return;
+      }
+      const resp = await fetch('/api/instagram/publish', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'degira-instagram',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          imageUrl: event.venuePhoto,
+          caption,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        permalink?: string;
+        error?: string;
+      };
+      if (!resp.ok || !data.ok) {
+        setPublishFeedback({
+          tone: 'error',
+          text: data.error || 'No se pudo publicar en Instagram.',
+        });
+        return;
+      }
+      setPublishFeedback({
+        tone: 'success',
+        text: `¡Publicado en @${activeHandle}!`,
+        permalink: data.permalink,
+      });
+    } catch {
+      setPublishFeedback({
+        tone: 'error',
+        text: 'Error de conexión al publicar en Instagram.',
+      });
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+      <div
+        data-testid="instagram-publish-modal"
+        className="w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <ModalBackButton
+              onClick={onClose}
+              ariaLabel="Volver"
+              testId="instagram-modal-back-btn"
+            />
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5 truncate">
+                <Instagram className="w-4 h-4 text-pink-400 shrink-0" />
+                <span>Instagram · @{activeHandle}</span>
+              </h2>
+              <p className="text-[11px] text-slate-400 truncate">{event.title}</p>
+            </div>
+          </div>
+
+          <a
+            href={INSTAGRAM_PROFILE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+          >
+            <span>Abrir perfil</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+
+        <div className="p-4 sm:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Flyer 4:5 preview */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-300">Flyer 4:5 listo para feed</span>
+              <span className="text-[10px] font-mono text-slate-500">1080 × 1350 px</span>
+            </div>
+
+            <div className="aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center relative">
+              {isRenderingFlyer ? (
+                <div className="flex flex-col items-center gap-2 text-slate-400 text-xs">
+                  <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
+                  <span>Generando flyer…</span>
+                </div>
+              ) : flyerDataUrl ? (
+                <img
+                  src={flyerDataUrl}
+                  alt={`Flyer Instagram ${event.title}`}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <span className="text-xs text-slate-500 px-4 text-center">
+                  No se pudo previsualizar el flyer.
+                </span>
+              )}
+            </div>
+
+            {!usedRemotePhoto && flyerDataUrl && (
+              <p className="text-[11px] text-amber-300/90 leading-snug">
+                El servidor de la foto externa no permite exportarla al flyer; se generó un póster estilizado de DeGira.
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadFlyer}
+                disabled={!flyerDataUrl}
+                data-testid="instagram-download-flyer-btn"
+                className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                <span>Descargar flyer</span>
+              </button>
+              {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => void handleNativeShare()}
+                  className="min-h-[42px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Compartir</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Caption + Auto-publish */}
+          <div className="space-y-4 flex flex-col">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="instagram-caption-textarea"
+                  className="text-xs font-bold text-slate-300"
+                >
+                  Texto para la publicación
+                </label>
+                <span className="text-[10px] font-mono text-slate-500">
+                  {caption.length} / 2200
+                </span>
+              </div>
+              <textarea
+                id="instagram-caption-textarea"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value.slice(0, 2200))}
+                rows={9}
+                className="w-full rounded-2xl bg-slate-950 border border-slate-800 focus:border-pink-400/60 focus:outline-none p-3 text-xs text-slate-100 leading-relaxed resize-none"
+              />
+              <button
+                type="button"
+                onClick={() => void handleCopyCaption()}
+                data-testid="instagram-copy-caption-btn"
+                className="w-full min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-400" />
+                    <span className="text-emerald-300">Texto copiado</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copiar texto y hashtags</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Phase 2: Direct publish via server-side Meta Graph API */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5 mt-auto">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-pink-400" />
+                  <span>Publicación directa en @{activeHandle}</span>
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    status?.configured
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                  }`}
+                >
+                  {status?.configured ? 'Conectado' : 'Pendiente Meta'}
+                </span>
+              </div>
+
+              {status?.configured ? (
+                isAdminUser ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleAutoPublish()}
+                    disabled={isPublishing || !caption.trim()}
+                    data-testid="instagram-autopublish-btn"
+                    className="w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+                  >
+                    {isPublishing ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                    <span>{isPublishing ? 'Publicando…' : `Publicar ahora en @${activeHandle}`}</span>
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    La publicación automática en @{activeHandle} está reservada para administradores de DeGira. Podés descargar el flyer y copiar el texto para compartirlo en tu cuenta.
+                  </p>
+                )
+              ) : (
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Para activar la publicación automática hace falta configurar en el servidor{' '}
+                  <strong className="text-slate-200">INSTAGRAM_BUSINESS_ACCOUNT_ID</strong> e{' '}
+                  <strong className="text-slate-200">INSTAGRAM_ACCESS_TOKEN</strong> (cuenta Business vinculada a Meta). Mientras tanto ya podés descargar el flyer y copiar el texto.
+                </p>
+              )}
+
+              {publishFeedback && (
+                <div
+                  className={`flex items-start gap-2 text-[11px] rounded-xl p-2.5 border ${
+                    publishFeedback.tone === 'success'
+                      ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200'
+                      : 'bg-rose-950/40 border-rose-500/35 text-rose-200'
+                  }`}
+                >
+                  {publishFeedback.tone === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <p>{publishFeedback.text}</p>
+                    {publishFeedback.permalink && (
+                      <a
+                        href={publishFeedback.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline font-bold inline-flex items-center gap-1"
+                      >
+                        <span>Ver publicación</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

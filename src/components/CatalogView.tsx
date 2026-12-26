@@ -21,6 +21,7 @@ import {
   Play,
   Share2,
   Megaphone,
+  Instagram,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import {
@@ -44,6 +45,7 @@ import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { AirbnbSearchBar, type CatalogQuickCategory } from './common/AirbnbSearchBar.tsx';
 import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
 import { EventPhotoEditor } from './common/EventPhotoEditor.tsx';
+import { InstagramPublishModal } from './modals/InstagramPublishModal.tsx';
 import {
   canActorEditEventPhoto,
   DEFAULT_EVENT_PHOTO,
@@ -67,6 +69,8 @@ interface CatalogViewProps {
   onViewVenue: (venueId: string) => void;
   onViewMusician: (musicianId: string) => void;
   onGoToReservations?: () => void;
+  isGuest?: boolean;
+  onOpenAuth?: () => void;
 }
 
 const NEIGHBORHOODS: string[] = [
@@ -99,6 +103,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   onViewVenue,
   onViewMusician,
   onGoToReservations,
+  isGuest = false,
+  onOpenAuth,
 }) => {
   const {
     eventProposals,
@@ -187,6 +193,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     musicianName: string;
   } | null>(null);
   const [sharedPromoId, setSharedPromoId] = useState<string | null>(null);
+  const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
 
   const handleSharePromoEvent = async (ev: EventProposal) => {
     const shareText = [
@@ -216,8 +223,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     }, 2200);
   };
 
-  // Cartelera del público general: SOLO eventos publicados en cartelera por el bar
-  const carteleraEvents = getSpectatorCarteleraEvents(eventProposals);
+  // Cartelera del público general: invitados ven directo los eventos de solo difusión; logueados ven cartelera completa
+  const allPublishedCartelera = getSpectatorCarteleraEvents(eventProposals);
+  const carteleraEvents = isGuest
+    ? allPublishedCartelera.filter((ev) => Boolean(ev.isPromoOnly))
+    : allPublishedCartelera;
   const dynamicNeighborhoods = Array.from(
     new Set([
       ...NEIGHBORHOODS,
@@ -884,6 +894,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <Share2 className="w-3.5 h-3.5 shrink-0" />
                   <span>{sharedPromoId === event.id ? '¡Copiado!' : 'Compartir'}</span>
                 </button>
+                <button
+                  type="button"
+                  data-testid={`catalog-instagram-btn-${event.id}`}
+                  onClick={() => setInstagramEvent(event)}
+                  title="Preparar o publicar en Instagram @degiraoficial"
+                  className="min-h-[40px] px-3 bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 border border-pink-500/40 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shrink-0"
+                >
+                  <Instagram className="w-3.5 h-3.5 shrink-0" />
+                  <span>IG</span>
+                </button>
               </div>
             </div>
           ) : (
@@ -948,6 +968,28 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   return (
     <div className="space-y-5 pb-16">
+      {isGuest && onOpenAuth && (
+        <div
+          data-testid="guest-cartelera-banner"
+          className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/35 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Megaphone className="w-4 h-4 text-cyan-300 shrink-0" />
+            <p className="text-cyan-100 leading-snug">
+              <strong className="font-bold text-white">Cartelera de difusión</strong> · Podés explorar fechas y guardar favoritos sin cuenta.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="guest-banner-auth-btn"
+            onClick={onOpenAuth}
+            className="px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs whitespace-nowrap shrink-0 transition-colors"
+          >
+            Ingresar / Crear cuenta
+          </button>
+        </div>
+      )}
+
       {/* Airbnb-style Floating Search & Horizontal Category Rail */}
       <AirbnbSearchBar
         searchQuery={searchQuery}
@@ -1514,7 +1556,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-bold text-xs transition-colors inline-flex items-center justify-center gap-1.5"
                     >
                       <Share2 className="w-4 h-4 shrink-0" />
-                      <span>{sharedPromoId === detailEvent.id ? '¡Info copiada!' : 'Compartir evento'}</span>
+                      <span>{sharedPromoId === detailEvent.id ? '¡Info copiada!' : 'Compartir'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="catalog-detail-instagram-btn"
+                      onClick={() => setInstagramEvent(detailEvent)}
+                      className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-pink-500/20 hover:bg-pink-500/30 border border-pink-500/40 text-pink-200 font-bold text-xs transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Instagram className="w-4 h-4 shrink-0" />
+                      <span>Instagram @degiraoficial</span>
                     </button>
                   </>
                 ) : (
@@ -2344,6 +2395,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </div>
           );
         })()}
+
+      <InstagramPublishModal
+        event={instagramEvent}
+        onClose={() => setInstagramEvent(null)}
+      />
     </div>
   );
 };

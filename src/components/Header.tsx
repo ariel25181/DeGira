@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Wrench,
   LogOut,
+  LogIn,
   GitBranch,
   Users,
 } from 'lucide-react';
@@ -28,6 +29,8 @@ interface HeaderProps {
   onOpenGithubPush?: () => void;
   isAdminUser?: boolean;
   onOpenAdminPanel?: () => void;
+  isGuest?: boolean;
+  onOpenAuth?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -41,6 +44,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenGithubPush,
   isAdminUser = false,
   onOpenAdminPanel,
+  isGuest = false,
+  onOpenAuth,
 }) => {
   const { role, notifications, userDisplayName } = useApp();
 
@@ -52,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Logo */}
         <button
           type="button"
-          onClick={() => onSelectTab(role === 'espectador' ? 'cartelera' : 'convocatorias')}
+          onClick={() => onSelectTab(isGuest || role === 'espectador' ? 'cartelera' : 'convocatorias')}
           className="flex items-center gap-1 sm:gap-2 cursor-pointer group shrink-0 text-left"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden border border-amber-500/40 shadow-xs group-hover:scale-105 transition-transform shrink-0">
@@ -72,33 +77,41 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <p className="hidden sm:block text-[11px] text-slate-400 font-medium leading-tight truncate max-w-[200px]">
-              Bienvenido, <span className="text-amber-300 font-semibold">{userDisplayName || 'Usuario'}</span>
+              {isGuest ? (
+                <span>Cartelera de difusión</span>
+              ) : (
+                <>
+                  Bienvenido, <span className="text-amber-300 font-semibold">{userDisplayName || 'Usuario'}</span>
+                </>
+              )}
             </p>
           </div>
         </button>
 
-        {/* Role Pill */}
-        <div
-          data-testid="header-role-badge"
-          className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] sm:text-xs shrink-0"
-        >
-          {role === 'musico' ? (
-            <>
-              <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-semibold text-slate-100 whitespace-nowrap">Músico</span>
-            </>
-          ) : role === 'bar' ? (
-            <>
-              <Wine className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-semibold text-slate-100 whitespace-nowrap">Anfitrión</span>
-            </>
-          ) : (
-            <>
-              <Ticket className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-semibold text-slate-100 whitespace-nowrap">Público</span>
-            </>
-          )}
-        </div>
+        {/* Role Pill (hidden while browsing as guest) */}
+        {!isGuest && (
+          <div
+            data-testid="header-role-badge"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] sm:text-xs shrink-0"
+          >
+            {role === 'musico' ? (
+              <>
+                <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="font-semibold text-slate-100 whitespace-nowrap">Músico</span>
+              </>
+            ) : role === 'bar' ? (
+              <>
+                <Wine className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="font-semibold text-slate-100 whitespace-nowrap">Anfitrión</span>
+              </>
+            ) : (
+              <>
+                <Ticket className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="font-semibold text-slate-100 whitespace-nowrap">Público</span>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Right tools */}
         <div
@@ -174,21 +187,34 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenNotifications}
-            aria-label="Ver notificaciones"
-            className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors shrink-0"
-          >
-            <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums">
-                {unreadCount}
-              </span>
-            )}
-          </button>
+          {!isGuest && (
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label="Ver notificaciones"
+              className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+          )}
 
-          {onSignOut && (
+          {isGuest && onOpenAuth ? (
+            <button
+              type="button"
+              data-testid="header-login-btn"
+              onClick={onOpenAuth}
+              className="flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-8 sm:h-9 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 shadow-xs"
+            >
+              <LogIn className="w-3.5 h-3.5 shrink-0 stroke-[2.3]" />
+              <span className="sm:hidden">Ingresar</span>
+              <span className="hidden sm:inline">Ingresar / Crear cuenta</span>
+            </button>
+          ) : onSignOut ? (
             <button
               type="button"
               data-testid="header-signout-btn"
@@ -199,7 +225,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     </header>

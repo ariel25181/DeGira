@@ -95,25 +95,89 @@ function MainApp() {
     return getDefaultTab(r);
   };
 
-  const [activeTab, setActiveTab] = useState<string>(() => getSavedTab(role));
+  const initialSessionEntry = React.useMemo<{
+    pendingResume: StoredSession | null;
+    openOnboarding: boolean;
+    isGuest: boolean;
+  }>(() => {
+    try {
+      let skipAutoPrompt = false;
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('autostart') === '1') {
+          return { pendingResume: null, openOnboarding: false, isGuest: false };
+        }
+        const parsedMp = parseMercadoPagoReturnParams(window.location.search);
+        if (parsedMp.reservationId) {
+          const rawRes = localStorage.getItem('suena_ba_v3_publicEventReservations');
+          if (rawRes && rawRes.includes(parsedMp.reservationId)) {
+            skipAutoPrompt = true;
+            return { pendingResume: null, openOnboarding: false, isGuest: false };
+          }
+        }
+      }
+      const activeSession = getActiveSession();
+      if (!activeSession) {
+        return { pendingResume: null, openOnboarding: false, isGuest: true };
+      }
+      if (
+        shouldPromptSessionResume({
+          session: activeSession,
+          skipAutoPrompt,
+          isConfirmedInTab: isSessionConfirmedInCurrentTab(activeSession),
+        })
+      ) {
+        return { pendingResume: activeSession, openOnboarding: false, isGuest: false };
+      }
+      return { pendingResume: null, openOnboarding: false, isGuest: false };
+    } catch {
+      return { pendingResume: null, openOnboarding: false, isGuest: true };
+    }
+  }, []);
+
+  // Sin sesión activa: ingresar directo a la Cartelera de difusión. El login / registro se abre a pedido.
+  const [isGuestMode, setIsGuestMode] = useState<boolean>(initialSessionEntry.isGuest);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(initialSessionEntry.openOnboarding);
+  const [pendingResumeSession, setPendingResumeSession] = useState<StoredSession | null>(
+    initialSessionEntry.pendingResume
+  );
+  const isEntryBlocked = isGuestMode || isOnboardingOpen || Boolean(pendingResumeSession);
+
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    initialSessionEntry.isGuest ? 'cartelera' : getSavedTab(role)
+  );
+
+  // Ensure guests always land directly on the public cartelera tab
+  useEffect(() => {
+    if (isGuestMode) {
+      if (role !== 'espectador') {
+        setRole('espectador');
+      }
+      if (activeTab !== 'cartelera') {
+        setActiveTab('cartelera');
+      }
+    }
+  }, [isGuestMode, role, activeTab, setRole]);
 
   // Restore saved tab when role changes
   useEffect(() => {
+    if (isGuestMode) return;
     const allowed = getAllowedTabs(role);
     if (!allowed.includes(activeTab)) {
       setActiveTab(getSavedTab(role));
     }
-  }, [role]);
+  }, [role, isGuestMode]);
 
   // Persist current screen selection per role
   useEffect(() => {
+    if (isGuestMode) return;
     if (!getAllowedTabs(role).includes(activeTab)) return;
     try {
       localStorage.setItem(`degira:active_tab:${role}`, activeTab);
     } catch {
       // ignore storage errors
     }
-  }, [role, activeTab]);
+  }, [role, activeTab, isGuestMode]);
 
   const [pendingMpReturn] = useState<MercadoPagoReturnParams | null>(() => {
     try {
@@ -125,52 +189,6 @@ function MainApp() {
       return null;
     }
   });
-
-  const initialSessionEntry = React.useMemo<{
-    pendingResume: StoredSession | null;
-    openOnboarding: boolean;
-  }>(() => {
-    try {
-      let skipAutoPrompt = false;
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('autostart') === '1') {
-          return { pendingResume: null, openOnboarding: false };
-        }
-        const parsedMp = parseMercadoPagoReturnParams(window.location.search);
-        if (parsedMp.reservationId) {
-          const rawRes = localStorage.getItem('suena_ba_v3_publicEventReservations');
-          if (rawRes && rawRes.includes(parsedMp.reservationId)) {
-            skipAutoPrompt = true;
-            return { pendingResume: null, openOnboarding: false };
-          }
-        }
-      }
-      const activeSession = getActiveSession();
-      if (!activeSession) {
-        return { pendingResume: null, openOnboarding: true };
-      }
-      if (
-        shouldPromptSessionResume({
-          session: activeSession,
-          skipAutoPrompt,
-          isConfirmedInTab: isSessionConfirmedInCurrentTab(activeSession),
-        })
-      ) {
-        return { pendingResume: activeSession, openOnboarding: false };
-      }
-      return { pendingResume: null, openOnboarding: false };
-    } catch {
-      return { pendingResume: null, openOnboarding: true };
-    }
-  }, []);
-
-  // Onboarding flow state: siempre pide perfil primero si no hay sesión activa de 24hs (salvo ?autostart=1 o retorno de Mercado Pago con reserva activa)
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(initialSessionEntry.openOnboarding);
-  const [pendingResumeSession, setPendingResumeSession] = useState<StoredSession | null>(
-    initialSessionEntry.pendingResume
-  );
-  const isEntryBlocked = isOnboardingOpen || Boolean(pendingResumeSession);
   const [isTourOnly, setIsTourOnly] = useState<boolean>(false);
   const [verifiedMpApproval, setVerifiedMpApproval] = useState<{
     reservationId: string;
@@ -553,9 +571,15 @@ function MainApp() {
     setViewingTarget(null);
   };
 
+  const handleOpenAuth = () => {
+    setIsTourOnly(false);
+    setIsOnboardingOpen(true);
+  };
+
   const handleOnboardingComplete = (chosenRole: UserRole) => {
     const wasTourOnly = isTourOnly;
     setRole(chosenRole);
+    setIsGuestMode(false);
     setIsOnboardingOpen(false);
     setIsTourOnly(false);
     const defaultTab = chosenRole === 'espectador' ? 'cartelera' : 'convocatorias';
@@ -580,6 +604,7 @@ function MainApp() {
   const handleContinueResumeSession = () => {
     if (!pendingResumeSession) return;
     markSessionConfirmedInCurrentTab(pendingResumeSession);
+    setIsGuestMode(false);
     setRole(pendingResumeSession.role);
     if (pendingResumeSession.userName) {
       setUserDisplayName(pendingResumeSession.userName);
@@ -589,7 +614,7 @@ function MainApp() {
     setPendingPostShowCheck(true);
   };
 
-  const handleConfirmSignOut = async () => {
+  const handleConfirmSignOut = async (options?: { openAuth?: boolean }) => {
     setIsSignOutConfirmOpen(false);
     setPendingResumeSession(null);
     setIsPendingReviewsReminderOpen(false);
@@ -598,8 +623,11 @@ function MainApp() {
     } catch {}
     logout();
     setRole('espectador');
+    setActiveTab('cartelera');
+    setViewingTarget(null);
+    setIsGuestMode(true);
     setIsTourOnly(false);
-    setIsOnboardingOpen(true);
+    setIsOnboardingOpen(Boolean(options?.openAuth));
   };
 
   return (
@@ -632,6 +660,11 @@ function MainApp() {
           setIsMobileFrame={setIsMobileFrame}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
           onSelectTab={(tab) => {
+            if (isGuestMode) {
+              setActiveTab('cartelera');
+              setViewingTarget(null);
+              return;
+            }
             setActiveTab(tab);
             if (tab !== 'perfil') {
               setViewingTarget(null);
@@ -646,6 +679,8 @@ function MainApp() {
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
           isAdminUser={isAdminUser}
           onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
+          isGuest={isGuestMode}
+          onOpenAuth={handleOpenAuth}
         />
 
         {/* PWA Update Available Banner */}
@@ -654,7 +689,8 @@ function MainApp() {
         {/* PWA In-App Install Prompt Banner */}
         <PWAInstallBanner onOpenGuide={() => setIsInstallGuideOpen(true)} />
 
-        {/* Slim Cloud Sync Strip */}
+        {/* Slim Cloud Sync Strip (hidden for guests browsing Cartelera de difusión) */}
+        {!isGuestMode && (
         <div
           data-testid="cloud-sync-bar"
           className={`border-b px-3 sm:px-6 py-1 flex items-center justify-between gap-2 text-[11px] ${
@@ -719,9 +755,10 @@ function MainApp() {
             )}
           </div>
         </div>
+        )}
 
         {/* Post-Event 360 Rating Banner (+2 hs post-show) */}
-        {primaryAvailableReview ? (
+        {!isGuestMode && primaryAvailableReview ? (
           <div className="bg-amber-950/35 border-b border-amber-500/30 px-4 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
@@ -736,7 +773,7 @@ function MainApp() {
               Calificar
             </button>
           </div>
-        ) : primaryWaitingReview ? (
+        ) : !isGuestMode && primaryWaitingReview ? (
           <div className="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Clock className="w-4 h-4 text-slate-400 shrink-0" />
@@ -819,6 +856,8 @@ function MainApp() {
               onViewVenue={handleViewVenueProfile}
               onViewMusician={handleViewMusicianProfile}
               onGoToReservations={handleNavigateToReservations}
+              isGuest={isGuestMode}
+              onOpenAuth={handleOpenAuth}
             />
           )}
 
@@ -872,12 +911,22 @@ function MainApp() {
         </main>
 
         {/* Fixed Mobile Bottom Navigation */}
-        <BottomNav activeTab={activeTab} onSelectTab={(tab) => {
-          setActiveTab(tab);
-          if (tab !== 'perfil') {
-            setViewingTarget(null);
-          }
-        }} />
+        <BottomNav
+          activeTab={activeTab}
+          isGuest={isGuestMode}
+          onOpenAuth={handleOpenAuth}
+          onSelectTab={(tab) => {
+            if (isGuestMode) {
+              setActiveTab('cartelera');
+              setViewingTarget(null);
+              return;
+            }
+            setActiveTab(tab);
+            if (tab !== 'perfil') {
+              setViewingTarget(null);
+            }
+          }}
+        />
       </div>
 
       {/* Modals */}
@@ -998,7 +1047,7 @@ function MainApp() {
       <SessionResumeModal
         session={pendingResumeSession}
         onContinue={handleContinueResumeSession}
-        onSwitchAccount={handleConfirmSignOut}
+        onSwitchAccount={() => handleConfirmSignOut({ openAuth: true })}
       />
 
       {/* Full Onboarding Flow: 1. Role Selection -> 2. Auth Gate -> 3. Guided Tour -> 4. Icon Menu */}

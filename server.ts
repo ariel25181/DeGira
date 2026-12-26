@@ -36,6 +36,12 @@ import {
   sendAdminTestEmailOnServer,
   sendEmailOnServer,
 } from './server/email.ts';
+import {
+  getInstagramPublicStatus,
+  InstagramHttpError,
+  isSameOriginInstagramRequest,
+  publishToInstagramOnServer,
+} from './server/instagram.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -525,6 +531,54 @@ app.post('/api/dev/github-push', async (req, res) => {
         : 500;
     res.status(status).json({
       error: err?.message || 'No se pudo completar el push a GitHub.',
+    });
+  }
+});
+
+// Server-side Instagram Graph API integration for @degiraoficial
+app.get('/api/instagram/status', (_req, res) => {
+  res.json(getInstagramPublicStatus());
+});
+
+app.post('/api/instagram/publish', async (req, res) => {
+  if (!isSameOriginInstagramRequest(req.headers)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Solicitud de publicación bloqueada por validación de origen.',
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const clientIp =
+    String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+
+  const { imageUrl, caption } = req.body || {};
+
+  try {
+    const result = await publishToInstagramOnServer({
+      imageUrl,
+      caption,
+      bearerToken,
+      clientIp,
+    });
+    res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof InstagramHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    res.status(status).json({
+      ok: false,
+      error: err?.message || 'No se pudo publicar en Instagram.',
     });
   }
 });

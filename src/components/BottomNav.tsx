@@ -5,6 +5,7 @@ import {
   Mic2,
   Handshake,
   User,
+  LogIn,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { isLegacyCallArchived } from '../utils/eventHierarchy.ts';
@@ -12,9 +13,16 @@ import { isLegacyCallArchived } from '../utils/eventHierarchy.ts';
 interface BottomNavProps {
   activeTab: string;
   onSelectTab: (tab: string) => void;
+  isGuest?: boolean;
+  onOpenAuth?: () => void;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({
+  activeTab,
+  onSelectTab,
+  isGuest = false,
+  onOpenAuth,
+}) => {
   const { role, openCalls, currentVenue, eventProposals, slotBids } = useApp();
 
   const openCallsCount = openCalls.filter(
@@ -51,8 +59,32 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800 px-3 py-1.5 safe-area-bottom">
+      {/* 0. INVITADO (SIN SESIÓN): CARTELERA DE DIFUSIÓN + INGRESAR */}
+      {isGuest && (
+        <div className="max-w-sm mx-auto grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onSelectTab('cartelera')}
+            className="min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-colors whitespace-nowrap bg-amber-500/15 border border-amber-500/30 text-amber-400 font-semibold"
+          >
+            <Disc3 className="w-5 h-5 mb-0.5 stroke-[2.2]" />
+            <span className="text-[11px] tracking-tight">Cartelera</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="bottom-nav-login-btn"
+            onClick={() => onOpenAuth?.()}
+            className="min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all active:scale-95 whitespace-nowrap text-slate-300 hover:text-white font-medium border border-slate-800 bg-slate-900/70"
+          >
+            <LogIn className="w-5 h-5 mb-0.5 stroke-[2]" />
+            <span className="text-[11px] tracking-tight">Ingresar</span>
+          </button>
+        </div>
+      )}
+
       {/* 1. ROL: PÚBLICO GENERAL */}
-      {role === 'espectador' && (
+      {!isGuest && role === 'espectador' && (
         <div className="max-w-sm mx-auto grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -91,7 +123,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
       )}
 
       {/* 2. ROL: MÚSICO */}
-      {role === 'musico' && (
+      {!isGuest && role === 'musico' && (
         <div className="max-w-md mx-auto grid grid-cols-3 gap-1.5">
           <button
             type="button"
@@ -150,7 +182,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
       )}
 
       {/* 3. ROL: BAR */}
-      {role === 'bar' && (
+      {!isGuest && role === 'bar' && (
         <div className="max-w-sm mx-auto grid grid-cols-2 gap-2">
           <button
             type="button"

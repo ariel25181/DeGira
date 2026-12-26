@@ -511,6 +511,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         {/* STEP 1: PERFIL SELECTION */}
         {step === 'profile_select' && (
           <div className="p-6 sm:p-7 space-y-6">
+            {onClose && (
+              <div className="flex items-center justify-start">
+                <ModalBackButton
+                  onClick={onClose}
+                  label="Volver a cartelera"
+                  ariaLabel="Volver a cartelera"
+                  testId="onboarding-back-to-cartelera-btn"
+                />
+              </div>
+            )}
             <div className="text-center space-y-2">
               <div className="w-16 h-16 mx-auto rounded-2xl overflow-hidden border border-amber-500/40 shadow-md shadow-amber-500/10 group relative">
                 <img
@@ -658,16 +668,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               )}
             </div>
 
-            {/* Acción secundaria: explorar cartelera sin cuenta */}
             <div className="flex flex-col items-center gap-2 text-xs text-slate-400 pt-1 px-1">
-              <button
-                type="button"
-                onClick={() => handleSelectRole('espectador')}
-                className="hover:text-white transition-colors flex items-center gap-1.5 font-semibold"
-              >
-                <span>Explorar cartelera sin cuenta</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
               <p className="text-[11px] font-mono text-slate-500">
                 Versión v{APP_VERSION}
               </p>

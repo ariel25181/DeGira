@@ -18,6 +18,7 @@ import {
   AlertCircle,
   Play,
   Disc3,
+  Instagram,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../../types/index.ts';
@@ -41,6 +42,7 @@ import {
   LocationStageIllustration,
   CalendarClockIllustration,
 } from '../common/ActionIllustrations.tsx';
+import { InstagramPublishModal } from './InstagramPublishModal.tsx';
 
 interface AdminPromoPanelModalProps {
   isOpen: boolean;
@@ -133,6 +135,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
   // Feedback messages
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
 
   const promoEvents = useMemo(
     () =>
@@ -927,34 +930,41 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                       </div>
                     </div>
 
-                    {(ev.youtubeUrl || ev.spotifyUrl) && (
-                      <div className="flex flex-wrap gap-2">
-                        {ev.youtubeUrl && (
-                          <a
-                            href={ev.youtubeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/50 border border-rose-500/35 text-rose-200 text-[11px] font-semibold hover:bg-rose-900/50"
-                          >
-                            <Play className="w-3 h-3 fill-rose-400 text-rose-400" />
-                            <span>YouTube</span>
-                            <ExternalLink className="w-2.5 h-2.5 opacity-70" />
-                          </a>
-                        )}
-                        {ev.spotifyUrl && (
-                          <a
-                            href={ev.spotifyUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/35 text-emerald-200 text-[11px] font-semibold hover:bg-emerald-900/50"
-                          >
-                            <Disc3 className="w-3 h-3 text-emerald-400" />
-                            <span>Spotify</span>
-                            <ExternalLink className="w-2.5 h-2.5 opacity-70" />
-                          </a>
-                        )}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {ev.youtubeUrl && (
+                        <a
+                          href={ev.youtubeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/50 border border-rose-500/35 text-rose-200 text-[11px] font-semibold hover:bg-rose-900/50"
+                        >
+                          <Play className="w-3 h-3 fill-rose-400 text-rose-400" />
+                          <span>YouTube</span>
+                          <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                        </a>
+                      )}
+                      {ev.spotifyUrl && (
+                        <a
+                          href={ev.spotifyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/35 text-emerald-200 text-[11px] font-semibold hover:bg-emerald-900/50"
+                        >
+                          <Disc3 className="w-3 h-3 text-emerald-400" />
+                          <span>Spotify</span>
+                          <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setInstagramEvent(ev)}
+                        data-testid={`community-instagram-btn-${ev.id}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-950/50 border border-pink-500/35 text-pink-200 text-[11px] font-semibold hover:bg-pink-900/50"
+                      >
+                        <Instagram className="w-3 h-3 text-pink-300" />
+                        <span>@degiraoficial</span>
+                      </button>
+                    </div>
 
                     {canEditThis && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80">
@@ -1060,6 +1070,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
           </div>
         )}
       </div>
+
+      <InstagramPublishModal
+        event={instagramEvent}
+        onClose={() => setInstagramEvent(null)}
+      />
     </div>
   );
 };
