@@ -293,3 +293,74 @@ export function downloadDataUrl(dataUrl: string, filename: string): void {
   link.click();
   document.body.removeChild(link);
 }
+
+const PUBLISHED_IG_STORAGE_KEY = 'degira_ig_published_ids';
+
+export function readPublishedInstagramIds(): string[] {
+  try {
+    const raw = localStorage.getItem(PUBLISHED_IG_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markInstagramEventPublished(eventId: string): string[] {
+  const current = readPublishedInstagramIds();
+  if (current.includes(eventId)) return current;
+  const next = [...current, eventId];
+  try {
+    localStorage.setItem(PUBLISHED_IG_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+function escapeCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildInstagramBulkCsv(events: EventProposal[]): string {
+  const header = ['id', 'fecha', 'hora', 'titulo', 'lugar', 'barrio_ciudad', 'imagen_url', 'texto_instagram']
+    .map(escapeCsvCell)
+    .join(',');
+  const rows = events.map((ev) =>
+    [
+      ev.id,
+      ev.date,
+      ev.startTime,
+      ev.title,
+      ev.venueName,
+      ev.venueNeighborhood,
+      ev.venuePhoto || '',
+      buildInstagramCaption(ev),
+    ]
+      .map((cell) => escapeCsvCell(String(cell)))
+      .join(',')
+  );
+  return `\uFEFF${[header, ...rows].join('\n')}`;
+}
+
+export function buildInstagramBulkText(events: EventProposal[]): string {
+  return events
+    .map(
+      (ev, idx) =>
+        `=== ${idx + 1}/${events.length} · ${ev.title} (${formatDateBA(ev.date)}) ===\n${buildInstagramCaption(ev)}`
+    )
+    .join('\n\n----------------------------------------\n\n');
+}
+
+export function downloadTextFile(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

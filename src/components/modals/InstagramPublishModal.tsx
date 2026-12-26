@@ -20,6 +20,7 @@ import {
   downloadDataUrl,
   INSTAGRAM_HANDLE,
   INSTAGRAM_PROFILE_URL,
+  markInstagramEventPublished,
   renderInstagramFlyerDataUrl,
 } from '../../utils/instagramShare.ts';
 
@@ -184,6 +185,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         });
         return;
       }
+      markInstagramEventPublished(event.id);
       setPublishFeedback({
         tone: 'success',
         text: `¡Publicado en @${activeHandle}!`,

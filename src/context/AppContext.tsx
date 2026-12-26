@@ -4941,27 +4941,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     );
     let syncedCount = 0;
-    try {
-      for (const ev of toSync) {
-        await syncEventProposalCreate(
-          { ...ev, isPromoOnly: true, isDirectEvent: true, directCreatorRole: 'admin' },
+    let firstErrorMessage = '';
+    for (const ev of toSync) {
+      const normalizedEv: EventProposal = {
+        ...ev,
+        isPromoOnly: true,
+        isDirectEvent: true,
+        directCreatorRole: 'admin',
+      };
+      try {
+        await syncAdminPromoEventUpdate(
+          normalizedEv.id,
+          {
+            title: normalizedEv.title,
+            venueName: normalizedEv.venueName,
+            venueAddress: normalizedEv.venueAddress,
+            venueNeighborhood: normalizedEv.venueNeighborhood,
+            venuePhoto: normalizedEv.venuePhoto,
+            date: normalizedEv.date,
+            startTime: normalizedEv.startTime,
+            endTime: normalizedEv.endTime,
+            targetGenres: normalizedEv.targetGenres,
+            directEventType: normalizedEv.directEventType,
+            directLineupDescription: normalizedEv.directLineupDescription,
+            youtubeUrl: normalizedEv.youtubeUrl,
+            spotifyUrl: normalizedEv.spotifyUrl,
+            promoNote: normalizedEv.promoNote,
+            demoLinks: normalizedEv.demoLinks,
+            slots: normalizedEv.slots,
+            status: normalizedEv.status,
+            lastActionAt: normalizedEv.lastActionAt,
+            lastActionSummary: normalizedEv.lastActionSummary,
+            lastActionActor: normalizedEv.lastActionActor,
+          },
+          normalizedEv,
           firebaseUser.uid
         );
         syncedCount += 1;
+      } catch (err) {
+        if (!firstErrorMessage) {
+          firstErrorMessage = err instanceof Error ? err.message : String(err);
+        }
       }
+    }
+    if (syncedCount === toSync.length) {
+      setCloudSyncStatus('connected');
       return {
         ok: true,
         syncedCount,
         message: `${syncedCount} recitales de difusión sincronizados en la nube.`,
       };
-    } catch {
-      setCloudSyncStatus('error');
-      return {
-        ok: false,
-        syncedCount,
-        message: `Se sincronizaron ${syncedCount} de ${toSync.length} recitales. Revisá la conexión e intentá de nuevo.`,
-      };
     }
+    setCloudSyncStatus('error');
+    const isPermissionIssue = /permission|PERMISSION_DENIED|insufficient/i.test(firstErrorMessage);
+    const isQuotaIssue = /quota|Quota exceeded/i.test(firstErrorMessage);
+    const reasonHint = isQuotaIssue
+      ? 'Se alcanzó el límite diario de Firestore (se reinicia a medianoche PT).'
+      : isPermissionIssue
+      ? 'Firestore rechazó permisos en uno o más eventos. Revisá haber iniciado sesión con tu cuenta Admin verificada.'
+      : 'Revisá la conexión e intentá de nuevo.';
+    return {
+      ok: false,
+      syncedCount,
+      message: `Se sincronizaron ${syncedCount} de ${toSync.length} recitales. ${reasonHint}`,
+    };
   };
 
   const convertBarDirectEventToCall = (

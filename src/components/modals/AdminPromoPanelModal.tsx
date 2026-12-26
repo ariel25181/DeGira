@@ -43,6 +43,7 @@ import {
   CalendarClockIllustration,
 } from '../common/ActionIllustrations.tsx';
 import { InstagramPublishModal } from './InstagramPublishModal.tsx';
+import { InstagramBulkModal } from './InstagramBulkModal.tsx';
 
 interface AdminPromoPanelModalProps {
   isOpen: boolean;
@@ -136,6 +137,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   // Feedback messages
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
+  const [isBulkIgOpen, setIsBulkIgOpen] = useState(false);
 
   const promoEvents = useMemo(
     () =>
@@ -837,6 +839,25 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                 </button>
               </div>
             )}
+            {promoEvents.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-pink-950/30 border border-pink-500/35">
+                <p className="text-[11px] text-pink-100 inline-flex items-center gap-1.5">
+                  <Instagram className="w-3.5 h-3.5 text-pink-300 shrink-0" />
+                  <span>
+                    Subida masiva a <strong>@degiraoficial</strong>: exportá CSV, flyers 4:5, textos o publicá en lote ({promoEvents.length} eventos).
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  data-testid="community-bulk-ig-btn"
+                  onClick={() => setIsBulkIgOpen(true)}
+                  className="min-h-[34px] px-3 rounded-xl bg-gradient-to-r from-fuchsia-500 to-pink-500 hover:from-fuchsia-400 hover:to-pink-400 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Instagram className="w-3.5 h-3.5" />
+                  <span>Subida masiva IG</span>
+                </button>
+              </div>
+            )}
             {promoEvents.length === 0 ? (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mx-auto">
@@ -1074,6 +1095,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       <InstagramPublishModal
         event={instagramEvent}
         onClose={() => setInstagramEvent(null)}
+      />
+      <InstagramBulkModal
+        isOpen={isBulkIgOpen}
+        events={promoEvents}
+        onClose={() => setIsBulkIgOpen(false)}
       />
     </div>
   );
