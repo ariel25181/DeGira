@@ -205,31 +205,32 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         data-testid="instagram-publish-modal"
         className="w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col"
       >
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-800 bg-slate-950/70 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+          <div className="order-1 shrink-0">
             <ModalBackButton
               onClick={onClose}
               ariaLabel="Volver"
               testId="instagram-modal-back-btn"
             />
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5 truncate">
-                <Instagram className="w-4 h-4 text-pink-400 shrink-0" />
-                <span>Instagram · @{activeHandle}</span>
-              </h2>
-              <p className="text-[11px] text-slate-400 truncate">{event.title}</p>
-            </div>
           </div>
 
           <a
             href={INSTAGRAM_PROFILE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+            className="order-2 sm:order-3 px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
           >
             <span>Abrir perfil</span>
             <ExternalLink className="w-3 h-3" />
           </a>
+
+          <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 min-w-0">
+            <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5">
+              <Instagram className="w-4 h-4 text-pink-400 shrink-0" />
+              <span className="break-words">Instagram · @{activeHandle}</span>
+            </h2>
+            <p className="text-[11px] text-slate-400 truncate">{event.title}</p>
+          </div>
         </div>
 
         <div className="p-4 sm:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5">
