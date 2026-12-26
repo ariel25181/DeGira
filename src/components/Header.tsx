@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
+import { APP_VERSION } from '../config/platformConfig.ts';
 
 interface HeaderProps {
   isMobileFrame: boolean;
@@ -71,6 +72,13 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-sm sm:text-base tracking-tight text-white font-display whitespace-nowrap">
                 De<span className="text-amber-400">Gira</span>
+              </span>
+              <span
+                data-testid="header-app-version-badge"
+                className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono font-bold text-amber-300 leading-none whitespace-nowrap shrink-0"
+                title={`Versión de la app: v${APP_VERSION}`}
+              >
+                v{APP_VERSION}
               </span>
               <span className="hidden sm:inline-flex text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
                 VIVO
