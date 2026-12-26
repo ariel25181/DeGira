@@ -968,25 +968,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   return (
     <div className="space-y-5 pb-16">
-      {isGuest && onOpenAuth && (
+      {isGuest && (
         <div
           data-testid="guest-cartelera-banner"
-          className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/35 text-xs"
+          className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/35 text-xs"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <Megaphone className="w-4 h-4 text-cyan-300 shrink-0" />
-            <p className="text-cyan-100 leading-snug">
-              <strong className="font-bold text-white">Cartelera de difusión</strong> · Podés explorar fechas y guardar favoritos sin cuenta.
-            </p>
-          </div>
-          <button
-            type="button"
-            data-testid="guest-banner-auth-btn"
-            onClick={onOpenAuth}
-            className="px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs whitespace-nowrap shrink-0 transition-colors"
-          >
-            Ingresar / Crear cuenta
-          </button>
+          <Megaphone className="w-4 h-4 text-cyan-300 shrink-0" />
+          <p className="text-cyan-100 leading-snug">
+            <strong className="font-bold text-white">Cartelera de difusión</strong> · Podés explorar fechas y guardar favoritos sin cuenta.
+          </p>
         </div>
       )}
 
