@@ -103,7 +103,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
       {/* 2. ROL: MÚSICO */}
       {!isGuest && role === 'musico' && (
-        <div className="max-w-md mx-auto grid grid-cols-3 gap-1.5">
+        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1">
           <button
             type="button"
             onClick={() => onSelectTab('convocatorias')}
@@ -118,9 +118,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 activeTab === 'convocatorias' ? 'stroke-[2.2]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Convocatorias</span>
+            <span className="text-[10px] sm:text-[11px] tracking-tight">Convocatorias</span>
             {openCallsCount > 0 && (
-              <span className="absolute top-1.5 right-6 w-2 h-2 rounded-full bg-amber-500" />
+              <span className="absolute top-1.5 right-3 sm:right-6 w-2 h-2 rounded-full bg-amber-500" />
             )}
           </button>
 
@@ -138,7 +138,25 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 activeTab === 'acuerdos' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Propuestas</span>
+            <span className="text-[10px] sm:text-[11px] tracking-tight">Propuestas</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="musico-nav-cartelera-btn"
+            onClick={() => onSelectTab('cartelera')}
+            className={`min-h-[44px] flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-colors whitespace-nowrap ${
+              activeTab === 'cartelera'
+                ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400 font-semibold'
+                : 'text-slate-400 hover:text-slate-200 font-medium border border-transparent'
+            }`}
+          >
+            <Disc3
+              className={`w-5 h-5 mb-0.5 ${
+                activeTab === 'cartelera' ? 'stroke-[2.2]' : 'stroke-[1.8]'
+              }`}
+            />
+            <span className="text-[10px] sm:text-[11px] tracking-tight">Cartelera</span>
           </button>
 
           <button
@@ -155,14 +173,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 activeTab === 'perfil' ? 'stroke-[2.4]' : 'stroke-[1.8]'
               }`}
             />
-            <span className="text-[11px] tracking-tight">Mi Cuenta</span>
+            <span className="text-[10px] sm:text-[11px] tracking-tight">Mi Cuenta</span>
           </button>
         </div>
       )}
 
       {/* 3. ROL: BAR */}
       {!isGuest && role === 'bar' && (
-        <div className="max-w-sm mx-auto grid grid-cols-2 gap-2">
+        <div className="max-w-md mx-auto grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => onSelectTab('convocatorias')}
@@ -181,11 +199,29 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             {barPendingBidsCount > 0 && (
               <span
                 data-testid="bar-nav-pending-bids-badge"
-                className="absolute top-1 right-6 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums"
+                className="absolute top-1 right-4 sm:right-6 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums"
               >
                 {barPendingBidsCount}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="bar-nav-cartelera-btn"
+            onClick={() => onSelectTab('cartelera')}
+            className={`min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-colors whitespace-nowrap ${
+              activeTab === 'cartelera'
+                ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400 font-semibold'
+                : 'text-slate-400 hover:text-slate-200 font-medium border border-transparent'
+            }`}
+          >
+            <Disc3
+              className={`w-5 h-5 mb-0.5 ${
+                activeTab === 'cartelera' ? 'stroke-[2.2]' : 'stroke-[1.8]'
+              }`}
+            />
+            <span className="text-[11px] tracking-tight">Cartelera</span>
           </button>
 
           <button

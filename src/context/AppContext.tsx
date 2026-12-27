@@ -13,7 +13,6 @@ import {
   INITIAL_REVIEWS_360,
 } from '../data/seedData.ts';
 import {
-  ADMIN_PROMO_CATALOG_EVENTS,
   ADMIN_PROMO_CATALOG_IDS,
   hydrateAdminPromoSeedVisuals,
   mergeAdminPromoCatalogEvents,
@@ -158,6 +157,7 @@ import {
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   subscribeToCloudState,
+  subscribeToPublicPromoEvents,
   mergeByIdWithCloudPriority,
   pushLocalCustomItemsToCloud,
   purgeLegacyCloudDocs,
@@ -490,7 +490,6 @@ interface AppContextType {
     status: 'propuesta' | 'publicada' | 'cancelada'
   ) => { ok: boolean; message?: string };
   deleteAdminPromoEvent: (eventId: string) => Promise<{ ok: boolean; message?: string }>;
-  syncAdminPromoCatalogToCloud: () => Promise<{ ok: boolean; syncedCount: number; message: string }>;
   cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error';
   cloudSyncError: string | null;
   connectCloudWithGoogle: () => Promise<boolean>;
@@ -1326,10 +1325,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let unmounted = false;
     let runCounter = 0;
     let unsubCloud: (() => void) | null = null;
+    let unsubPublicPromos: (() => void) | null = null;
     let firestoreActivated = false;
     let firestorePaused = false;
     let hasTestedConnection = false;
     let activeUser: User | null = null;
+
+    const detachPublicPromos = () => {
+      if (unsubPublicPromos) {
+        unsubPublicPromos();
+        unsubPublicPromos = null;
+      }
+    };
 
     const detachCloud = () => {
       if (unsubCloud) {
@@ -1338,11 +1345,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
 
+    const attachPublicPromos = () => {
+      if (unsubPublicPromos || !isBrowserOnline()) return;
+      unsubPublicPromos = subscribeToPublicPromoEvents(
+        (cloudPromos) => {
+          if (unmounted) return;
+          const merged = mergeByIdWithCloudPriority(
+            eventProposalsRef.current,
+            cloudPromos
+          );
+          const { events: nextEvents } = archivePastEvents(
+            hydrateAdminPromoSeedVisuals(merged)
+          );
+          eventProposalsRef.current = nextEvents;
+          setEventProposals(nextEvents);
+        },
+        () => {
+          // Non-fatal for guests: keep showing local/seeded diffusion catalog
+        }
+      );
+    };
+
     const isStale = (runId: number, uid: string) =>
       unmounted || runId !== runCounter || activeUser?.uid !== uid;
 
     const startCloudSyncForUser = async (user: User): Promise<boolean> => {
       const runId = ++runCounter;
+      detachPublicPromos();
       detachCloud();
       activeUser = user;
 
@@ -1734,6 +1763,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         hasTestedConnection = false;
         setFirebaseUser(null);
         setCloudSyncStatus('local_only');
+        attachPublicPromos();
         return;
       }
       void startCloudSyncForUser(user);
@@ -1744,6 +1774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       runCounter += 1;
       retryCloudSyncRef.current = null;
       unsubAuth();
+      detachPublicPromos();
       detachCloud();
       if (typeof window !== 'undefined') {
         window.removeEventListener('offline', handleOffline);
@@ -4920,112 +4951,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true, message: `"${target.title}" eliminado.` };
   };
 
-  const syncAdminPromoCatalogToCloud = async (): Promise<{
-    ok: boolean;
-    syncedCount: number;
-    message: string;
-  }> => {
-    if (!isAdminUser || !firebaseUser) {
-      return {
-        ok: false,
-        syncedCount: 0,
-        message: 'Iniciá sesión con tu cuenta Google de administrador para sincronizar en la nube.',
-      };
-    }
-    const deletedSeedIds = readDeletedAdminPromoSeedIds();
-    const hydratedExisting = hydrateAdminPromoSeedVisuals(eventProposalsRef.current);
-    const toSync = ADMIN_PROMO_CATALOG_EVENTS.filter((seed) => !deletedSeedIds.has(seed.id)).map(
-      (seed) => {
-        const existing = hydratedExisting.find((ev) => ev.id === seed.id);
-        return existing ? existing : { ...seed, directCreatorId: firebaseUser.uid };
-      }
-    );
-    let syncedCount = 0;
-    let firstErrorMessage = '';
-    for (const ev of toSync) {
-      const normalizedEv: EventProposal = {
-        ...ev,
-        isPromoOnly: true,
-        isDirectEvent: true,
-        directCreatorRole: 'admin',
-      };
-      try {
-        await syncAdminPromoEventUpdate(
-          normalizedEv.id,
-          {
-            title: normalizedEv.title,
-            venueName: normalizedEv.venueName,
-            venueAddress: normalizedEv.venueAddress,
-            venueNeighborhood: normalizedEv.venueNeighborhood,
-            venuePhoto: normalizedEv.venuePhoto,
-            date: normalizedEv.date,
-            startTime: normalizedEv.startTime,
-            endTime: normalizedEv.endTime,
-            targetGenres: normalizedEv.targetGenres,
-            directEventType: normalizedEv.directEventType,
-            directLineupDescription: normalizedEv.directLineupDescription,
-            youtubeUrl: normalizedEv.youtubeUrl,
-            spotifyUrl: normalizedEv.spotifyUrl,
-            promoNote: normalizedEv.promoNote,
-            demoLinks: normalizedEv.demoLinks,
-            slots: normalizedEv.slots,
-            status: normalizedEv.status,
-            lastActionAt: normalizedEv.lastActionAt,
-            lastActionSummary: normalizedEv.lastActionSummary,
-            lastActionActor: normalizedEv.lastActionActor,
-          },
-          normalizedEv,
-          firebaseUser.uid
-        );
-        syncedCount += 1;
-      } catch (err) {
-        if (!firstErrorMessage) {
-          firstErrorMessage = err instanceof Error ? err.message : String(err);
-        }
-      }
-    }
-    if (syncedCount === toSync.length) {
-      setCloudSyncStatus('connected');
-      return {
-        ok: true,
-        syncedCount,
-        message: `${syncedCount} recitales de difusión sincronizados en la nube.`,
-      };
-    }
-    setCloudSyncStatus('error');
-    let parsedOp = '';
-    let parsedPath = '';
-    let parsedRaw = firstErrorMessage;
-    let parsedEmailVerified: unknown = undefined;
-    try {
-      const parsed = JSON.parse(firstErrorMessage);
-      if (parsed && typeof parsed === 'object') {
-        parsedOp = typeof parsed.operationType === 'string' ? parsed.operationType : '';
-        parsedPath = typeof parsed.path === 'string' ? parsed.path : '';
-        parsedRaw = typeof parsed.error === 'string' ? parsed.error : firstErrorMessage;
-        parsedEmailVerified = parsed.authInfo?.emailVerified;
-      }
-    } catch {
-      // keep raw message
-    }
-    const isPermissionIssue = /permission|PERMISSION_DENIED|insufficient/i.test(parsedRaw);
-    const isQuotaIssue = /quota|Quota exceeded/i.test(parsedRaw);
-    const detailParts = [parsedOp, parsedPath].filter(Boolean).join(' ');
-    const diagPart = parsedRaw.includes(' | ') ? parsedRaw.split(' | ')[1] : '';
-    const authTag = parsedEmailVerified !== undefined ? `emailVerified=${String(parsedEmailVerified)}` : '';
-    const fullDetail = [detailParts, authTag, diagPart].filter(Boolean).join(' · ');
-    const reasonHint = isQuotaIssue
-      ? 'Se alcanzó el límite diario de Firestore (se reinicia a medianoche PT).'
-      : isPermissionIssue
-      ? `Permiso denegado: ${fullDetail}`
-      : `Revisá la conexión (${fullDetail || parsedRaw}).`;
-    return {
-      ok: false,
-      syncedCount,
-      message: `Se sincronizaron ${syncedCount} de ${toSync.length} recitales. ${reasonHint}`,
-    };
-  };
-
   const convertBarDirectEventToCall = (
     eventId: string
   ): { ok: boolean; message?: string } => {
@@ -7770,7 +7695,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateAdminPromoEvent,
         setAdminPromoEventStatus,
         deleteAdminPromoEvent,
-        syncAdminPromoCatalogToCloud,
         cloudSyncStatus,
         cloudSyncError,
         connectCloudWithGoogle,

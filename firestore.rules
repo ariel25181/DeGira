@@ -704,8 +704,22 @@ service cloud.firestore {
 
     // Event Proposals
     match /eventProposals/{eventId} {
-      allow get: if isSignedIn() && isValidId(eventId) && (resource == null || existing().visibility == 'public');
-      allow list: if isSignedIn() && existing().visibility == 'public';
+      allow get: if (
+        isValidId(eventId)
+        && resource != null
+        && existing().get('isPromoOnly', false) == true
+        && existing().visibility == 'public'
+        && existing().status == 'publicada'
+      ) || (
+        isSignedIn() && isValidId(eventId) && (resource == null || existing().visibility == 'public')
+      );
+      allow list: if (
+        existing().get('isPromoOnly', false) == true
+        && existing().visibility == 'public'
+        && existing().status == 'publicada'
+      ) || (
+        isSignedIn() && existing().visibility == 'public'
+      );
       allow create: if isSignedIn()
         && isValidId(eventId)
         && isValidEventProposal(incoming())

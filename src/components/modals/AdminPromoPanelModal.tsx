@@ -103,13 +103,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     updateAdminPromoEvent,
     setAdminPromoEventStatus,
     deleteAdminPromoEvent,
-    syncAdminPromoCatalogToCloud,
   } = useApp();
 
   const [panelTab, setPanelTab] = useState<'form' | 'list'>('form');
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
 
   // Form fields
   const [title, setTitle] = useState('');
@@ -816,27 +814,6 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         ) : (
           /* TAB: LIST OF PROMO EVENTS */
           <div className="p-4 space-y-3 overflow-y-auto flex-1">
-            {isAdminUser && firebaseUser && promoEvents.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-amber-950/30 border border-amber-500/35">
-                <p className="text-[11px] text-amber-100 inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Admin: sincronizá los recitales precargados en Firestore para todos los usuarios.</span>
-                </p>
-                <button
-                  type="button"
-                  disabled={isSyncingCatalog}
-                  onClick={async () => {
-                    setIsSyncingCatalog(true);
-                    const res = await syncAdminPromoCatalogToCloud();
-                    setIsSyncingCatalog(false);
-                    setFeedback({ tone: res.ok ? 'ok' : 'error', text: res.message });
-                  }}
-                  className="min-h-[34px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold disabled:opacity-50"
-                >
-                  {isSyncingCatalog ? 'Sincronizando...' : 'Sincronizar en la nube'}
-                </button>
-              </div>
-            )}
             {promoEvents.length === 0 ? (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mx-auto">

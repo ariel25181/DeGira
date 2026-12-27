@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -16,12 +17,10 @@ import {
 } from 'firebase/firestore';
 import { computeTransactionalCapacityPatch } from '../utils/capacityLogic.ts';
 import {
-  auth,
   db,
   OperationType,
   handleFirestoreError,
 } from '../lib/firebase.ts';
-import { isAdminEmail } from '../config/platformConfig.ts';
 import {
   VenueProfile,
   EventProposal,
@@ -941,13 +940,11 @@ export async function syncAdminPromoEventUpdate(
 ): Promise<void> {
   const path = `eventProposals/${eventId}`;
   let currentOp: OperationType = OperationType.GET;
-  let diag = '';
   try {
     const ref = doc(db, 'eventProposals', eventId);
     const snap = await getDoc(ref);
     if (!snap.exists()) {
       currentOp = OperationType.CREATE;
-      diag = `exists=false uid=${uid ? 'yes' : 'no'}`;
       if (fallbackProposal && uid) {
         const merged: EventProposal = {
           ...fallbackProposal,
@@ -957,58 +954,10 @@ export async function syncAdminPromoEventUpdate(
           directCreatorRole: 'admin',
           ...(updates.clearCancelledAt ? { cancelledAt: undefined } : {}),
         };
-        const payload = sanitizeEventProposalPayload(merged, uid);
-        const requiredKeys = [
-          'id', 'venueId', 'venueName', 'venueNeighborhood', 'title', 'date',
-          'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
-          'baseCachetARS', 'slots', 'rider', 'status', 'eventCode',
-          'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp',
-        ];
-        const allowedKeys = new Set([
-          'id', 'venueId', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
-          'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
-          'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
-          'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
-          'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
-          'youtubeUrl', 'spotifyUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
-          'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
-          'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
-          'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
-          'cancelledAt', 'cancellationPolicy', 'mpEscrowCustody', 'postShowConfirmation', 'barInvoices',
-          'lastActionAt', 'lastActionSummary', 'lastActionActor',
-          'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp',
-        ]);
-        const missing = requiredKeys.filter((k) => !(k in payload));
-        const extra = Object.keys(payload).filter((k) => !allowedKeys.has(k));
-        const badFields: string[] = [];
-        if (!/^[a-zA-Z0-9_\-]{2,128}$/.test(String(payload.id || ''))) badFields.push('id');
-        if (!/^[a-zA-Z0-9_\-]{2,128}$/.test(String(payload.venueId || ''))) badFields.push('venueId');
-        if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(payload.date || ''))) badFields.push('date');
-        if (typeof payload.venueName !== 'string' || payload.venueName.length < 1 || payload.venueName.length > 140) badFields.push('venueName');
-        if (typeof payload.title !== 'string' || payload.title.length < 1 || payload.title.length > 160) badFields.push('title');
-        if (typeof payload.startTime !== 'string' || payload.startTime.length < 4 || payload.startTime.length > 10) badFields.push('startTime');
-        if (typeof payload.endTime !== 'string' || payload.endTime.length < 4 || payload.endTime.length > 10) badFields.push('endTime');
-        if (typeof payload.eventCode !== 'string' || payload.eventCode.length < 3 || payload.eventCode.length > 40) badFields.push('eventCode');
-        if (typeof payload.createdAt !== 'string' || payload.createdAt.length < 4 || payload.createdAt.length > 60) badFields.push('createdAt');
-        if (!Array.isArray(payload.slots) || payload.slots.length < 1 || payload.slots.length > 20) badFields.push('slots');
-        if (!payload.rider || typeof payload.rider !== 'object') badFields.push('rider');
-        if (payload.publicEntryMode !== undefined && !['paga', 'gratuita', 'a_la_gorra'].includes(payload.publicEntryMode)) badFields.push('entryMode');
-        if (payload.originType !== undefined && !['bar', 'musico'].includes(payload.originType)) badFields.push('originType');
-        let tokInfo = 'tok=na';
-        try {
-          const tok = await auth.currentUser?.getIdTokenResult();
-          const c = tok?.claims || {};
-          tokInfo = `tokEmail=${typeof c.email === 'string'} tokAdmin=${isAdminEmail(typeof c.email === 'string' ? c.email : '')} tokVer=${c.email_verified === true}`;
-        } catch {
-          tokInfo = 'tok=err';
-        }
-        const uidMatch = payload.ownerUid === auth.currentUser?.uid;
-        diag = `exists=false ${tokInfo} uidMatch=${uidMatch} miss=[${missing.join(',')}] ext=[${extra.join(',')}] bad=[${badFields.join(',')}]`;
-        await setDoc(ref, payload);
+        await setDoc(ref, sanitizeEventProposalPayload(merged, uid));
       }
       return;
     }
-    const existingData = snap.data() || {};
     currentOp = OperationType.UPDATE;
     const { clearCancelledAt, ...fields } = updates;
     const safeDate =
@@ -1047,28 +996,9 @@ export async function syncAdminPromoEventUpdate(
         : {}),
       updatedAtTimestamp: serverTimestamp(),
     });
-    const allowedExistingKeys = new Set([
-      'id', 'venueId', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
-      'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
-      'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
-      'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
-      'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
-      'youtubeUrl', 'spotifyUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
-      'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
-      'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
-      'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
-      'cancelledAt', 'cancellationPolicy', 'mpEscrowCustody', 'postShowConfirmation', 'barInvoices',
-      'lastActionAt', 'lastActionSummary', 'lastActionActor',
-      'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp',
-    ]);
-    const extraKeys = Object.keys(existingData).filter((k) => !allowedExistingKeys.has(k));
-    const sameOwner = uid ? existingData.ownerUid === uid : false;
-    diag = `exists=true isPromo=${String(existingData.isPromoOnly)} sameOwner=${String(sameOwner)} role=${String(existingData.directCreatorRole)} status=${String(existingData.status)} vis=${String(existingData.visibility)} createdTs=${Boolean(existingData.createdAtTimestamp)} cachet=${String(existingData.cachetType)}:${String(existingData.baseCachetARS)} extra=[${extraKeys.join(',')}]`;
     await updateDoc(ref, patch);
   } catch (error) {
-    const rawMsg = error instanceof Error ? error.message : String(error);
-    const enrichedError = diag ? new Error(`${rawMsg} | ${diag}`) : error;
-    handleFirestoreError(enrichedError, currentOp, path);
+    handleFirestoreError(error, currentOp, path);
   }
 }
 
@@ -1745,6 +1675,29 @@ export interface CloudSubscriptionsCallbacks {
   onError?: (error: unknown, path: string) => void;
 }
 
+export function subscribeToPublicPromoEvents(
+  onPromoEvents: (events: EventProposal[]) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  const promoQuery = query(
+    collection(db, 'eventProposals'),
+    where('visibility', '==', 'public'),
+    where('isPromoOnly', '==', true),
+    where('status', '==', 'publicada'),
+    limit(200)
+  );
+  return onSnapshot(
+    promoQuery,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as EventProposal);
+      onPromoEvents(items);
+    },
+    (error) => {
+      onError?.(error);
+    }
+  );
+}
+
 export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): () => void {
   const unsubs: Unsubscribe[] = [];
   const handleSnapshotError = (error: unknown, path: string) => {
@@ -1775,13 +1728,16 @@ export function subscribeToCloudState(callbacks: CloudSubscriptionsCallbacks): (
     )
   );
 
-  // 2. Event Proposals (visibility == 'public')
+  // 2. Event Proposals (visibility == 'public'; preserve all diffusion/isPromoOnly docs)
   unsubs.push(
     onSnapshot(
       query(collection(db, 'eventProposals'), where('visibility', '==', 'public')),
       (snap) => {
         const items = snap.docs
-          .filter((d) => !isPreBlankSlateDoc(d.data()))
+          .filter((d) => {
+            const data = d.data();
+            return data?.isPromoOnly === true || !isPreBlankSlateDoc(data);
+          })
           .map((d) => d.data() as EventProposal);
         callbacks.onEventProposals(items);
       },
