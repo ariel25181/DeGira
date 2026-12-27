@@ -16,10 +16,12 @@ import {
 } from 'firebase/firestore';
 import { computeTransactionalCapacityPatch } from '../utils/capacityLogic.ts';
 import {
+  auth,
   db,
   OperationType,
   handleFirestoreError,
 } from '../lib/firebase.ts';
+import { isAdminEmail } from '../config/platformConfig.ts';
 import {
   VenueProfile,
   EventProposal,
@@ -956,7 +958,52 @@ export async function syncAdminPromoEventUpdate(
           ...(updates.clearCancelledAt ? { cancelledAt: undefined } : {}),
         };
         const payload = sanitizeEventProposalPayload(merged, uid);
-        diag = `exists=false role=${String(payload.directCreatorRole)} promo=${String(payload.isPromoOnly)} status=${String(payload.status)} cap=${String(payload.totalCapacity)}/${String(payload.remainingCapacity)} cachet=${String(payload.cachetType)}:${String(payload.baseCachetARS)}`;
+        const requiredKeys = [
+          'id', 'venueId', 'venueName', 'venueNeighborhood', 'title', 'date',
+          'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
+          'baseCachetARS', 'slots', 'rider', 'status', 'eventCode',
+          'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp',
+        ];
+        const allowedKeys = new Set([
+          'id', 'venueId', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
+          'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
+          'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
+          'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
+          'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
+          'youtubeUrl', 'spotifyUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
+          'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
+          'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
+          'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
+          'cancelledAt', 'cancellationPolicy', 'mpEscrowCustody', 'postShowConfirmation', 'barInvoices',
+          'lastActionAt', 'lastActionSummary', 'lastActionActor',
+          'visibility', 'ownerUid', 'createdAt', 'createdAtTimestamp', 'updatedAtTimestamp',
+        ]);
+        const missing = requiredKeys.filter((k) => !(k in payload));
+        const extra = Object.keys(payload).filter((k) => !allowedKeys.has(k));
+        const badFields: string[] = [];
+        if (!/^[a-zA-Z0-9_\-]{2,128}$/.test(String(payload.id || ''))) badFields.push('id');
+        if (!/^[a-zA-Z0-9_\-]{2,128}$/.test(String(payload.venueId || ''))) badFields.push('venueId');
+        if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(payload.date || ''))) badFields.push('date');
+        if (typeof payload.venueName !== 'string' || payload.venueName.length < 1 || payload.venueName.length > 140) badFields.push('venueName');
+        if (typeof payload.title !== 'string' || payload.title.length < 1 || payload.title.length > 160) badFields.push('title');
+        if (typeof payload.startTime !== 'string' || payload.startTime.length < 4 || payload.startTime.length > 10) badFields.push('startTime');
+        if (typeof payload.endTime !== 'string' || payload.endTime.length < 4 || payload.endTime.length > 10) badFields.push('endTime');
+        if (typeof payload.eventCode !== 'string' || payload.eventCode.length < 3 || payload.eventCode.length > 40) badFields.push('eventCode');
+        if (typeof payload.createdAt !== 'string' || payload.createdAt.length < 4 || payload.createdAt.length > 60) badFields.push('createdAt');
+        if (!Array.isArray(payload.slots) || payload.slots.length < 1 || payload.slots.length > 20) badFields.push('slots');
+        if (!payload.rider || typeof payload.rider !== 'object') badFields.push('rider');
+        if (payload.publicEntryMode !== undefined && !['paga', 'gratuita', 'a_la_gorra'].includes(payload.publicEntryMode)) badFields.push('entryMode');
+        if (payload.originType !== undefined && !['bar', 'musico'].includes(payload.originType)) badFields.push('originType');
+        let tokInfo = 'tok=na';
+        try {
+          const tok = await auth.currentUser?.getIdTokenResult();
+          const c = tok?.claims || {};
+          tokInfo = `tokEmail=${typeof c.email === 'string'} tokAdmin=${isAdminEmail(typeof c.email === 'string' ? c.email : '')} tokVer=${c.email_verified === true}`;
+        } catch {
+          tokInfo = 'tok=err';
+        }
+        const uidMatch = payload.ownerUid === auth.currentUser?.uid;
+        diag = `exists=false ${tokInfo} uidMatch=${uidMatch} miss=[${missing.join(',')}] ext=[${extra.join(',')}] bad=[${badFields.join(',')}]`;
         await setDoc(ref, payload);
       }
       return;
