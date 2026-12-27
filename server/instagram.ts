@@ -5,8 +5,28 @@ const DEFAULT_INSTAGRAM_HANDLE = 'degiraoficial';
 const DEFAULT_GRAPH_VERSION = 'v21.0';
 const MAX_CAPTION_LENGTH = 2200;
 const MAX_IMAGE_URL_LENGTH = 1000;
-const MAX_PUBLISH_PER_24H = 25;
+const MAX_WEBHOOK_URL_LENGTH = 1000;
+const MAX_META_PUBLISH_PER_24H = 25;
+const MAX_WEBHOOK_PUBLISH_PER_24H = 120;
+const MAX_AUTO_PUBLISH_PER_USER_PER_24H = 10;
+const MAX_DEDUP_EVENT_IDS = 2000;
 const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
+const OUTBOUND_TIMEOUT_MS = 12000;
+
+const ALLOWED_WEBHOOK_HOST_SUFFIXES = [
+  '.make.com',
+  '.integromat.com',
+  '.zapier.com',
+  '.n8n.cloud',
+  '.pipedream.net',
+];
+
+const ALLOWED_WEBHOOK_EXACT_HOSTS = new Set([
+  'hooks.zapier.com',
+]);
+
+export type InstagramProvider = 'webhook' | 'meta' | 'none';
+export type InstagramTriggerSource = 'manual' | 'initial_batch' | 'new_event';
 
 export class InstagramHttpError extends Error {
   statusCode: number;
@@ -20,12 +40,33 @@ export class InstagramHttpError extends Error {
 
 export interface InstagramPublicStatus {
   configured: boolean;
+  provider: InstagramProvider;
+  webhookConfigured: boolean;
+  metaConfigured: boolean;
   handle: string;
   graphApiVersion: string;
   mode: 'live' | 'manual_ready';
 }
 
-export interface PublishInstagramInput {
+export interface InstagramEventMetadata {
+  eventId?: unknown;
+  title?: unknown;
+  date?: unknown;
+  startTime?: unknown;
+  endTime?: unknown;
+  venueName?: unknown;
+  venueNeighborhood?: unknown;
+  venueAddress?: unknown;
+  lineup?: unknown;
+  genres?: unknown;
+  youtubeUrl?: unknown;
+  spotifyUrl?: unknown;
+  promoNote?: unknown;
+  contributorName?: unknown;
+  trigger?: unknown;
+}
+
+export interface PublishInstagramInput extends InstagramEventMetadata {
   imageUrl: unknown;
   caption: unknown;
   bearerToken?: string;
@@ -34,10 +75,12 @@ export interface PublishInstagramInput {
 
 export interface PublishInstagramResult {
   ok: true;
+  provider: 'webhook' | 'meta';
   mediaId: string;
   creationId: string;
   permalink?: string;
   handle: string;
+  duplicate?: boolean;
 }
 
 function cleanEnv(value: string | undefined): string {
@@ -59,22 +102,87 @@ function resolveGraphVersion(raw: string): string {
   return /^v\d{2}\.\d$/.test(trimmed) ? trimmed : DEFAULT_GRAPH_VERSION;
 }
 
+function sanitizeText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\0/g, '').trim().slice(0, maxLen);
+}
+
+function isPrivateOrLocalHost(host: string): boolean {
+  return (
+    !host ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host === 'metadata.google.internal' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^169\.254\./.test(host)
+  );
+}
+
+export function validateWebhookUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_WEBHOOK_URL_LENGTH) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (isPrivateOrLocalHost(host)) return null;
+  const allowedHost =
+    ALLOWED_WEBHOOK_EXACT_HOSTS.has(host) ||
+    ALLOWED_WEBHOOK_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  if (!allowedHost) return null;
+  return parsed.toString();
+}
+
 export function resolveInstagramConfig(env: NodeJS.ProcessEnv = process.env): {
   configured: boolean;
+  provider: InstagramProvider;
+  webhookConfigured: boolean;
+  webhookUrl: string;
+  webhookSecret: string;
+  metaConfigured: boolean;
   igUserId: string;
   accessToken: string;
   handle: string;
   graphApiVersion: string;
 } {
+  const webhookUrlRaw = cleanEnv(env.INSTAGRAM_WEBHOOK_URL);
+  const validatedWebhookUrl = validateWebhookUrl(webhookUrlRaw);
+  const webhookSecret = cleanEnv(env.INSTAGRAM_WEBHOOK_SECRET);
+
   const igUserId = cleanEnv(env.INSTAGRAM_BUSINESS_ACCOUNT_ID);
   const accessToken = cleanEnv(env.INSTAGRAM_ACCESS_TOKEN);
   const handle = sanitizeHandle(cleanEnv(env.INSTAGRAM_HANDLE) || DEFAULT_INSTAGRAM_HANDLE);
   const graphApiVersion = resolveGraphVersion(cleanEnv(env.META_GRAPH_API_VERSION));
+
   const validUserId = /^\d{5,30}$/.test(igUserId);
   const validToken = accessToken.length >= 20 && !/\s/.test(accessToken);
 
+  const webhookConfigured = Boolean(validatedWebhookUrl);
+  const metaConfigured = validUserId && validToken;
+  const provider: InstagramProvider = webhookConfigured
+    ? 'webhook'
+    : metaConfigured
+    ? 'meta'
+    : 'none';
+
   return {
-    configured: validUserId && validToken,
+    configured: provider !== 'none',
+    provider,
+    webhookConfigured,
+    webhookUrl: validatedWebhookUrl || '',
+    webhookSecret,
+    metaConfigured,
     igUserId: validUserId ? igUserId : '',
     accessToken: validToken ? accessToken : '',
     handle,
@@ -88,6 +196,9 @@ export function getInstagramPublicStatus(
   const cfg = resolveInstagramConfig(env);
   return {
     configured: cfg.configured,
+    provider: cfg.provider,
+    webhookConfigured: cfg.webhookConfigured,
+    metaConfigured: cfg.metaConfigured,
     handle: cfg.handle,
     graphApiVersion: cfg.graphApiVersion,
     mode: cfg.configured ? 'live' : 'manual_ready',
@@ -153,23 +264,24 @@ export function validatePublicHttpsImageUrl(raw: unknown): string {
     throw new InstagramHttpError('Instagram requiere una imagen pública con protocolo https://.', 400);
   }
   const host = parsed.hostname.toLowerCase();
-  if (
-    !host ||
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host === '0.0.0.0' ||
-    host === '::1' ||
-    host === 'metadata.google.internal' ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^169\.254\./.test(host)
-  ) {
+  if (isPrivateOrLocalHost(host)) {
     throw new InstagramHttpError('La URL de la imagen no puede apuntar a direcciones privadas o locales.', 400);
   }
   return parsed.toString();
+}
+
+function sanitizeOptionalPublicUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_IMAGE_URL_LENGTH) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (isPrivateOrLocalHost(parsed.hostname.toLowerCase())) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
 }
 
 export function validateInstagramCaption(raw: unknown): string {
@@ -189,55 +301,131 @@ export function validateInstagramCaption(raw: unknown): string {
   return trimmed;
 }
 
-const publishTimestamps: number[] = [];
+function sanitizeTrigger(raw: unknown, fallback: InstagramTriggerSource): InstagramTriggerSource {
+  if (raw === 'initial_batch' || raw === 'new_event' || raw === 'manual') return raw;
+  return fallback;
+}
 
-function checkAndRecordRateLimit(nowMs: number = Date.now()): void {
-  while (publishTimestamps.length > 0 && nowMs - publishTimestamps[0] > WINDOW_24H_MS) {
-    publishTimestamps.shift();
+function sanitizeEventId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!/^[a-zA-Z0-9_-]{3,100}$/.test(trimmed)) return '';
+  return trimmed;
+}
+
+const metaPublishTimestamps: number[] = [];
+const webhookPublishTimestamps: number[] = [];
+const autoPublishByUserTimestamps = new Map<string, number[]>();
+const autoSentEventIds = new Set<string>();
+
+function pruneTimestamps(list: number[], nowMs: number): void {
+  while (list.length > 0 && nowMs - list[0] > WINDOW_24H_MS) {
+    list.shift();
   }
-  if (publishTimestamps.length >= MAX_PUBLISH_PER_24H) {
+}
+
+function checkAndRecordGlobalRateLimit(
+  provider: 'webhook' | 'meta',
+  nowMs: number = Date.now()
+): void {
+  const list = provider === 'webhook' ? webhookPublishTimestamps : metaPublishTimestamps;
+  const max = provider === 'webhook' ? MAX_WEBHOOK_PUBLISH_PER_24H : MAX_META_PUBLISH_PER_24H;
+  pruneTimestamps(list, nowMs);
+  if (list.length >= max) {
     throw new InstagramHttpError(
-      `Se alcanzó el límite de seguridad (${MAX_PUBLISH_PER_24H} publicaciones cada 24 hs).`,
+      `Se alcanzó el límite de seguridad (${max} envíos cada 24 hs).`,
       429
     );
   }
-  publishTimestamps.push(nowMs);
+  list.push(nowMs);
 }
 
-export async function publishToInstagramOnServer(
-  input: PublishInstagramInput,
-  fetchImpl: typeof fetch = fetch,
-  env: NodeJS.ProcessEnv = process.env
+function checkAndRecordUserAutoLimit(userKey: string, isAdmin: boolean, nowMs: number = Date.now()): void {
+  if (isAdmin) return;
+  const list = autoPublishByUserTimestamps.get(userKey) || [];
+  pruneTimestamps(list, nowMs);
+  if (list.length >= MAX_AUTO_PUBLISH_PER_USER_PER_24H) {
+    throw new InstagramHttpError(
+      `Se alcanzó el límite automático diario por cuenta (${MAX_AUTO_PUBLISH_PER_USER_PER_24H} publicaciones).`,
+      429
+    );
+  }
+  list.push(nowMs);
+  autoPublishByUserTimestamps.set(userKey, list);
+}
+
+function recordAutoSentEventId(eventId: string): void {
+  if (!eventId) return;
+  if (autoSentEventIds.size >= MAX_DEDUP_EVENT_IDS) {
+    const first = autoSentEventIds.values().next().value;
+    if (first) autoSentEventIds.delete(first);
+  }
+  autoSentEventIds.add(eventId);
+}
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), OUTBOUND_TIMEOUT_MS);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function dispatchToWebhook(
+  cfg: ReturnType<typeof resolveInstagramConfig>,
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch
 ): Promise<PublishInstagramResult> {
-  const token = typeof input.bearerToken === 'string' ? input.bearerToken.trim() : '';
-  if (!token) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (cfg.webhookSecret) {
+    headers['X-DeGira-Webhook-Secret'] = cfg.webhookSecret;
+  }
+
+  let resp: Response;
+  try {
+    resp = await fetchWithTimeout(fetchImpl, cfg.webhookUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new InstagramHttpError('El webhook de Make/Zapier tardó demasiado en responder.', 504);
+    }
+    throw new InstagramHttpError('No se pudo conectar con el webhook de Make/Zapier.', 502);
+  }
+
+  if (!resp.ok) {
     throw new InstagramHttpError(
-      'Necesitás iniciar sesión con una cuenta Google de administrador para publicar en Instagram.',
-      401
+      `El webhook de Make/Zapier respondió con error (HTTP ${resp.status}). Revisá que el escenario/Zap esté encendido.`,
+      502
     );
   }
 
-  const caller = await verifyFirebaseIdToken(token, fetchImpl, env);
-  if (!caller || !caller.emailVerified || !isAdminEmail(caller.email)) {
-    throw new InstagramHttpError(
-      'Solo los administradores verificados de DeGira pueden publicar automáticamente en @degiraoficial.',
-      403
-    );
-  }
+  const eventId = typeof payload.eventId === 'string' && payload.eventId ? payload.eventId : `wh-${Date.now()}`;
+  return {
+    ok: true,
+    provider: 'webhook',
+    mediaId: eventId,
+    creationId: eventId,
+    handle: cfg.handle,
+  };
+}
 
-  const cfg = resolveInstagramConfig(env);
-  if (!cfg.configured) {
-    throw new InstagramHttpError(
-      'Faltan configurar INSTAGRAM_BUSINESS_ACCOUNT_ID e INSTAGRAM_ACCESS_TOKEN en el servidor. Mientras tanto podés copiar el texto y descargar el flyer.',
-      503
-    );
-  }
-
-  const imageUrl = validatePublicHttpsImageUrl(input.imageUrl);
-  const caption = validateInstagramCaption(input.caption);
-
-  checkAndRecordRateLimit();
-
+async function dispatchToMetaGraph(
+  cfg: ReturnType<typeof resolveInstagramConfig>,
+  imageUrl: string,
+  caption: string,
+  fetchImpl: typeof fetch
+): Promise<PublishInstagramResult> {
   const graphBase = `https://graph.facebook.com/${cfg.graphApiVersion}`;
   const authHeaders = {
     Authorization: `Bearer ${cfg.accessToken}`,
@@ -245,7 +433,7 @@ export async function publishToInstagramOnServer(
   };
 
   // Step 1: Create media container
-  const createResp = await fetchImpl(`${graphBase}/${cfg.igUserId}/media`, {
+  const createResp = await fetchWithTimeout(fetchImpl, `${graphBase}/${cfg.igUserId}/media`, {
     method: 'POST',
     headers: authHeaders,
     body: JSON.stringify({
@@ -265,7 +453,7 @@ export async function publishToInstagramOnServer(
   }
 
   // Step 2: Publish container
-  const publishResp = await fetchImpl(`${graphBase}/${cfg.igUserId}/media_publish`, {
+  const publishResp = await fetchWithTimeout(fetchImpl, `${graphBase}/${cfg.igUserId}/media_publish`, {
     method: 'POST',
     headers: authHeaders,
     body: JSON.stringify({
@@ -286,7 +474,8 @@ export async function publishToInstagramOnServer(
   // Step 3: Best-effort permalink lookup
   let permalink: string | undefined;
   try {
-    const infoResp = await fetchImpl(
+    const infoResp = await fetchWithTimeout(
+      fetchImpl,
       `${graphBase}/${encodeURIComponent(publishData.id)}?fields=permalink`,
       {
         method: 'GET',
@@ -305,9 +494,158 @@ export async function publishToInstagramOnServer(
 
   return {
     ok: true,
+    provider: 'meta',
     mediaId: String(publishData.id),
     creationId: String(createData.id),
     permalink,
     handle: cfg.handle,
   };
+}
+
+function buildWebhookPayload(
+  input: PublishInstagramInput,
+  imageUrl: string,
+  caption: string,
+  handle: string,
+  trigger: InstagramTriggerSource
+): Record<string, unknown> {
+  const genres = Array.isArray(input.genres)
+    ? input.genres
+        .filter((g): g is string => typeof g === 'string')
+        .map((g) => g.trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 8)
+    : [];
+
+  return {
+    eventId: sanitizeEventId(input.eventId),
+    title: sanitizeText(input.title, 180),
+    caption,
+    imageUrl,
+    date: sanitizeText(input.date, 32),
+    startTime: sanitizeText(input.startTime, 16),
+    endTime: sanitizeText(input.endTime, 16),
+    venueName: sanitizeText(input.venueName, 140),
+    venueNeighborhood: sanitizeText(input.venueNeighborhood, 80),
+    venueAddress: sanitizeText(input.venueAddress, 180),
+    lineup: sanitizeText(input.lineup, 280),
+    genres,
+    youtubeUrl: sanitizeOptionalPublicUrl(input.youtubeUrl),
+    spotifyUrl: sanitizeOptionalPublicUrl(input.spotifyUrl),
+    promoNote: sanitizeText(input.promoNote, 400),
+    contributorName: sanitizeText(input.contributorName, 100),
+    handle,
+    source: 'degira',
+    trigger,
+    sentAt: new Date().toISOString(),
+  };
+}
+
+export async function publishToInstagramOnServer(
+  input: PublishInstagramInput,
+  fetchImpl: typeof fetch = fetch,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<PublishInstagramResult> {
+  const token = typeof input.bearerToken === 'string' ? input.bearerToken.trim() : '';
+  if (!token) {
+    throw new InstagramHttpError(
+      'Necesitás iniciar sesión con una cuenta Google de administrador para publicar en Instagram.',
+      401
+    );
+  }
+
+  const caller = await verifyFirebaseIdToken(token, fetchImpl, env);
+  if (!caller || !caller.emailVerified || !isAdminEmail(caller.email)) {
+    throw new InstagramHttpError(
+      'Solo los administradores verificados de DeGira pueden enviar publicaciones a @degiraoficial.',
+      403
+    );
+  }
+
+  const cfg = resolveInstagramConfig(env);
+  if (!cfg.configured || cfg.provider === 'none') {
+    throw new InstagramHttpError(
+      'Falta configurar INSTAGRAM_WEBHOOK_URL (Make.com o Zapier) en Settings → Secrets.',
+      503
+    );
+  }
+
+  const imageUrl = validatePublicHttpsImageUrl(input.imageUrl);
+  const caption = validateInstagramCaption(input.caption);
+  const trigger = sanitizeTrigger(input.trigger, 'manual');
+
+  checkAndRecordGlobalRateLimit(cfg.provider);
+
+  if (cfg.provider === 'webhook') {
+    const payload = buildWebhookPayload(input, imageUrl, caption, cfg.handle, trigger);
+    return dispatchToWebhook(cfg, payload, fetchImpl);
+  }
+
+  return dispatchToMetaGraph(cfg, imageUrl, caption, fetchImpl);
+}
+
+export async function autoPublishNewPromoToInstagramOnServer(
+  input: PublishInstagramInput,
+  fetchImpl: typeof fetch = fetch,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<PublishInstagramResult> {
+  const token = typeof input.bearerToken === 'string' ? input.bearerToken.trim() : '';
+  if (!token) {
+    throw new InstagramHttpError('Iniciá sesión para automatizar la difusión en Instagram.', 401);
+  }
+
+  const caller = await verifyFirebaseIdToken(token, fetchImpl, env);
+  if (!caller || !caller.emailVerified) {
+    throw new InstagramHttpError('Tu cuenta necesita un correo verificado.', 403);
+  }
+
+  const cfg = resolveInstagramConfig(env);
+  if (!cfg.configured || cfg.provider === 'none') {
+    throw new InstagramHttpError(
+      'Webhook de Instagram no configurado en el servidor.',
+      503
+    );
+  }
+
+  const eventId = sanitizeEventId(input.eventId);
+  if (!eventId.startsWith('ev-promo-')) {
+    throw new InstagramHttpError('Identificador de publicación de difusión inválido.', 400);
+  }
+
+  if (autoSentEventIds.has(eventId)) {
+    return {
+      ok: true,
+      provider: cfg.provider,
+      mediaId: eventId,
+      creationId: eventId,
+      handle: cfg.handle,
+      duplicate: true,
+    };
+  }
+
+  const callerIsAdmin = isAdminEmail(caller.email);
+  if (cfg.provider === 'meta' && !callerIsAdmin) {
+    throw new InstagramHttpError(
+      'La publicación directa por Meta está reservada para administradores.',
+      403
+    );
+  }
+
+  const imageUrl = validatePublicHttpsImageUrl(input.imageUrl);
+  const caption = validateInstagramCaption(input.caption);
+
+  checkAndRecordUserAutoLimit(caller.email.toLowerCase(), callerIsAdmin);
+  checkAndRecordGlobalRateLimit(cfg.provider);
+
+  const result =
+    cfg.provider === 'webhook'
+      ? await dispatchToWebhook(
+          cfg,
+          buildWebhookPayload(input, imageUrl, caption, cfg.handle, 'new_event'),
+          fetchImpl
+        )
+      : await dispatchToMetaGraph(cfg, imageUrl, caption, fetchImpl);
+
+  recordAutoSentEventId(eventId);
+  return result;
 }

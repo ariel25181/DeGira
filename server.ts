@@ -37,6 +37,7 @@ import {
   sendEmailOnServer,
 } from './server/email.ts';
 import {
+  autoPublishNewPromoToInstagramOnServer,
   getInstagramPublicStatus,
   InstagramHttpError,
   isSameOriginInstagramRequest,
@@ -535,10 +536,32 @@ app.post('/api/dev/github-push', async (req, res) => {
   }
 });
 
-// Server-side Instagram Graph API integration for @degiraoficial
+// Server-side Instagram integration (Make.com / Zapier webhook or Meta Graph API) for @degiraoficial
 app.get('/api/instagram/status', (_req, res) => {
   res.json(getInstagramPublicStatus());
 });
+
+function extractInstagramEventInput(body: Record<string, unknown>) {
+  return {
+    eventId: body.eventId,
+    title: body.title,
+    imageUrl: body.imageUrl,
+    caption: body.caption,
+    date: body.date,
+    startTime: body.startTime,
+    endTime: body.endTime,
+    venueName: body.venueName,
+    venueNeighborhood: body.venueNeighborhood,
+    venueAddress: body.venueAddress,
+    lineup: body.lineup,
+    genres: body.genres,
+    youtubeUrl: body.youtubeUrl,
+    spotifyUrl: body.spotifyUrl,
+    promoNote: body.promoNote,
+    contributorName: body.contributorName,
+    trigger: body.trigger,
+  };
+}
 
 app.post('/api/instagram/publish', async (req, res) => {
   if (!isSameOriginInstagramRequest(req.headers)) {
@@ -559,12 +582,11 @@ app.post('/api/instagram/publish', async (req, res) => {
     req.socket.remoteAddress ||
     'unknown';
 
-  const { imageUrl, caption } = req.body || {};
+  const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
 
   try {
     const result = await publishToInstagramOnServer({
-      imageUrl,
-      caption,
+      ...extractInstagramEventInput(body),
       bearerToken,
       clientIp,
     });
@@ -579,6 +601,48 @@ app.post('/api/instagram/publish', async (req, res) => {
     res.status(status).json({
       ok: false,
       error: err?.message || 'No se pudo publicar en Instagram.',
+    });
+  }
+});
+
+app.post('/api/instagram/auto-publish', async (req, res) => {
+  if (!isSameOriginInstagramRequest(req.headers)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Solicitud automática bloqueada por validación de origen.',
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const clientIp =
+    String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+
+  const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+
+  try {
+    const result = await autoPublishNewPromoToInstagramOnServer({
+      ...extractInstagramEventInput(body),
+      bearerToken,
+      clientIp,
+    });
+    res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof InstagramHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    res.status(status).json({
+      ok: false,
+      error: err?.message || 'No se pudo enviar la publicación automática a Instagram.',
     });
   }
 });

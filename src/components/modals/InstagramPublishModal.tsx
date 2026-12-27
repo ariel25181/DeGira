@@ -17,9 +17,12 @@ import { useApp } from '../../context/AppContext.tsx';
 import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   buildInstagramCaption,
+  buildInstagramEventPayload,
   downloadDataUrl,
+  fetchInstagramStatus,
   INSTAGRAM_HANDLE,
   INSTAGRAM_PROFILE_URL,
+  type InstagramStatusResponse,
   markInstagramEventPublished,
   renderInstagramFlyerDataUrl,
 } from '../../utils/instagramShare.ts';
@@ -27,13 +30,6 @@ import {
 interface InstagramPublishModalProps {
   event: EventProposal | null;
   onClose: () => void;
-}
-
-interface InstagramStatusResponse {
-  configured: boolean;
-  handle: string;
-  graphApiVersion: string;
-  mode: 'live' | 'manual_ready';
 }
 
 export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
@@ -77,23 +73,11 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         if (!cancelled) setIsRenderingFlyer(false);
       });
 
-    fetch('/api/instagram/status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled && data && typeof data.configured === 'boolean') {
-          setStatus(data as InstagramStatusResponse);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStatus({
-            configured: false,
-            handle: INSTAGRAM_HANDLE,
-            graphApiVersion: 'v21.0',
-            mode: 'manual_ready',
-          });
-        }
-      });
+    fetchInstagramStatus().then((data) => {
+      if (!cancelled) {
+        setStatus(data);
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -168,10 +152,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
           'X-Requested-With': 'degira-instagram',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({
-          imageUrl: event.venuePhoto,
-          caption,
-        }),
+        body: JSON.stringify(buildInstagramEventPayload(event, caption, 'manual')),
       });
       const data = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -347,7 +328,11 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                       : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                   }`}
                 >
-                  {status?.configured ? 'Conectado' : 'Pendiente Meta'}
+                  {status?.provider === 'webhook'
+                    ? 'Make / Zapier'
+                    : status?.configured
+                    ? 'Conectado'
+                    : 'Pendiente webhook'}
                 </span>
               </div>
 
@@ -365,18 +350,24 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
-                    <span>{isPublishing ? 'Publicando…' : `Publicar ahora en @${activeHandle}`}</span>
+                    <span>
+                      {isPublishing
+                        ? 'Enviando…'
+                        : status.provider === 'webhook'
+                        ? `Enviar a @${activeHandle} (Make/Zapier)`
+                        : `Publicar ahora en @${activeHandle}`}
+                    </span>
                   </button>
                 ) : (
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    La publicación automática en @{activeHandle} está reservada para administradores de DeGira. Podés descargar el flyer y copiar el texto para compartirlo en tu cuenta.
+                    El envío manual a @{activeHandle} está reservado para administradores de DeGira. Podés descargar el flyer y copiar el texto para compartirlo en tu cuenta.
                   </p>
                 )
               ) : (
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Para activar la publicación automática hace falta configurar en el servidor{' '}
-                  <strong className="text-slate-200">INSTAGRAM_BUSINESS_ACCOUNT_ID</strong> e{' '}
-                  <strong className="text-slate-200">INSTAGRAM_ACCESS_TOKEN</strong> (cuenta Business vinculada a Meta). Mientras tanto ya podés descargar el flyer y copiar el texto.
+                  Para publicar automático sin pelear con Meta Developers, cargá{' '}
+                  <strong className="text-slate-200">INSTAGRAM_WEBHOOK_URL</strong> (de Make.com o Zapier) en{' '}
+                  <strong className="text-slate-200">Settings → Secrets</strong>. Mientras tanto ya podés descargar el flyer y copiar el texto.
                 </p>
               )}
 

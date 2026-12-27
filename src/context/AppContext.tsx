@@ -80,6 +80,7 @@ import {
 } from '../utils/bookingLogic.ts';
 import { getEventAgreedCachetTotal } from '../utils/eventHierarchy.ts';
 import { formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts';
+import { autoPublishPromoEventToWebhook } from '../utils/instagramShare.ts';
 import {
   applyPaymentConfirmationToEvent,
   restoreCapacityOnReservationRelease,
@@ -4748,6 +4749,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     eventProposalsRef.current = nextEvents;
     setEventProposals(nextEvents);
     syncEventProposalCreate(newPromo, firebaseUser.uid).catch(() => setCloudSyncStatus('error'));
+    if (status === 'publicada') {
+      void autoPublishPromoEventToWebhook(newPromo, getAuthIdToken);
+    }
 
     return {
       ok: true,

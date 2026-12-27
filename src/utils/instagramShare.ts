@@ -317,3 +317,125 @@ export function markInstagramEventPublished(eventId: string): string[] {
   }
   return next;
 }
+
+export interface InstagramStatusResponse {
+  configured: boolean;
+  provider?: 'webhook' | 'meta' | 'none';
+  webhookConfigured?: boolean;
+  metaConfigured?: boolean;
+  handle: string;
+  graphApiVersion: string;
+  mode: 'live' | 'manual_ready';
+}
+
+export interface InstagramPublishPayload {
+  eventId: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  venueName: string;
+  venueNeighborhood: string;
+  venueAddress: string;
+  lineup: string;
+  genres: string[];
+  youtubeUrl?: string;
+  spotifyUrl?: string;
+  promoNote?: string;
+  contributorName: string;
+  trigger: 'manual' | 'initial_batch' | 'new_event';
+}
+
+export function buildInstagramEventPayload(
+  event: EventProposal,
+  captionOverride?: string,
+  trigger: InstagramPublishPayload['trigger'] = 'manual'
+): InstagramPublishPayload {
+  return {
+    eventId: event.id,
+    title: event.title,
+    caption: captionOverride ?? buildInstagramCaption(event),
+    imageUrl: resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO),
+    date: event.date || '',
+    startTime: event.startTime || '',
+    endTime: event.endTime || '',
+    venueName: event.venueName || '',
+    venueNeighborhood: event.venueNeighborhood || '',
+    venueAddress: event.venueAddress || '',
+    lineup: event.directLineupDescription || '',
+    genres: Array.isArray(event.targetGenres) ? event.targetGenres : [],
+    youtubeUrl: event.youtubeUrl,
+    spotifyUrl: event.spotifyUrl,
+    promoNote: event.promoNote,
+    contributorName: resolvePromoContributorName(event),
+    trigger,
+  };
+}
+
+export async function fetchInstagramStatus(): Promise<InstagramStatusResponse> {
+  try {
+    const resp = await fetch('/api/instagram/status');
+    if (resp.ok) {
+      const data = (await resp.json()) as Partial<InstagramStatusResponse>;
+      if (typeof data.configured === 'boolean') {
+        return {
+          configured: data.configured,
+          provider: data.provider || (data.configured ? 'meta' : 'none'),
+          webhookConfigured: Boolean(data.webhookConfigured),
+          metaConfigured: Boolean(data.metaConfigured),
+          handle: data.handle || INSTAGRAM_HANDLE,
+          graphApiVersion: data.graphApiVersion || 'v21.0',
+          mode: data.configured ? 'live' : 'manual_ready',
+        };
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  return {
+    configured: false,
+    provider: 'none',
+    webhookConfigured: false,
+    metaConfigured: false,
+    handle: INSTAGRAM_HANDLE,
+    graphApiVersion: 'v21.0',
+    mode: 'manual_ready',
+  };
+}
+
+export async function autoPublishPromoEventToWebhook(
+  event: EventProposal,
+  getIdToken: () => Promise<string | null>
+): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const status = await fetchInstagramStatus();
+    if (!status.configured) {
+      return { sent: false, reason: 'not_configured' };
+    }
+    const idToken = await getIdToken();
+    if (!idToken) {
+      return { sent: false, reason: 'no_auth_token' };
+    }
+    const payload = buildInstagramEventPayload(event, undefined, 'new_event');
+    const resp = await fetch('/api/instagram/auto-publish', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'degira-instagram',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!resp.ok || !data.ok) {
+      return { sent: false, reason: data.error || 'request_failed' };
+    }
+    markInstagramEventPublished(event.id);
+    return { sent: true };
+  } catch {
+    return { sent: false, reason: 'network_error' };
+  }
+}
+

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -19,6 +19,10 @@ import {
   Play,
   Disc3,
   Instagram,
+  Send,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../../types/index.ts';
@@ -43,6 +47,13 @@ import {
   CalendarClockIllustration,
 } from '../common/ActionIllustrations.tsx';
 import { InstagramPublishModal } from './InstagramPublishModal.tsx';
+import {
+  buildInstagramEventPayload,
+  fetchInstagramStatus,
+  type InstagramStatusResponse,
+  markInstagramEventPublished,
+  readPublishedInstagramIds,
+} from '../../utils/instagramShare.ts';
 
 interface AdminPromoPanelModalProps {
   isOpen: boolean;
@@ -103,6 +114,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     updateAdminPromoEvent,
     setAdminPromoEventStatus,
     deleteAdminPromoEvent,
+    getAuthIdToken,
   } = useApp();
 
   const [panelTab, setPanelTab] = useState<'form' | 'list'>('form');
@@ -135,6 +147,18 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
 
+  // Admin Make/Zapier webhook queue state
+  const [igStatus, setIgStatus] = useState<InstagramStatusResponse | null>(null);
+  const [publishedIgIds, setPublishedIgIds] = useState<string[]>(() => readPublishedInstagramIds());
+  const [isSendingBatch, setIsSendingBatch] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number; failed: number }>({
+    done: 0,
+    total: 0,
+    failed: 0,
+  });
+  const [showWebhookGuide, setShowWebhookGuide] = useState(false);
+  const stopBatchRef = useRef(false);
+
   const promoEvents = useMemo(
     () =>
       eventProposals
@@ -142,6 +166,18 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         .sort((a, b) => (a.date || '').localeCompare(b.date || '')),
     [eventProposals]
   );
+
+  const publishedPromoEvents = useMemo(
+    () => promoEvents.filter((ev) => ev.status === 'publicada'),
+    [promoEvents]
+  );
+
+  const pendingIgEvents = useMemo(
+    () => publishedPromoEvents.filter((ev) => !publishedIgIds.includes(ev.id)),
+    [publishedPromoEvents, publishedIgIds]
+  );
+
+  const sentIgCount = publishedPromoEvents.length - pendingIgEvents.length;
 
   const resetForm = () => {
     setEditingEventId(null);
@@ -171,7 +207,96 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setConfirmDeleteId(null);
     setExpandedSteps({});
     setTouchedSteps({});
-  }, [isOpen]);
+    setPublishedIgIds(readPublishedInstagramIds());
+    stopBatchRef.current = false;
+    if (isAdminUser) {
+      let cancelled = false;
+      fetchInstagramStatus().then((status) => {
+        if (!cancelled) setIgStatus(status);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [isOpen, isAdminUser]);
+
+  const handleSendPendingBatch = async () => {
+    if (!isAdminUser || !igStatus?.configured || isSendingBatch) return;
+    const queue = [...pendingIgEvents];
+    if (queue.length === 0) return;
+
+    const idToken = await getAuthIdToken();
+    if (!idToken) {
+      setFeedback({
+        tone: 'error',
+        text: 'Iniciá sesión con tu cuenta Google de administrador para enviar a Instagram.',
+      });
+      return;
+    }
+
+    stopBatchRef.current = false;
+    setIsSendingBatch(true);
+    setFeedback(null);
+    setBatchProgress({ done: 0, total: queue.length, failed: 0 });
+
+    let done = 0;
+    let failed = 0;
+    let lastError = '';
+    const delayMs = igStatus.provider === 'webhook' ? 650 : 1400;
+
+    for (const ev of queue) {
+      if (stopBatchRef.current) break;
+      try {
+        const resp = await fetch('/api/instagram/publish', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'degira-instagram',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify(buildInstagramEventPayload(ev, undefined, 'initial_batch')),
+        });
+        const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (resp.ok && data.ok) {
+          const nextIds = markInstagramEventPublished(ev.id);
+          setPublishedIgIds(nextIds);
+          done += 1;
+        } else {
+          failed += 1;
+          lastError = data.error || `Error HTTP ${resp.status}`;
+          if (resp.status === 401 || resp.status === 403 || resp.status === 429 || resp.status === 503) {
+            setBatchProgress({ done, total: queue.length, failed });
+            break;
+          }
+        }
+      } catch {
+        failed += 1;
+        lastError = 'Error de conexión con el servidor.';
+      }
+      setBatchProgress({ done, total: queue.length, failed });
+      if (!stopBatchRef.current && done + failed < queue.length) {
+        await new Promise((r) => window.setTimeout(r, delayMs));
+      }
+    }
+
+    setIsSendingBatch(false);
+    if (stopBatchRef.current) {
+      setFeedback({
+        tone: 'ok',
+        text: `Envío pausado: ${done} enviados${failed > 0 ? `, ${failed} fallaron` : ''}. Podés continuar cuando quieras.`,
+      });
+    } else if (failed === 0) {
+      setFeedback({
+        tone: 'ok',
+        text: `¡Listo! Se enviaron ${done} publicaciones a @${igStatus.handle}.`,
+      });
+    } else {
+      setFeedback({
+        tone: 'error',
+        text: `Se enviaron ${done} de ${queue.length}. ${failed} fallaron${lastError ? `: ${lastError}` : '.'}`,
+      });
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -814,6 +939,132 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         ) : (
           /* TAB: LIST OF PROMO EVENTS */
           <div className="p-4 space-y-3 overflow-y-auto flex-1">
+            {isAdminUser && publishedPromoEvents.length > 0 && (
+              <div
+                data-testid="admin-ig-webhook-bar"
+                className="p-3.5 rounded-2xl bg-slate-950/90 border border-pink-500/30 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-pink-500/15 border border-pink-500/35 flex items-center justify-center text-pink-300 shrink-0">
+                      <Instagram className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-white truncate">
+                        Auto-publicación · @{igStatus?.handle || 'degiraoficial'}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {sentIgCount} / {publishedPromoEvents.length} enviadas
+                        {pendingIgEvents.length > 0
+                          ? ` · ${pendingIgEvents.length} pendientes`
+                          : ' · Al día'}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                      igStatus?.configured
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                    }`}
+                  >
+                    {igStatus?.provider === 'webhook'
+                      ? 'Make / Zapier'
+                      : igStatus?.configured
+                      ? 'Meta directo'
+                      : 'Pendiente webhook'}
+                  </span>
+                </div>
+
+                {igStatus?.configured ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isSendingBatch ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopBatchRef.current = true;
+                          }}
+                          className="min-h-[38px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>
+                            Pausar ({batchProgress.done + batchProgress.failed}/{batchProgress.total})
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="admin-ig-send-batch-btn"
+                          onClick={() => void handleSendPendingBatch()}
+                          disabled={pendingIgEvents.length === 0}
+                          className="min-h-[38px] px-4 rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>
+                            {pendingIgEvents.length > 0
+                              ? `Enviar pendientes (${pendingIgEvents.length})`
+                              : 'Todas enviadas'}
+                          </span>
+                        </button>
+                      )}
+                      <span className="text-[10px] text-slate-400">
+                        Cada nueva difusión se enviará automáticamente.
+                      </span>
+                    </div>
+                    {isSendingBatch && batchProgress.total > 0 && (
+                      <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-pink-500 to-amber-400 transition-all duration-300"
+                          style={{
+                            width: `${Math.round(
+                              ((batchProgress.done + batchProgress.failed) / batchProgress.total) * 100
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Cargá <strong className="text-amber-300">INSTAGRAM_WEBHOOK_URL</strong> (de Make.com o Zapier) en{' '}
+                      <strong className="text-white">Settings → Secrets</strong> para enviar las {publishedPromoEvents.length} difusiones y automatizar cada publicación nueva.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowWebhookGuide((v) => !v)}
+                      className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
+                    >
+                      <span>{showWebhookGuide ? 'Ocultar guía rápida' : 'Ver guía rápida Make / Zapier'}</span>
+                      {showWebhookGuide ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {showWebhookGuide && (
+                      <ol className="text-[11px] text-slate-300 bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1.5 list-decimal list-inside leading-relaxed">
+                        <li>
+                          En <strong>Make.com</strong> o <strong>Zapier</strong>, creá un flujo con disparador{' '}
+                          <strong>Webhook (Custom webhook / Catch Hook)</strong> y copiá la URL <code>https://</code>.
+                        </li>
+                        <li>
+                          Agregá el paso <strong>Instagram for Business → Create a Photo Post</strong> conectando{' '}
+                          <strong>@degiraoficial</strong> y mapeá <code>imageUrl</code> (Image URL) y{' '}
+                          <code>caption</code> (Caption).
+                        </li>
+                        <li>
+                          Pegá la URL en <strong>Settings → Secrets</strong> como{' '}
+                          <code>INSTAGRAM_WEBHOOK_URL</code> y encendé el escenario/Zap.
+                        </li>
+                      </ol>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {promoEvents.length === 0 ? (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mx-auto">
@@ -880,6 +1131,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                             >
                               {statusBadge.label}
                             </span>
+                            {publishedIgIds.includes(ev.id) && (
+                              <span className="px-2 py-0.5 rounded-md border text-[10px] font-bold bg-pink-500/15 text-pink-300 border-pink-500/35">
+                                IG enviado
+                              </span>
+                            )}
                           </div>
                           <p className="text-[10px] text-cyan-300/90 font-semibold truncate">
                             Aportado por {contributorName}
@@ -1050,7 +1306,10 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
       <InstagramPublishModal
         event={instagramEvent}
-        onClose={() => setInstagramEvent(null)}
+        onClose={() => {
+          setInstagramEvent(null);
+          setPublishedIgIds(readPublishedInstagramIds());
+        }}
       />
     </div>
   );
