@@ -538,6 +538,9 @@ app.post('/api/dev/github-push', async (req, res) => {
 
 // Server-side Instagram integration (Make.com / Zapier webhook or Meta Graph API) for @degiraoficial
 app.get('/api/instagram/status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.json(getInstagramPublicStatus());
 });
 

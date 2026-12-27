@@ -326,6 +326,7 @@ export interface InstagramStatusResponse {
   handle: string;
   graphApiVersion: string;
   mode: 'live' | 'manual_ready';
+  checkError?: string;
 }
 
 export interface InstagramPublishPayload {
@@ -376,8 +377,25 @@ export function buildInstagramEventPayload(
 
 export async function fetchInstagramStatus(): Promise<InstagramStatusResponse> {
   try {
-    const resp = await fetch('/api/instagram/status');
+    const resp = await fetch(`/api/instagram/status?_t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
     if (resp.ok) {
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          configured: false,
+          provider: 'none',
+          webhookConfigured: false,
+          metaConfigured: false,
+          handle: INSTAGRAM_HANDLE,
+          graphApiVersion: 'v21.0',
+          mode: 'manual_ready',
+          checkError: 'El servidor no respondió JSON. Recargá la página.',
+        };
+      }
       const data = (await resp.json()) as Partial<InstagramStatusResponse>;
       if (typeof data.configured === 'boolean') {
         return {
@@ -391,18 +409,28 @@ export async function fetchInstagramStatus(): Promise<InstagramStatusResponse> {
         };
       }
     }
+    return {
+      configured: false,
+      provider: 'none',
+      webhookConfigured: false,
+      metaConfigured: false,
+      handle: INSTAGRAM_HANDLE,
+      graphApiVersion: 'v21.0',
+      mode: 'manual_ready',
+      checkError: `No se pudo verificar la conexión (HTTP ${resp.status}).`,
+    };
   } catch {
-    // fallback below
+    return {
+      configured: false,
+      provider: 'none',
+      webhookConfigured: false,
+      metaConfigured: false,
+      handle: INSTAGRAM_HANDLE,
+      graphApiVersion: 'v21.0',
+      mode: 'manual_ready',
+      checkError: 'No se pudo consultar el estado del servidor.',
+    };
   }
-  return {
-    configured: false,
-    provider: 'none',
-    webhookConfigured: false,
-    metaConfigured: false,
-    handle: INSTAGRAM_HANDLE,
-    graphApiVersion: 'v21.0',
-    mode: 'manual_ready',
-  };
 }
 
 export async function autoPublishPromoEventToWebhook(

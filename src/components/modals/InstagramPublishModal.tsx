@@ -11,6 +11,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import type { EventProposal } from '../../types/index.ts';
 import { useApp } from '../../context/AppContext.tsx';
@@ -43,6 +44,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
   const [isRenderingFlyer, setIsRenderingFlyer] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<InstagramStatusResponse | null>(null);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishFeedback, setPublishFeedback] = useState<{
     tone: 'success' | 'error';
@@ -73,11 +75,19 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         if (!cancelled) setIsRenderingFlyer(false);
       });
 
-    fetchInstagramStatus().then((data) => {
-      if (!cancelled) {
-        setStatus(data);
-      }
-    });
+    setStatus(null);
+    setIsCheckingStatus(true);
+    fetchInstagramStatus()
+      .then((data) => {
+        if (!cancelled) {
+          setStatus(data);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsCheckingStatus(false);
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -87,6 +97,17 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
   if (!event) return null;
 
   const activeHandle = status?.handle || INSTAGRAM_HANDLE;
+
+  const handleRecheckStatus = async () => {
+    if (isCheckingStatus) return;
+    setIsCheckingStatus(true);
+    try {
+      const data = await fetchInstagramStatus();
+      setStatus(data);
+    } finally {
+      setIsCheckingStatus(false);
+    }
+  };
 
   const handleCopyCaption = async () => {
     try {
@@ -323,20 +344,31 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    status?.configured
+                    isCheckingStatus && !status
+                      ? 'bg-slate-800 text-slate-300 border-slate-700'
+                      : status?.configured
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
                       : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                   }`}
                 >
-                  {status?.provider === 'webhook'
+                  {isCheckingStatus && !status
+                    ? 'Verificando…'
+                    : status?.provider === 'webhook'
                     ? 'Make / Zapier'
                     : status?.configured
                     ? 'Conectado'
+                    : status?.checkError
+                    ? 'Sin respuesta'
                     : 'Pendiente webhook'}
                 </span>
               </div>
 
-              {status?.configured ? (
+              {isCheckingStatus && !status ? (
+                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                  <span>Comprobando conexión con el webhook…</span>
+                </div>
+              ) : status?.configured ? (
                 isAdminUser ? (
                   <button
                     type="button"
@@ -364,11 +396,31 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                   </p>
                 )
               ) : (
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Para publicar automático sin pelear con Meta Developers, cargá{' '}
-                  <strong className="text-slate-200">INSTAGRAM_WEBHOOK_URL</strong> (de Make.com o Zapier) en{' '}
-                  <strong className="text-slate-200">Settings → Secrets</strong>. Mientras tanto ya podés descargar el flyer y copiar el texto.
-                </p>
+                <div className="space-y-2">
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {status?.checkError ? (
+                      <>
+                        {status.checkError}{' '}
+                        Probá actualizar el estado o recargar la página.
+                      </>
+                    ) : (
+                      <>
+                        Para publicar automático sin pelear con Meta Developers, cargá{' '}
+                        <strong className="text-slate-200">INSTAGRAM_WEBHOOK_URL</strong> (de Make.com o Zapier) en{' '}
+                        <strong className="text-slate-200">Settings → Secrets</strong>. Mientras tanto ya podés descargar el flyer y copiar el texto.
+                      </>
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleRecheckStatus()}
+                    disabled={isCheckingStatus}
+                    className="min-h-[34px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+                    <span>Verificar conexión de nuevo</span>
+                  </button>
+                </div>
               )}
 
               {publishFeedback && (
