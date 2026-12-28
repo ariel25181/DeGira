@@ -36,7 +36,7 @@ const CATEGORIES: {
   { id: 'todos', label: 'Todos', icon: Music2 },
   { id: 'favoritos', label: 'Favoritos', icon: Heart },
   { id: 'difusion', label: 'Solo difusión', icon: Megaphone },
-  { id: 'gratis', label: 'Gratis / Gorra', icon: Music },
+  { id: 'gratis', label: 'Gratis', icon: Music },
   { id: 'pagos', label: 'Con entrada', icon: Ticket },
 ];
 

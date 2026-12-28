@@ -7,6 +7,7 @@ import {
 import { getDownloadURL, ref, uploadString } from 'firebase/storage';
 import { storage } from '../lib/firebase.ts';
 import { resolveEventPhotoUrl, DEFAULT_EVENT_PHOTO } from './eventPhoto.ts';
+import { resolveEventEntryType } from './eventEntryType.ts';
 
 export const INSTAGRAM_HANDLE = 'degiraoficial';
 export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
@@ -14,6 +15,7 @@ export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HAND
 export function buildInstagramCaption(event: EventProposal): string {
   const contributor = resolvePromoContributorName(event);
   const contributedDate = resolvePromoContributedDateLabel(event);
+  const entryInfo = resolveEventEntryType(event);
 
   const hashtags = '#DeGira #Recitales #EventosDeMusica';
 
@@ -23,6 +25,7 @@ export function buildInstagramCaption(event: EventProposal): string {
     `📅 ${formatDateBA(event.date)} · ${event.startTime} hs${event.endTime ? ` a ${event.endTime} hs` : ''}`,
     `📍 ${event.venueName}${event.venueNeighborhood ? ` (${event.venueNeighborhood})` : ''}`,
     event.venueAddress ? `🗺️ ${event.venueAddress}` : '',
+    `🎟️ Entrada: ${entryInfo.label}`,
     event.promoNote ? `\nℹ️ ${event.promoNote}` : '',
     `\n📢 Solo difusión · Aportado por ${contributor}${contributedDate ? ` (${contributedDate})` : ''}`,
     `🔗 Más fechas, YouTube y Spotify en el link de la bio · @${INSTAGRAM_HANDLE}`,
@@ -177,6 +180,31 @@ export async function renderInstagramFlyerDataUrl(
   vig.addColorStop(1, 'rgba(2, 6, 23, 0.96)');
   ctx.fillStyle = vig;
   ctx.fillRect(photoX, photoY, photoW, photoH);
+
+  // Overlaid entry type pill at top-right of photo (GRATIS / CON ENTRADA / CONSULTAR)
+  const entryInfo = resolveEventEntryType(event);
+  const entryBadgeText = entryInfo.shortLabel.toUpperCase();
+  ctx.font = '800 21px system-ui, -apple-system, sans-serif';
+  const entryBadgeW = ctx.measureText(entryBadgeText).width + 40;
+  ctx.fillStyle =
+    entryInfo.type === 'gratis'
+      ? 'rgba(16, 185, 129, 0.96)'
+      : entryInfo.type === 'con_entrada'
+      ? 'rgba(251, 191, 36, 0.96)'
+      : 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle =
+    entryInfo.type === 'gratis'
+      ? 'rgba(110, 231, 183, 0.9)'
+      : entryInfo.type === 'con_entrada'
+      ? 'rgba(253, 230, 138, 0.9)'
+      : 'rgba(148, 163, 184, 0.65)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(photoX + photoW - 28 - entryBadgeW, photoY + 26, entryBadgeW, 44, 22);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = entryInfo.type === 'sin_confirmar' ? '#e2e8f0' : '#020617';
+  ctx.fillText(entryBadgeText, photoX + photoW - 28 - entryBadgeW + 20, photoY + 55);
 
   // Overlaid Date, Venue/Address, Promo details & Links row inside photo bottom
   const overlayPadX = photoX + 34;

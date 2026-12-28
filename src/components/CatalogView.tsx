@@ -63,6 +63,7 @@ import {
   resolvePromoContributedDateLabel,
   resolvePromoContributorName,
 } from '../utils/promoAttribution.ts';
+import { resolveEventEntryType } from '../utils/eventEntryType.ts';
 
 interface CatalogViewProps {
   onSelectShow?: (show: LiveShowConfirmed) => void;
@@ -342,17 +343,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   };
 
   const filteredPublicEvents = catalogCascade.filteredEvents.filter((ev) => {
-    const ticketPrice = ev.ticketPriceARS ?? 8000;
+    const entryInfo = resolveEventEntryType(ev);
     if ((activeCategory === 'favoritos' || onlyFavoritesToggle) && !favoriteEventIds.includes(ev.id)) {
       return false;
     }
     if (activeCategory === 'difusion' && !ev.isPromoOnly) return false;
-    if (activeCategory === 'gratis' && (ev.isPromoOnly || ticketPrice !== 0)) return false;
-    if (activeCategory === 'pagos' && (ev.isPromoOnly || ticketPrice === 0)) return false;
+    if (activeCategory === 'gratis' && !entryInfo.isFree) return false;
+    if (activeCategory === 'pagos' && !entryInfo.isPaid) return false;
 
     if (selectedFormat === 'difusion' && !ev.isPromoOnly) return false;
-    if (selectedFormat === 'gratis' && (ev.isPromoOnly || ticketPrice !== 0)) return false;
-    if (selectedFormat === 'pagos' && (ev.isPromoOnly || ticketPrice === 0)) return false;
+    if (selectedFormat === 'gratis' && !entryInfo.isFree) return false;
+    if (selectedFormat === 'pagos' && !entryInfo.isPaid) return false;
     if (selectedFormat === 'con_musica' && !(ev.youtubeUrl || ev.spotifyUrl || (ev.demoLinks && ev.demoLinks.length > 0))) {
       return false;
     }
@@ -425,6 +426,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     selectedNeighborhood !== 'Todos',
     selectedDayPreset !== 'todos',
     Boolean(selectedExactDate),
+    selectedFormat === 'gratis' || selectedFormat === 'pagos',
     onlyFavoritesToggle,
   ].filter(Boolean).length;
 
@@ -434,6 +436,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     const slotLineup = getConfirmedSlotLineup(event.slots);
     const ticketPrice = event.ticketPriceARS ?? 8000;
     const isFreeEvent = ticketPrice === 0;
+    const entryInfo = resolveEventEntryType(event);
     const eventDemoLinks = sanitizeEventDemoLinks(event.demoLinks);
     const isFav = favoriteEventIds.includes(event.id);
     const venueObj = venues.find((v) => v.id === event.venueId);
@@ -481,13 +484,27 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1 max-w-[78%]">
             <div className="flex flex-wrap items-center gap-1">
               {isPromoOnly ? (
-                <span
-                  data-testid={`catalog-promo-badge-${event.id}`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
-                >
-                  <Megaphone className="w-2.5 h-2.5" />
-                  <span>Solo difusión</span>
-                </span>
+                <>
+                  <span
+                    data-testid={`catalog-promo-badge-${event.id}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
+                  >
+                    <Megaphone className="w-2.5 h-2.5" />
+                    <span>Solo difusión</span>
+                  </span>
+                  <span
+                    data-testid={`catalog-entry-badge-${event.id}`}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shadow-sm border ${
+                      entryInfo.type === 'gratis'
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        : entryInfo.type === 'con_entrada'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-950/85 text-slate-200 border-slate-600'
+                    }`}
+                  >
+                    {entryInfo.shortLabel}
+                  </span>
+                </>
               ) : isAgotada ? (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-sm">
                   Agotada
@@ -663,8 +680,24 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
           {/* Line 3: Price + Remaining Seats (hidden for promo-only events) */}
           {isPromoOnly ? (
-            <div className="text-xs text-cyan-300 font-semibold pt-0.5 space-y-0.5">
-              <div>Publicación informativa{event.directEventType ? ` · ${event.directEventType}` : ''}</div>
+            <div className="text-xs font-semibold pt-0.5 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={
+                    entryInfo.type === 'gratis'
+                      ? 'text-emerald-400'
+                      : entryInfo.type === 'con_entrada'
+                      ? 'text-amber-300'
+                      : 'text-slate-300'
+                  }
+                >
+                  {entryInfo.label}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className="text-cyan-300">
+                  Publicación informativa{event.directEventType ? ` · ${event.directEventType}` : ''}
+                </span>
+              </div>
               {event.promoNote && (
                 <p className="text-[11px] text-slate-400 font-normal line-clamp-1">{event.promoNote}</p>
               )}
@@ -1187,6 +1220,26 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
             <div>
               <label
+                htmlFor="catalog-entry-filter-select"
+                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Entrada
+              </label>
+              <select
+                id="catalog-entry-filter-select"
+                data-testid="catalog-entry-filter-select"
+                value={selectedFormat === 'gratis' || selectedFormat === 'pagos' ? selectedFormat : 'todos'}
+                onChange={(e) => setSelectedFormat(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              >
+                <option value="todos">Todas</option>
+                <option value="gratis">Gratis</option>
+                <option value="pagos">Con entrada</option>
+              </select>
+            </div>
+
+            <div>
+              <label
                 htmlFor="catalog-sort-select"
                 className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
               >
@@ -1295,12 +1348,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </section>
           )}
 
-          {/* Section 2: Gratis y a la gorra */}
+          {/* Section 2: Gratis */}
           {freeEvents.length > 0 && (
             <section className="space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg sm:text-xl font-extrabold text-white font-display">
-                  Entrada gratis y a la gorra ({freeEvents.length})
+                  Entrada gratis ({freeEvents.length})
                 </h2>
                 <button
                   type="button"
@@ -1339,7 +1392,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               {activeCategory === 'favoritos'
                 ? `Tus favoritos (${publicEvents.length})`
                 : activeCategory === 'gratis'
-                ? `Shows gratis y a la gorra (${publicEvents.length})`
+                ? `Shows gratis (${publicEvents.length})`
                 : activeCategory === 'pagos'
                 ? `Shows con entrada (${publicEvents.length})`
                 : `Eventos en cartelera (${publicEvents.length})`}
