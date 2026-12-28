@@ -227,6 +227,7 @@ service cloud.firestore {
           'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
           'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
           'youtubeUrl', 'spotifyUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
+          'instagramPublishedAt', 'instagramMediaId', 'instagramPermalink',
           'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
           'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
           'eventCode', 'waitlist', 'cachetPaid', 'cachetPaidAt', 'feedbackSentAt',
@@ -267,6 +268,9 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'promoNote', 400)
         && isOptionalBoundedString(data, 'promoContributorName', 140)
         && isOptionalBoundedString(data, 'promoContributedAt', 60)
+        && isOptionalBoundedString(data, 'instagramPublishedAt', 60)
+        && isOptionalBoundedString(data, 'instagramMediaId', 160)
+        && isOptionalBoundedString(data, 'instagramPermalink', 400)
         && (!('demoLinks' in data) || isBoundedStringList(data.demoLinks, 10))
         && (!('platformFeePercent' in data) || (data.platformFeePercent is number && data.platformFeePercent >= 0 && data.platformFeePercent <= 100))
         && (!('discountsARS' in data) || (data.discountsARS is number && data.discountsARS >= 0))
@@ -725,6 +729,9 @@ service cloud.firestore {
         && (!('promoContributorName' in data) || (data.promoContributorName is string && data.promoContributorName.size() <= 80))
         && (!('waitlist' in data) || data.waitlist.size() == 0)
         && (!('barInvoices' in data) || data.barInvoices.size() == 0)
+        && !('instagramPublishedAt' in data)
+        && !('instagramMediaId' in data)
+        && !('instagramPermalink' in data)
         && data.slots.size() == 1
         && data.createdAtTimestamp == request.time
         && data.updatedAtTimestamp == request.time;
@@ -876,11 +883,20 @@ service cloud.firestore {
             && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada', 'archivado']
             && isUnchangedOptionalField('promoContributorName')
             && isUnchangedOptionalField('promoContributedAt')
+            && (
+              isAdmin()
+              || (
+                isUnchangedOptionalField('instagramPublishedAt')
+                && isUnchangedOptionalField('instagramMediaId')
+                && isUnchangedOptionalField('instagramPermalink')
+              )
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
               'date', 'startTime', 'endTime', 'targetGenres',
               'directEventType', 'directLineupDescription',
               'youtubeUrl', 'spotifyUrl', 'promoNote', 'demoLinks',
+              'instagramPublishedAt', 'instagramMediaId', 'instagramPermalink',
               'slots', 'status', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
             ])

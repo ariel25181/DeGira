@@ -279,6 +279,9 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     promoNote: ev.promoNote ? clampString(ev.promoNote, 400) : undefined,
     promoContributorName: ev.promoContributorName ? clampString(ev.promoContributorName, 140) : undefined,
     promoContributedAt: ev.promoContributedAt ? clampString(ev.promoContributedAt, 60) : undefined,
+    instagramPublishedAt: ev.instagramPublishedAt ? clampString(ev.instagramPublishedAt, 60) : undefined,
+    instagramMediaId: ev.instagramMediaId ? clampString(ev.instagramMediaId, 160) : undefined,
+    instagramPermalink: ev.instagramPermalink ? clampString(ev.instagramPermalink, 400) : undefined,
     demoLinks: ev.demoLinks !== undefined ? clampStringArray(ev.demoLinks, 10, 400) : undefined,
     platformFeePercent:
       ev.platformFeePercent !== undefined ? Math.max(0, Math.min(100, Number(ev.platformFeePercent) || 0)) : undefined,
@@ -926,6 +929,9 @@ export async function syncAdminPromoEventUpdate(
       | 'youtubeUrl'
       | 'spotifyUrl'
       | 'promoNote'
+      | 'instagramPublishedAt'
+      | 'instagramMediaId'
+      | 'instagramPermalink'
       | 'demoLinks'
       | 'slots'
       | 'status'
@@ -979,6 +985,15 @@ export async function syncAdminPromoEventUpdate(
       ...(fields.youtubeUrl !== undefined ? { youtubeUrl: clampString(fields.youtubeUrl, 400) } : {}),
       ...(fields.spotifyUrl !== undefined ? { spotifyUrl: clampString(fields.spotifyUrl, 400) } : {}),
       ...(fields.promoNote !== undefined ? { promoNote: clampString(fields.promoNote, 400) } : {}),
+      ...(fields.instagramPublishedAt !== undefined
+        ? { instagramPublishedAt: clampString(fields.instagramPublishedAt, 60) }
+        : {}),
+      ...(fields.instagramMediaId !== undefined
+        ? { instagramMediaId: clampString(fields.instagramMediaId, 160) }
+        : {}),
+      ...(fields.instagramPermalink !== undefined
+        ? { instagramPermalink: clampString(fields.instagramPermalink, 400) }
+        : {}),
       ...(fields.demoLinks !== undefined ? { demoLinks: clampStringArray(fields.demoLinks, 10, 400) } : {}),
       ...(fields.slots !== undefined ? { slots: sanitizeSlots(fields.slots) } : {}),
       ...(fields.status !== undefined ? { status: fields.status } : {}),

@@ -627,6 +627,7 @@ function extractInstagramEventInput(body: Record<string, unknown>) {
     promoNote: body.promoNote,
     contributorName: body.contributorName,
     trigger: body.trigger,
+    instagramPublishedAt: body.instagramPublishedAt,
   };
 }
 

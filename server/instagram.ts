@@ -64,6 +64,7 @@ export interface InstagramEventMetadata {
   promoNote?: unknown;
   contributorName?: unknown;
   trigger?: unknown;
+  instagramPublishedAt?: unknown;
 }
 
 export interface PublishInstagramInput extends InstagramEventMetadata {
@@ -363,6 +364,22 @@ function recordAutoSentEventId(eventId: string): void {
   autoSentEventIds.add(eventId);
 }
 
+/** Exported for automated unit tests to inspect or reset server-side duplicate tracking. */
+export function hasInstagramEventBeenSent(eventId: string): boolean {
+  const clean = sanitizeEventId(eventId);
+  return Boolean(clean && autoSentEventIds.has(clean));
+}
+
+export function resetInstagramDuplicateCacheForTests(): void {
+  autoSentEventIds.clear();
+  metaPublishTimestamps.length = 0;
+  webhookPublishTimestamps.length = 0;
+  autoPublishByUserTimestamps.clear();
+}
+
+const DUPLICATE_PUBLISH_ERROR_MESSAGE =
+  'Este evento ya fue publicado en @degiraoficial anteriormente. No se permite publicarlo dos veces.';
+
 async function fetchWithTimeout(
   fetchImpl: typeof fetch,
   url: string,
@@ -607,18 +624,32 @@ export async function publishToInstagramOnServer(
     );
   }
 
+  const eventId = sanitizeEventId(input.eventId);
+  const alreadyMarkedInCloud =
+    typeof input.instagramPublishedAt === 'string' && input.instagramPublishedAt.trim().length > 0;
+  if (alreadyMarkedInCloud || (eventId && autoSentEventIds.has(eventId))) {
+    throw new InstagramHttpError(DUPLICATE_PUBLISH_ERROR_MESSAGE, 409);
+  }
+
   const imageUrl = validatePublicHttpsImageUrl(input.imageUrl);
   const caption = validateInstagramCaption(input.caption);
   const trigger = sanitizeTrigger(input.trigger, 'manual');
 
   checkAndRecordGlobalRateLimit(cfg.provider);
 
-  if (cfg.provider === 'webhook') {
-    const payload = buildWebhookPayload(input, imageUrl, caption, cfg.handle, trigger);
-    return dispatchToWebhook(cfg, payload, fetchImpl);
-  }
+  const result =
+    cfg.provider === 'webhook'
+      ? await dispatchToWebhook(
+          cfg,
+          buildWebhookPayload(input, imageUrl, caption, cfg.handle, trigger),
+          fetchImpl
+        )
+      : await dispatchToMetaGraph(cfg, imageUrl, caption, fetchImpl);
 
-  return dispatchToMetaGraph(cfg, imageUrl, caption, fetchImpl);
+  if (eventId) {
+    recordAutoSentEventId(eventId);
+  }
+  return result;
 }
 
 export async function autoPublishNewPromoToInstagramOnServer(

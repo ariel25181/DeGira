@@ -56,6 +56,7 @@ import {
   buildInstagramEventPayload,
   fetchInstagramStatus,
   type InstagramStatusResponse,
+  isEventPublishedToInstagram,
   markInstagramEventPublished,
   readPublishedInstagramIds,
   renderInstagramFlyerDataUrl,
@@ -133,6 +134,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     updateAdminPromoEvent,
     setAdminPromoEventStatus,
     deleteAdminPromoEvent,
+    markPromoInstagramPublished,
     getAuthIdToken,
   } = useApp();
 
@@ -226,7 +228,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   );
 
   const pendingIgEvents = useMemo(
-    () => publishedPromoEvents.filter((ev) => !publishedIgIds.includes(ev.id)),
+    () => publishedPromoEvents.filter((ev) => !isEventPublishedToInstagram(ev, publishedIgIds)),
     [publishedPromoEvents, publishedIgIds]
   );
 
@@ -325,12 +327,28 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
             buildInstagramEventPayload(ev, undefined, 'initial_batch', hostedFlyerUrl)
           ),
         });
-        const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          mediaId?: string;
+          permalink?: string;
+          error?: string;
+        };
         if (resp.ok && data.ok) {
           const nextIds = markInstagramEventPublished(ev.id);
+          markPromoInstagramPublished(ev.id, {
+            mediaId: data.mediaId,
+            permalink: data.permalink,
+          });
           setPublishedIgIds(nextIds);
           done += 1;
           if (hostedFlyerUrl) withFlyer += 1;
+        } else if (resp.status === 409) {
+          const nextIds = markInstagramEventPublished(ev.id);
+          markPromoInstagramPublished(ev.id, {
+            mediaId: data.mediaId,
+            permalink: data.permalink,
+          });
+          setPublishedIgIds(nextIds);
         } else {
           failed += 1;
           lastError = data.error || `Error HTTP ${resp.status}`;
@@ -1395,8 +1413,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                             >
                               {statusBadge.label}
                             </span>
-                            {publishedIgIds.includes(ev.id) && (
-                              <span className="px-2 py-0.5 rounded-md border text-[10px] font-bold bg-pink-500/15 text-pink-300 border-pink-500/35">
+                            {isEventPublishedToInstagram(ev, publishedIgIds) && (
+                              <span
+                                title={
+                                  ev.instagramPublishedAt
+                                    ? `Publicado el ${new Date(ev.instagramPublishedAt).toLocaleDateString('es-AR')}`
+                                    : 'Publicado en Instagram'
+                                }
+                                className="px-2 py-0.5 rounded-md border text-[10px] font-bold bg-pink-500/15 text-pink-300 border-pink-500/35"
+                              >
                                 IG enviado
                               </span>
                             )}

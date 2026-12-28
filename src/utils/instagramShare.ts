@@ -483,6 +483,20 @@ export function markInstagramEventPublished(eventId: string): string[] {
   return next;
 }
 
+export const DUPLICATE_IG_PUBLISH_ERROR =
+  'Este evento ya fue publicado en @degiraoficial anteriormente. No se permite publicarlo dos veces.';
+
+export function isEventPublishedToInstagram(
+  event: Pick<EventProposal, 'id' | 'instagramPublishedAt'>,
+  localPublishedIds?: string[]
+): boolean {
+  if (typeof event.instagramPublishedAt === 'string' && event.instagramPublishedAt.trim().length > 0) {
+    return true;
+  }
+  const ids = localPublishedIds ?? readPublishedInstagramIds();
+  return ids.includes(event.id);
+}
+
 export interface InstagramStatusResponse {
   configured: boolean;
   provider?: 'webhook' | 'meta' | 'none';
@@ -513,6 +527,7 @@ export interface InstagramPublishPayload {
   promoNote?: string;
   contributorName: string;
   trigger: 'manual' | 'initial_batch' | 'new_event';
+  instagramPublishedAt?: string;
 }
 
 export type UploadedFlyerResult = {
@@ -649,6 +664,7 @@ export function buildInstagramEventPayload(
     promoNote: event.promoNote,
     contributorName: resolvePromoContributorName(event),
     trigger,
+    ...(event.instagramPublishedAt ? { instagramPublishedAt: event.instagramPublishedAt } : {}),
   };
 }
 
@@ -714,8 +730,17 @@ export async function fetchInstagramStatus(): Promise<InstagramStatusResponse> {
 export async function autoPublishPromoEventToWebhook(
   event: EventProposal,
   getIdToken: () => Promise<string | null>
-): Promise<{ sent: boolean; reason?: string }> {
+): Promise<{
+  sent: boolean;
+  duplicate?: boolean;
+  mediaId?: string;
+  permalink?: string;
+  reason?: string;
+}> {
   try {
+    if (isEventPublishedToInstagram(event)) {
+      return { sent: false, duplicate: true, reason: 'already_published' };
+    }
     const status = await fetchInstagramStatus();
     if (!status.configured) {
       return { sent: false, reason: 'not_configured' };
@@ -746,12 +771,23 @@ export async function autoPublishPromoEventToWebhook(
       },
       body: JSON.stringify(payload),
     });
-    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      duplicate?: boolean;
+      mediaId?: string;
+      permalink?: string;
+      error?: string;
+    };
     if (!resp.ok || !data.ok) {
       return { sent: false, reason: data.error || 'request_failed' };
     }
     markInstagramEventPublished(event.id);
-    return { sent: true };
+    return {
+      sent: !data.duplicate,
+      duplicate: Boolean(data.duplicate),
+      mediaId: data.mediaId,
+      permalink: data.permalink,
+    };
   } catch {
     return { sent: false, reason: 'network_error' };
   }

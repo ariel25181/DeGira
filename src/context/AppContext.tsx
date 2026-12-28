@@ -492,6 +492,10 @@ interface AppContextType {
     status: 'propuesta' | 'publicada' | 'cancelada'
   ) => { ok: boolean; message?: string };
   deleteAdminPromoEvent: (eventId: string) => Promise<{ ok: boolean; message?: string }>;
+  markPromoInstagramPublished: (
+    eventId: string,
+    meta?: { mediaId?: string; permalink?: string }
+  ) => void;
   cloudSyncStatus: 'checking' | 'local_only' | 'syncing' | 'connected' | 'error';
   cloudSyncError: string | null;
   connectCloudWithGoogle: () => Promise<boolean>;
@@ -4827,7 +4831,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setEventProposals(nextEvents);
 
     if (!isGuest && status === 'publicada') {
-      void autoPublishPromoEventToWebhook(newPromo, getAuthIdToken);
+      void autoPublishPromoEventToWebhook(newPromo, getAuthIdToken).then((autoRes) => {
+        if (autoRes.sent) {
+          markPromoInstagramPublished(newPromo.id, {
+            mediaId: autoRes.mediaId,
+            permalink: autoRes.permalink,
+          });
+        }
+      });
     }
 
     return {
@@ -4947,6 +4958,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ).catch(() => setCloudSyncStatus('error'));
 
     return { ok: true, event: updated, message: `"${updated.title}" actualizado.` };
+  };
+
+  const markPromoInstagramPublished = (
+    eventId: string,
+    meta?: { mediaId?: string; permalink?: string }
+  ): void => {
+    const target = eventProposalsRef.current.find((ev) => ev.id === eventId);
+    if (!target || !target.isPromoOnly) return;
+    const publishedAt = target.instagramPublishedAt || new Date().toISOString();
+    const updated: EventProposal = {
+      ...target,
+      instagramPublishedAt: publishedAt,
+      ...(meta?.mediaId ? { instagramMediaId: meta.mediaId } : {}),
+      ...(meta?.permalink ? { instagramPermalink: meta.permalink } : {}),
+    };
+    const nextEvents = eventProposalsRef.current.map((ev) => (ev.id === eventId ? updated : ev));
+    eventProposalsRef.current = nextEvents;
+    setEventProposals(nextEvents);
+    if (firebaseUser && isAdminUser) {
+      syncAdminPromoEventUpdate(
+        eventId,
+        {
+          instagramPublishedAt: publishedAt,
+          ...(meta?.mediaId ? { instagramMediaId: meta.mediaId } : {}),
+          ...(meta?.permalink ? { instagramPermalink: meta.permalink } : {}),
+        },
+        updated,
+        firebaseUser.uid
+      ).catch(() => setCloudSyncStatus('error'));
+    }
   };
 
   const setAdminPromoEventStatus = (
@@ -7778,6 +7819,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateAdminPromoEvent,
         setAdminPromoEventStatus,
         deleteAdminPromoEvent,
+        markPromoInstagramPublished,
         cloudSyncStatus,
         cloudSyncError,
         connectCloudWithGoogle,

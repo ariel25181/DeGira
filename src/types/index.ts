@@ -525,6 +525,9 @@ export interface EventProposal {
   promoNote?: string;
   promoContributorName?: string;
   promoContributedAt?: string;
+  instagramPublishedAt?: string;
+  instagramMediaId?: string;
+  instagramPermalink?: string;
   demoLinks?: string[];
   platformFeePercent?: number;
   discountsARS?: number;

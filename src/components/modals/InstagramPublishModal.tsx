@@ -20,10 +20,12 @@ import {
   buildInstagramCaption,
   buildInstagramEventPayload,
   downloadDataUrl,
+  DUPLICATE_IG_PUBLISH_ERROR,
   fetchInstagramStatus,
   INSTAGRAM_HANDLE,
   INSTAGRAM_PROFILE_URL,
   type InstagramStatusResponse,
+  isEventPublishedToInstagram,
   markInstagramEventPublished,
   renderInstagramFlyerDataUrl,
   uploadInstagramFlyerDataUrl,
@@ -38,7 +40,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
   event,
   onClose,
 }) => {
-  const { isAdminUser, getAuthIdToken } = useApp();
+  const { isAdminUser, getAuthIdToken, markPromoInstagramPublished } = useApp();
   const [caption, setCaption] = useState('');
   const [flyerDataUrl, setFlyerDataUrl] = useState<string | null>(null);
   const [usedRemotePhoto, setUsedRemotePhoto] = useState(true);
@@ -47,6 +49,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
   const [status, setStatus] = useState<InstagramStatusResponse | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [isAlreadyPublished, setIsAlreadyPublished] = useState(false);
   const [publishFeedback, setPublishFeedback] = useState<{
     tone: 'success' | 'error';
     text: string;
@@ -58,6 +61,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
     setCaption(buildInstagramCaption(event));
     setCopied(false);
     setPublishFeedback(null);
+    setIsAlreadyPublished(isEventPublishedToInstagram(event));
     setFlyerDataUrl(null);
     setIsRenderingFlyer(true);
 
@@ -156,6 +160,15 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
 
   const handleAutoPublish = async () => {
     if (!isAdminUser || !status?.configured) return;
+    if (isAlreadyPublished || isEventPublishedToInstagram(event)) {
+      setIsAlreadyPublished(true);
+      setPublishFeedback({
+        tone: 'error',
+        text: DUPLICATE_IG_PUBLISH_ERROR,
+        permalink: event.instagramPermalink,
+      });
+      return;
+    }
     setIsPublishing(true);
     setPublishFeedback(null);
     try {
@@ -194,9 +207,24 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
       });
       const data = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
+        mediaId?: string;
         permalink?: string;
         error?: string;
       };
+      if (resp.status === 409) {
+        markInstagramEventPublished(event.id);
+        markPromoInstagramPublished(event.id, {
+          mediaId: data.mediaId,
+          permalink: data.permalink,
+        });
+        setIsAlreadyPublished(true);
+        setPublishFeedback({
+          tone: 'error',
+          text: data.error || DUPLICATE_IG_PUBLISH_ERROR,
+          permalink: event.instagramPermalink || data.permalink,
+        });
+        return;
+      }
       if (!resp.ok || !data.ok) {
         setPublishFeedback({
           tone: 'error',
@@ -205,6 +233,11 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         return;
       }
       markInstagramEventPublished(event.id);
+      markPromoInstagramPublished(event.id, {
+        mediaId: data.mediaId,
+        permalink: data.permalink,
+      });
+      setIsAlreadyPublished(true);
       setPublishFeedback({
         tone: 'success',
         text:
@@ -383,6 +416,35 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                 </span>
               </div>
 
+              {isAlreadyPublished && publishFeedback?.tone !== 'success' && (
+                <div
+                  data-testid="instagram-already-published-banner"
+                  className="flex items-start gap-2 text-[11px] rounded-xl p-2.5 border bg-amber-950/40 border-amber-500/40 text-amber-200"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+                  <div className="min-w-0 space-y-1">
+                    <p>
+                      Este evento <strong>ya fue publicado en @{activeHandle}</strong>
+                      {event.instagramPublishedAt
+                        ? ` el ${new Date(event.instagramPublishedAt).toLocaleDateString('es-AR')}`
+                        : ''}
+                      . No se permite volver a enviarlo para evitar duplicados.
+                    </p>
+                    {event.instagramPermalink && (
+                      <a
+                        href={event.instagramPermalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline font-bold inline-flex items-center gap-1 text-amber-300"
+                      >
+                        <span>Ver publicación</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {isCheckingStatus && !status ? (
                 <div className="flex items-center gap-2 text-[11px] text-slate-400">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
@@ -395,16 +457,24 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                     onClick={() => void handleAutoPublish()}
                     disabled={isPublishing || !caption.trim()}
                     data-testid="instagram-autopublish-btn"
-                    className="w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+                    className={`w-full min-h-[42px] px-4 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 ${
+                      isAlreadyPublished
+                        ? 'bg-slate-800 hover:bg-slate-700 border border-amber-500/45 text-amber-200'
+                        : 'bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950'
+                    }`}
                   >
                     {isPublishing ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : isAlreadyPublished ? (
+                      <CheckCircle2 className="w-4 h-4 text-amber-300" />
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
                     <span>
                       {isPublishing
                         ? 'Enviando…'
+                        : isAlreadyPublished
+                        ? `Ya publicado en @${activeHandle}`
                         : status.provider === 'webhook'
                         ? `Enviar a @${activeHandle} (Make/Zapier)`
                         : `Publicar ahora en @${activeHandle}`}
