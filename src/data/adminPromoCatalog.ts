@@ -1,24 +1,9 @@
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../types/index.ts';
 import { DEFAULT_EVENT_PHOTO } from '../utils/eventPhoto.ts';
-
-interface AdminPromoCatalogInput {
-  id: string;
-  eventCode: string;
-  title: string;
-  directLineupDescription: string;
-  directEventType: string;
-  venueName: string;
-  venueAddress: string;
-  venueNeighborhood: NeighborhoodBA;
-  date: string;
-  startTime: string;
-  endTime: string;
-  targetGenres: MusicGenre[];
-  youtubeUrl: string;
-  spotifyUrl: string;
-  venuePhoto: string;
-  promoNote: string;
-}
+import {
+  ADMIN_PROMO_CATALOG_2027_EXTRA,
+  type AdminPromoCatalogInput,
+} from './adminPromoCatalog2027.ts';
 
 const CATALOG_ITEMS: AdminPromoCatalogInput[] = [
   // --- Primeros 10 recitales reales cargados por Admin ---
@@ -744,6 +729,7 @@ const CATALOG_ITEMS: AdminPromoCatalogInput[] = [
     venuePhoto: 'https://i.scdn.co/image/ab6772690000c46c282c7c7fc4d5611f12c5dd00',
     promoNote: 'La Plata · Clásicos de los Ramones en vivo. Entradas vía Livepass.',
   },
+  ...ADMIN_PROMO_CATALOG_2027_EXTRA,
 ];
 
 const SEED_CREATED_AT = '2026-12-25T21:40:00.000Z';

@@ -40,7 +40,15 @@ export type NeighborhoodBA =
   | 'Gran Buenos Aires'
   | 'Córdoba'
   | 'Rosario'
-  | 'La Plata';
+  | 'La Plata'
+  | 'Mendoza'
+  | 'Mar del Plata'
+  | 'Bariloche'
+  | 'Baradero'
+  | 'Caballito'
+  | 'Parque Patricios'
+  | 'Liniers'
+  | 'Paternal';
 
 export type MusicGenre =
   | 'Jazz'

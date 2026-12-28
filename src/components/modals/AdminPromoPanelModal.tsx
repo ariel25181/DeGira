@@ -83,6 +83,14 @@ const BA_NEIGHBORHOODS: NeighborhoodBA[] = [
   'Córdoba',
   'Rosario',
   'La Plata',
+  'Mendoza',
+  'Mar del Plata',
+  'Bariloche',
+  'Baradero',
+  'Caballito',
+  'Parque Patricios',
+  'Liniers',
+  'Paternal',
 ];
 
 const AVAILABLE_GENRES: MusicGenre[] = [
