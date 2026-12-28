@@ -42,6 +42,11 @@ import { CreationStepGuide } from '../common/CreationStepGuide.tsx';
 import { CreationStepHeader } from '../common/CreationStepHeader.tsx';
 import { EventPhotoEditor } from '../common/EventPhotoEditor.tsx';
 import {
+  CommunityDateFilter,
+  type CommunityDateFilterValue,
+  matchesCommunityDateFilter,
+} from '../common/CommunityDateFilter.tsx';
+import {
   TitleNoteIllustration,
   LocationStageIllustration,
   CalendarClockIllustration,
@@ -153,6 +158,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [endTime, setEndTime] = useState('23:30');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [listFilter, setListFilter] = useState<'all' | 'pending'>('all');
+  const [dateFilter, setDateFilter] = useState<CommunityDateFilterValue | null>(null);
 
   // Step confirmation & accordion state (collapsed by default)
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
@@ -197,9 +203,21 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     [promoEvents]
   );
 
-  const displayedPromoEvents = useMemo(
+  const baseListEvents = useMemo(
     () => (isAdminUser && listFilter === 'pending' ? pendingApprovalEvents : promoEvents),
     [isAdminUser, listFilter, pendingApprovalEvents, promoEvents]
+  );
+
+  const eventDatesForCalendar = useMemo(
+    () => baseListEvents.map((ev) => ev.date || '').filter(Boolean),
+    [baseListEvents]
+  );
+
+  const hasDateFilter = Boolean(dateFilter);
+
+  const displayedPromoEvents = useMemo(
+    () => baseListEvents.filter((ev) => matchesCommunityDateFilter(ev.date, dateFilter)),
+    [baseListEvents, dateFilter]
   );
 
   const publishedPromoEvents = useMemo(
@@ -1267,22 +1285,44 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               </div>
             )}
 
+            {promoEvents.length > 0 && (
+              <CommunityDateFilter
+                value={dateFilter}
+                onChange={setDateFilter}
+                eventDates={eventDatesForCalendar}
+                matchCount={displayedPromoEvents.length}
+                totalCount={baseListEvents.length}
+              />
+            )}
+
             {displayedPromoEvents.length === 0 ? (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mx-auto">
                   <Megaphone className="w-5 h-5" />
                 </div>
                 <p className="text-sm font-bold text-slate-200">
-                  {listFilter === 'pending'
+                  {hasDateFilter
+                    ? 'No hay eventos para la fecha seleccionada'
+                    : listFilter === 'pending'
                     ? 'No hay eventos pendientes de aprobación'
                     : 'Todavía no cargaste eventos de solo difusión'}
                 </p>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {listFilter === 'pending'
+                  {hasDateFilter
+                    ? 'Probá con otro día, rango o mes, o limpiá el filtro para ver toda la lista.'
+                    : listFilter === 'pending'
                     ? 'Cuando alguien cargue un evento sin iniciar sesión aparecerá aquí.'
                     : 'Creá una publicación rápida con quién toca, links de YouTube y Spotify, lugar y fecha.'}
                 </p>
-                {listFilter === 'pending' ? (
+                {hasDateFilter ? (
+                  <button
+                    type="button"
+                    onClick={() => setDateFilter(null)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-slate-700"
+                  >
+                    Ver todas las fechas
+                  </button>
+                ) : listFilter === 'pending' ? (
                   <button
                     type="button"
                     onClick={() => setListFilter('all')}
