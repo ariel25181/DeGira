@@ -692,6 +692,7 @@ function MainApp() {
           onSignOut={requestSignOut}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
           isAdminUser={isAdminUser}
+          isAdminPanelOpen={isAdminPanelOpen}
           onOpenAdminPanel={() => {
             if (!isAdminPanelOpen) {
               setAdminPanelOpenedFromOtherScreen(true);

@@ -30,6 +30,7 @@ interface HeaderProps {
   onSignOut?: () => void;
   onOpenGithubPush?: () => void;
   isAdminUser?: boolean;
+  isAdminPanelOpen?: boolean;
   onOpenAdminPanel?: () => void;
   isGuest?: boolean;
   onOpenAuth?: () => void;
@@ -45,6 +46,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSignOut,
   onOpenGithubPush,
   isAdminUser = false,
+  isAdminPanelOpen = false,
   onOpenAdminPanel,
   isGuest = false,
   onOpenAuth,
@@ -141,7 +143,7 @@ export const Header: React.FC<HeaderProps> = ({
           data-testid="header-tools"
           className="flex items-center gap-1 sm:gap-1.5 shrink-0"
         >
-          {onOpenAdminPanel && (
+          {onOpenAdminPanel && !isAdminPanelOpen && (
             <button
               type="button"
               data-testid="header-admin-panel-btn"
