@@ -100,12 +100,10 @@ const GENRES: string[] = [
 
 const FAVORITES_STORAGE_KEY = 'degira_favorite_event_ids';
 
-type CatalogSortOption = 'fecha' | 'fecha_estilo' | 'estilo_fecha' | 'recientes' | 'nombre';
+type CatalogSortOption = 'fecha' | 'recientes' | 'nombre';
 
 const QUICK_SORT_OPTIONS: { id: CatalogSortOption; label: string }[] = [
   { id: 'fecha', label: 'Fecha' },
-  { id: 'fecha_estilo', label: 'Fecha + Estilo' },
-  { id: 'estilo_fecha', label: 'Estilo + Fecha' },
   { id: 'recientes', label: 'Recientes' },
   { id: 'nombre', label: 'A–Z' },
 ];
@@ -267,16 +265,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     } else if (onlyFavoritesToggle && cat === 'todos') {
       setOnlyFavoritesToggle(false);
     }
-    if (cat === 'Jazz' || cat === 'Rock' || cat === 'Acústico' || cat === 'Indie') {
-      setSelectedGenre(cat);
-    } else if (
-      selectedGenre === 'Jazz' ||
-      selectedGenre === 'Rock' ||
-      selectedGenre === 'Acústico' ||
-      selectedGenre === 'Indie'
-    ) {
-      setSelectedGenre('Todos');
-    }
   };
 
   const resetAllFilters = () => {
@@ -402,9 +390,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     return true;
   });
 
-  const getPrimaryGenreKey = (ev: EventProposal): string =>
-    (ev.targetGenres?.[0] || '').trim().toLowerCase() || 'zzz';
-
   const publicEvents = [...filteredPublicEvents].sort((a, b) => {
     if (sortBy === 'nombre') return a.title.localeCompare(b.title, 'es');
     if (sortBy === 'recientes') {
@@ -412,25 +397,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       const tb = new Date(b.promoContributedAt || b.createdAt || 0).getTime();
       return tb - ta;
     }
-    if (sortBy === 'estilo_fecha') {
-      const genreCmp = getPrimaryGenreKey(a).localeCompare(getPrimaryGenreKey(b), 'es');
-      if (genreCmp !== 0) return genreCmp;
-      const keyA = `${a.date || ''}T${a.startTime || '00:00'}`;
-      const keyB = `${b.date || ''}T${b.startTime || '00:00'}`;
-      return keyA.localeCompare(keyB);
-    }
-    if (sortBy === 'fecha_estilo') {
-      const dateCmp = (a.date || '').localeCompare(b.date || '');
-      if (dateCmp !== 0) return dateCmp;
-      const genreCmp = getPrimaryGenreKey(a).localeCompare(getPrimaryGenreKey(b), 'es');
-      if (genreCmp !== 0) return genreCmp;
-      return (a.startTime || '00:00').localeCompare(b.startTime || '00:00');
-    }
     const keyA = `${a.date || ''}T${a.startTime || '00:00'}`;
     const keyB = `${b.date || ''}T${b.startTime || '00:00'}`;
-    const timeCmp = keyA.localeCompare(keyB);
-    if (timeCmp !== 0) return timeCmp;
-    return getPrimaryGenreKey(a).localeCompare(getPrimaryGenreKey(b), 'es');
+    return keyA.localeCompare(keyB);
   });
 
   const handleStartReservation = (event: EventProposal) => {
@@ -454,14 +423,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   const activeFiltersCount = [
     selectedNeighborhood !== 'Todos',
-    catalogCascade.effectiveVenueId !== 'todos',
-    catalogCascade.effectiveGenre !== 'Todos',
     selectedDayPreset !== 'todos',
     Boolean(selectedExactDate),
-    selectedTimeSlot !== 'todas',
-    selectedBand !== 'todas',
-    selectedFormat !== 'todos',
-    selectedContributor !== 'todos',
     onlyFavoritesToggle,
   ].filter(Boolean).length;
 
@@ -536,14 +499,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               ) : (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/90 text-amber-300 border border-amber-500/40 shadow-sm">
                   Show confirmado
-                </span>
-              )}
-              {event.targetGenres?.[0] && (
-                <span
-                  data-testid={`catalog-genre-pill-${event.id}`}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-950/85 text-amber-200 border border-amber-400/40 shadow-sm truncate max-w-[140px]"
-                >
-                  {event.targetGenres[0]}
                 </span>
               )}
             </div>
@@ -701,10 +656,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </span>
           </div>
 
-          {/* Line 2: Venue · Neighborhood · Genre */}
+          {/* Line 2: Venue · Neighborhood */}
           <p className="text-[13px] text-slate-400 truncate">
             {event.venueName} · {event.venueNeighborhood}
-            {event.targetGenres.length > 0 ? ` · ${event.targetGenres.slice(0, 2).join(', ')}` : ''}
           </p>
 
           {/* Line 3: Price + Remaining Seats (hidden for promo-only events) */}
@@ -1131,7 +1085,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         activeFiltersCount={activeFiltersCount}
       />
 
-      {/* Visible Quick Sort & Music Style Bar */}
+      {/* Visible Quick Sort Bar */}
       <div
         data-testid="catalog-quick-sort-bar"
         className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-900/85 border border-slate-800"
@@ -1160,32 +1114,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             );
           })}
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <label
-            htmlFor="catalog-quick-genre-select"
-            className="text-[11px] font-semibold text-slate-400 inline-flex items-center gap-1"
-          >
-            <Music className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="hidden sm:inline">Estilo:</span>
-          </label>
-          <select
-            id="catalog-quick-genre-select"
-            data-testid="catalog-quick-genre-select"
-            value={catalogCascade.effectiveGenre}
-            onChange={(e) => setSelectedGenre(e.target.value)}
-            className="min-h-[30px] px-2.5 rounded-full bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-100 focus:outline-none focus:border-cyan-400"
-          >
-            {catalogCascade.genreOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
-      {/* Cascading Dropdown Filters + Extra Smart Filters (always mounted in DOM for instant selection) */}
+      {/* Filters Panel: only Date, Neighborhood, Sort, and Favorites */}
       <div className={showFiltersPanel ? 'space-y-3' : 'hidden'}>
         <CascadingDropdownBar
           title="Filtros"
@@ -1204,25 +1135,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               },
               options: catalogCascade.neighborhoodOptions,
             },
-            {
-              id: 'catalog-venue-select',
-              testId: 'catalog-venue-select',
-              label: 'Anfitrión / Lugar',
-              value: catalogCascade.effectiveVenueId,
-              onChange: (val) => {
-                setSelectedVenueId(val);
-                setSelectedGenre('Todos');
-              },
-              options: catalogCascade.venueOptions,
-            },
-            {
-              id: 'catalog-genre-select',
-              testId: 'catalog-genre-select',
-              label: 'Estilo de música',
-              value: catalogCascade.effectiveGenre,
-              onChange: (val) => setSelectedGenre(val),
-              options: catalogCascade.genreOptions,
-            },
           ]}
         />
 
@@ -1233,7 +1145,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 htmlFor="catalog-day-select"
                 className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
               >
-                Día
+                Fecha
               </label>
               <select
                 id="catalog-day-select"
@@ -1245,7 +1157,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 }}
                 className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
               >
-                <option value="todos">Cualquier día</option>
+                <option value="todos">Cualquier fecha</option>
                 <option value="hoy">Hoy</option>
                 <option value="manana">Mañana</option>
                 <option value="finde">Fines de semana</option>
@@ -1275,93 +1187,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
             <div>
               <label
-                htmlFor="catalog-time-select"
-                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
-              >
-                Franja horaria
-              </label>
-              <select
-                id="catalog-time-select"
-                data-testid="catalog-time-select"
-                value={selectedTimeSlot}
-                onChange={(e) => setSelectedTimeSlot(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-              >
-                <option value="todas">Todas las franjas</option>
-                <option value="tarde">Tarde (12 a 19 hs)</option>
-                <option value="noche">Noche (19 a 22 hs)</option>
-                <option value="trasnoche">Trasnoche (22 hs+)</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="catalog-band-select"
-                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
-              >
-                Banda / Artista
-              </label>
-              <select
-                id="catalog-band-select"
-                data-testid="catalog-band-select"
-                value={selectedBand}
-                onChange={(e) => setSelectedBand(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-              >
-                <option value="todas">Todas las bandas</option>
-                {bandOptions.map((band) => (
-                  <option key={band} value={band}>
-                    {band}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="catalog-format-select"
-                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
-              >
-                Formato
-              </label>
-              <select
-                id="catalog-format-select"
-                value={selectedFormat}
-                onChange={(e) => setSelectedFormat(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-              >
-                <option value="todos">Todos los formatos</option>
-                <option value="difusion">Solo difusión</option>
-                <option value="gratis">Gratis / Gorra</option>
-                <option value="pagos">Con entrada</option>
-                <option value="con_musica">Con link YouTube / Spotify</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="catalog-contributor-select"
-                className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
-              >
-                Aportado por
-              </label>
-              <select
-                id="catalog-contributor-select"
-                value={selectedContributor}
-                onChange={(e) => setSelectedContributor(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-              >
-                <option value="todos">Cualquier usuario</option>
-                {contributorOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
                 htmlFor="catalog-sort-select"
                 className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
               >
@@ -1374,8 +1199,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
               >
                 <option value="fecha">Fecha más próxima</option>
-                <option value="fecha_estilo">Fecha y estilo de música</option>
-                <option value="estilo_fecha">Estilo de música y fecha</option>
                 <option value="recientes">Recién aportados</option>
                 <option value="nombre">Nombre (A–Z)</option>
               </select>

@@ -11,35 +11,11 @@ import { resolveEventPhotoUrl, DEFAULT_EVENT_PHOTO } from './eventPhoto.ts';
 export const INSTAGRAM_HANDLE = 'degiraoficial';
 export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
 
-function toHashtag(raw: string): string {
-  return raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '')
-    .trim();
-}
-
 export function buildInstagramCaption(event: EventProposal): string {
   const contributor = resolvePromoContributorName(event);
   const contributedDate = resolvePromoContributedDateLabel(event);
 
-  const genreTags = (event.targetGenres || [])
-    .map((g) => toHashtag(g))
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((t) => `#${t}`);
-
-  const cityTag = event.venueNeighborhood ? `#${toHashtag(event.venueNeighborhood)}` : '';
-  const hashtags = Array.from(
-    new Set([
-      '#DeGira',
-      '#MusicaEnVivo',
-      '#RecitalesArgentina',
-      '#SoloDifusion',
-      cityTag,
-      ...genreTags,
-    ].filter(Boolean))
-  ).join(' ');
+  const hashtags = '#DeGira #Recitales #EventosDeMusica';
 
   const lines = [
     `🎶 ${event.title}`,
@@ -202,22 +178,6 @@ export async function renderInstagramFlyerDataUrl(
   ctx.fillStyle = vig;
   ctx.fillRect(photoX, photoY, photoW, photoH);
 
-  // Overlaid genre badge(s) at top-right of photo
-  const genresText = (event.targetGenres || []).slice(0, 2).join(' · ').toUpperCase();
-  if (genresText) {
-    ctx.font = '800 21px system-ui, -apple-system, sans-serif';
-    const gW = Math.min(ctx.measureText(genresText).width + 40, photoW - 64);
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(photoX + photoW - 28 - gW, photoY + 26, gW, 44, 22);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fde68a';
-    ctx.fillText(genresText, photoX + photoW - 28 - gW + 20, photoY + 55, gW - 40);
-  }
-
   // Overlaid Date, Venue/Address, Promo details & Links row inside photo bottom
   const overlayPadX = photoX + 34;
   const overlayMaxW = photoW - 68;
@@ -367,9 +327,7 @@ export async function renderInstagramFlyerDataUrl(
   ctx.stroke();
 
   const neighborhoodLabel = event.venueNeighborhood || 'Argentina';
-  const stripLine1 = `${neighborhoodLabel}${event.directEventType ? ` · ${event.directEventType}` : ''}${
-    event.targetGenres?.length ? ` · ${event.targetGenres.slice(0, 2).join(', ')}` : ''
-  }`;
+  const stripLine1 = `${neighborhoodLabel}${event.directEventType ? ` · ${event.directEventType}` : ''}`;
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '700 26px system-ui, -apple-system, sans-serif';
   ctx.fillText(wrapCanvasText(ctx, stripLine1, WIDTH - 172, 1)[0] || stripLine1, 88, stripY + 44);

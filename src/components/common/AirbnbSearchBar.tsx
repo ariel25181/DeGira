@@ -7,10 +7,6 @@ import {
   Heart,
   Music,
   Music2,
-  Guitar,
-  Disc3,
-  Mic2,
-  Headphones,
   Megaphone,
 } from 'lucide-react';
 
@@ -19,11 +15,7 @@ export type CatalogQuickCategory =
   | 'favoritos'
   | 'difusion'
   | 'gratis'
-  | 'pagos'
-  | 'Jazz'
-  | 'Rock'
-  | 'Acústico'
-  | 'Indie';
+  | 'pagos';
 
 interface AirbnbSearchBarProps {
   searchQuery: string;
@@ -46,10 +38,6 @@ const CATEGORIES: {
   { id: 'difusion', label: 'Solo difusión', icon: Megaphone },
   { id: 'gratis', label: 'Gratis / Gorra', icon: Music },
   { id: 'pagos', label: 'Con entrada', icon: Ticket },
-  { id: 'Jazz', label: 'Jazz', icon: Disc3 },
-  { id: 'Rock', label: 'Rock', icon: Guitar },
-  { id: 'Acústico', label: 'Acústico', icon: Mic2 },
-  { id: 'Indie', label: 'Indie', icon: Headphones },
 ];
 
 export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
@@ -92,7 +80,7 @@ export const AirbnbSearchBar: React.FC<AirbnbSearchBarProps> = ({
           type="button"
           onClick={onToggleFilters}
           aria-expanded={showFilters}
-          aria-label="Filtros por barrio, local y género"
+          aria-label="Filtros por fecha, barrio y favoritos"
           className={`relative min-h-[44px] px-3.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.96] shrink-0 whitespace-nowrap ${
             showFilters || activeFiltersCount > 0
               ? 'bg-gradient-to-r from-amber-400 to-amber-500 border-amber-400 text-slate-950 font-bold shadow-sm shadow-amber-500/20'

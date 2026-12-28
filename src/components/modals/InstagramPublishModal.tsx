@@ -210,7 +210,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         text:
           flyerSource === 'fallback_original'
             ? `¡Enviado a @${activeHandle}! Se usó la foto original porque aún falta habilitar Firebase Storage o publicar la app en degira.onrender.com para hospedar el flyer.`
-            : `¡Enviado a @${activeHandle} con el flyer completo (fecha, estilo y links sobre la imagen)!`,
+            : `¡Enviado a @${activeHandle} con el flyer completo (fecha, lugar y links sobre la imagen)!`,
         permalink: data.permalink,
       });
     } catch {
