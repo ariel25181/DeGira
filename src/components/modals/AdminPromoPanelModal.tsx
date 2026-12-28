@@ -60,6 +60,7 @@ import {
 interface AdminPromoPanelModalProps {
   isOpen: boolean;
   onClose: () => void;
+  inline?: boolean;
 }
 
 const BA_NEIGHBORHOODS: NeighborhoodBA[] = [
@@ -105,6 +106,7 @@ const STEP_IDS = {
 export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   isOpen,
   onClose,
+  inline = false,
 }) => {
   const {
     isAdminUser,
@@ -501,9 +503,19 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   return (
     <div
       data-testid="admin-promo-panel-modal"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
+      className={
+        inline
+          ? 'w-full max-w-3xl mx-auto'
+          : 'fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto'
+      }
     >
-      <div className="w-full max-w-2xl bg-slate-900 border border-amber-500/35 rounded-3xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[94vh]">
+      <div
+        className={
+          inline
+            ? 'w-full bg-slate-900 border border-amber-500/35 rounded-3xl shadow-xl overflow-hidden flex flex-col'
+            : 'w-full max-w-2xl bg-slate-900 border border-amber-500/35 rounded-3xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[94vh]'
+        }
+      >
         {/* Header (universal Volver back arrow, no X cross) */}
         <div className="px-4 py-3.5 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -626,7 +638,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
             <div className="p-4 space-y-4 overflow-y-auto flex-1">
               <div className="px-3 py-2 rounded-xl bg-cyan-950/35 border border-cyan-500/30 text-[11px] text-cyan-200">
-                Aportá un recital o fecha a la Cartelera de la comunidad: sin convocatoria de músicos, sin cupos, sin entradas ni porcentajes. Tu nombre y fecha quedarán debajo de “Solo difusión”.
+                Aportá un recital o fecha a la Cartelera de la comunidad.
               </div>
 
               {!firebaseUser && (

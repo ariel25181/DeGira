@@ -671,6 +671,7 @@ function MainApp() {
           setIsMobileFrame={setIsMobileFrame}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
           onSelectTab={(tab) => {
+            setIsAdminPanelOpen(false);
             if (isGuestMode) {
               setActiveTab('cartelera');
               setViewingTarget(null);
@@ -861,63 +862,73 @@ function MainApp() {
 
         {/* Main Tab Content View */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 overflow-y-auto bg-slate-950">
-          {activeTab === 'cartelera' && (
-            <CatalogView
-              onSelectShow={handleSelectShow}
-              onViewVenue={handleViewVenueProfile}
-              onViewMusician={handleViewMusicianProfile}
-              onGoToReservations={handleNavigateToReservations}
-              isGuest={isGuestMode}
-              onOpenAuth={handleOpenAuth}
+          {isAdminPanelOpen ? (
+            <AdminPromoPanelModal
+              isOpen
+              inline
+              onClose={() => setIsAdminPanelOpen(false)}
             />
-          )}
+          ) : (
+            <>
+              {activeTab === 'cartelera' && (
+                <CatalogView
+                  onSelectShow={handleSelectShow}
+                  onViewVenue={handleViewVenueProfile}
+                  onViewMusician={handleViewMusicianProfile}
+                  onGoToReservations={handleNavigateToReservations}
+                  isGuest={isGuestMode}
+                  onOpenAuth={handleOpenAuth}
+                />
+              )}
 
-          {activeTab === 'convocatorias' && (
-            <OpenCallsView
-              onOpenPublishModal={() => setIsPublishCallModalOpen(true)}
-              onOpenApplyModal={handleOpenApplyModal}
-              onOpenReview360={handleOpenReview360}
-              onViewVenue={handleViewVenueProfile}
-              onViewMusician={handleViewMusicianProfile}
-              onOpenPostShowConfirmation={(eventId?: string) => {
-                setPostShowSelectedEventId(eventId || pendingPostShowEvents[0]?.id || null);
-                setIsPostShowModalOpen(true);
-              }}
-            />
-          )}
+              {activeTab === 'convocatorias' && (
+                <OpenCallsView
+                  onOpenPublishModal={() => setIsPublishCallModalOpen(true)}
+                  onOpenApplyModal={handleOpenApplyModal}
+                  onOpenReview360={handleOpenReview360}
+                  onViewVenue={handleViewVenueProfile}
+                  onViewMusician={handleViewMusicianProfile}
+                  onOpenPostShowConfirmation={(eventId?: string) => {
+                    setPostShowSelectedEventId(eventId || pendingPostShowEvents[0]?.id || null);
+                    setIsPostShowModalOpen(true);
+                  }}
+                />
+              )}
 
-          {activeTab === 'disponibilidad' && (
-            <MusicianAvailabilityView
-              onOpenPublishModal={() => setIsPublishAvailModalOpen(true)}
-              onOpenDirectOfferModal={handleOpenDirectOfferModal}
-              onViewMusician={handleViewMusicianProfile}
-              onViewVenue={handleViewVenueProfile}
-            />
-          )}
+              {activeTab === 'disponibilidad' && (
+                <MusicianAvailabilityView
+                  onOpenPublishModal={() => setIsPublishAvailModalOpen(true)}
+                  onOpenDirectOfferModal={handleOpenDirectOfferModal}
+                  onViewMusician={handleViewMusicianProfile}
+                  onViewVenue={handleViewVenueProfile}
+                />
+              )}
 
-          {activeTab === 'acuerdos' && (
-            <AgreementsAndReviewsView
-              onOpenReviewModal={handleOpenReviewModal}
-              onOpenReview360={handleOpenReview360}
-              onViewVenue={handleViewVenueProfile}
-              onViewMusician={handleViewMusicianProfile}
-            />
-          )}
+              {activeTab === 'acuerdos' && (
+                <AgreementsAndReviewsView
+                  onOpenReviewModal={handleOpenReviewModal}
+                  onOpenReview360={handleOpenReview360}
+                  onViewVenue={handleViewVenueProfile}
+                  onViewMusician={handleViewMusicianProfile}
+                />
+              )}
 
-          {activeTab === 'perfil' && (
-            <ProfileView
-              viewingTarget={viewingTarget}
-              onClearTarget={handleClearViewingTarget}
-              onOpenReviewModal={handleOpenReviewModal}
-              onOpenReview360={handleOpenReview360}
-              onSelectTab={setActiveTab}
-              onSignOut={requestSignOut}
-              requestedSpectatorTab={spectatorTabRequest}
-              onOpenPostShowConfirmation={(eventId?: string) => {
-                setPostShowSelectedEventId(eventId || pendingPostShowEvents[0]?.id || null);
-                setIsPostShowModalOpen(true);
-              }}
-            />
+              {activeTab === 'perfil' && (
+                <ProfileView
+                  viewingTarget={viewingTarget}
+                  onClearTarget={handleClearViewingTarget}
+                  onOpenReviewModal={handleOpenReviewModal}
+                  onOpenReview360={handleOpenReview360}
+                  onSelectTab={setActiveTab}
+                  onSignOut={requestSignOut}
+                  requestedSpectatorTab={spectatorTabRequest}
+                  onOpenPostShowConfirmation={(eventId?: string) => {
+                    setPostShowSelectedEventId(eventId || pendingPostShowEvents[0]?.id || null);
+                    setIsPostShowModalOpen(true);
+                  }}
+                />
+              )}
+            </>
           )}
         </main>
 
@@ -927,6 +938,7 @@ function MainApp() {
           isGuest={isGuestMode}
           onOpenAuth={handleOpenAuth}
           onSelectTab={(tab) => {
+            setIsAdminPanelOpen(false);
             if (isGuestMode) {
               setActiveTab('cartelera');
               setViewingTarget(null);
@@ -1072,7 +1084,10 @@ function MainApp() {
           onOpenInstall={() => setIsInstallGuideOpen(true)}
           onClose={() => setIsOnboardingOpen(false)}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
-          onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
+          onOpenAdminPanel={() => {
+            setIsOnboardingOpen(false);
+            setIsAdminPanelOpen(true);
+          }}
         />
       )}
 
@@ -1105,12 +1120,6 @@ function MainApp() {
       <PWAInstallGuideModal
         isOpen={isInstallGuideOpen}
         onClose={() => setIsInstallGuideOpen(false)}
-      />
-
-      {/* Comunidad · Solo Difusión Panel Modal (open to all registered users) */}
-      <AdminPromoPanelModal
-        isOpen={isAdminPanelOpen}
-        onClose={() => setIsAdminPanelOpen(false)}
       />
     </div>
   );
