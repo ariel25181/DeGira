@@ -86,6 +86,7 @@ function MainApp() {
       return true;
     }
   });
+  const [adminPanelOpenedFromOtherScreen, setAdminPanelOpenedFromOtherScreen] = useState(false);
   const { signOut } = useSession();
 
   // Navigation tab (persisted per role so the chosen screen is always remembered)
@@ -672,6 +673,7 @@ function MainApp() {
           onOpenNotifications={() => setIsNotificationsOpen(true)}
           onSelectTab={(tab) => {
             setIsAdminPanelOpen(false);
+            setAdminPanelOpenedFromOtherScreen(false);
             if (isGuestMode) {
               setActiveTab('cartelera');
               setViewingTarget(null);
@@ -690,7 +692,12 @@ function MainApp() {
           onSignOut={requestSignOut}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
           isAdminUser={isAdminUser}
-          onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
+          onOpenAdminPanel={() => {
+            if (!isAdminPanelOpen) {
+              setAdminPanelOpenedFromOtherScreen(true);
+            }
+            setIsAdminPanelOpen(true);
+          }}
           isGuest={isGuestMode}
           onOpenAuth={handleOpenAuth}
         />
@@ -866,7 +873,11 @@ function MainApp() {
             <AdminPromoPanelModal
               isOpen
               inline
-              onClose={() => setIsAdminPanelOpen(false)}
+              showBackButton={adminPanelOpenedFromOtherScreen}
+              onClose={() => {
+                setIsAdminPanelOpen(false);
+                setAdminPanelOpenedFromOtherScreen(false);
+              }}
             />
           ) : (
             <>
@@ -939,6 +950,7 @@ function MainApp() {
           onOpenAuth={handleOpenAuth}
           onSelectTab={(tab) => {
             setIsAdminPanelOpen(false);
+            setAdminPanelOpenedFromOtherScreen(false);
             if (isGuestMode) {
               setActiveTab('cartelera');
               setViewingTarget(null);
@@ -1085,6 +1097,7 @@ function MainApp() {
           onClose={() => setIsOnboardingOpen(false)}
           onOpenGithubPush={githubPushStatus.enabled ? () => setIsGithubPushOpen(true) : undefined}
           onOpenAdminPanel={() => {
+            setAdminPanelOpenedFromOtherScreen(true);
             setIsOnboardingOpen(false);
             setIsAdminPanelOpen(true);
           }}

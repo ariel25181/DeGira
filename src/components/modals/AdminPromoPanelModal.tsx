@@ -61,6 +61,7 @@ interface AdminPromoPanelModalProps {
   isOpen: boolean;
   onClose: () => void;
   inline?: boolean;
+  showBackButton?: boolean;
 }
 
 const BA_NEIGHBORHOODS: NeighborhoodBA[] = [
@@ -107,6 +108,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   isOpen,
   onClose,
   inline = false,
+  showBackButton = true,
 }) => {
   const {
     isAdminUser,
@@ -519,11 +521,13 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         {/* Header (universal Volver back arrow, no X cross) */}
         <div className="px-4 py-3.5 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <ModalBackButton
-              onClick={onClose}
-              ariaLabel="Volver"
-              testId="admin-promo-back-btn"
-            />
+            {showBackButton && (
+              <ModalBackButton
+                onClick={onClose}
+                ariaLabel="Volver"
+                testId="admin-promo-back-btn"
+              />
+            )}
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shrink-0">
                 <Users className="w-4 h-4" />
