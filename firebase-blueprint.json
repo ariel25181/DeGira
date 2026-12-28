@@ -579,7 +579,7 @@
     },
     "/eventProposals/{eventId}": {
       "schema": { "$ref": "#/entities/EventProposal" },
-      "description": "Propuestas de eventos y convocatorias por horarios."
+      "description": "Propuestas de eventos y convocatorias por horarios. Admite altas sin autenticación únicamente para aportes comunitarios de solo difusión en estado 'propuesta' (pendiente de aprobación por Admin, sin base64 ni publicación directa)."
     },
     "/slotBids/{bidId}": {
       "schema": { "$ref": "#/entities/SlotBid" },

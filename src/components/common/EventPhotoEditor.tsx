@@ -16,6 +16,7 @@ interface EventPhotoEditorProps {
   testIdPrefix?: string;
   accent?: 'amber' | 'cyan' | 'emerald';
   allowUrl?: boolean;
+  allowUpload?: boolean;
   errorMessage?: string | null;
 }
 
@@ -28,6 +29,7 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
   testIdPrefix = 'event-photo',
   accent = 'amber',
   allowUrl = true,
+  allowUpload = true,
   errorMessage,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -122,24 +124,28 @@ export const EventPhotoEditor: React.FC<EventPhotoEditorProps> = ({
 
         <div className="flex-1 space-y-2 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              data-testid={`${testIdPrefix}-file-input`}
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={isProcessing}
-              data-testid={`${testIdPrefix}-upload-btn`}
-              onClick={() => fileInputRef.current?.click()}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${accentBtnClass}`}
-            >
-              <Upload className="w-3.5 h-3.5 shrink-0" />
-              <span>{isProcessing ? 'Procesando...' : showRestore ? 'Cambiar foto' : 'Subir foto'}</span>
-            </button>
+            {allowUpload && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  data-testid={`${testIdPrefix}-file-input`}
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  data-testid={`${testIdPrefix}-upload-btn`}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${accentBtnClass}`}
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isProcessing ? 'Procesando...' : showRestore ? 'Cambiar foto' : 'Subir foto'}</span>
+                </button>
+              </>
+            )}
 
             {allowUrl && (
               <button

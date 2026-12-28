@@ -144,12 +144,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [spotifyUrl, setSpotifyUrl] = useState('');
   const [promoNote, setPromoNote] = useState('');
+  const [contributorName, setContributorName] = useState('');
   const [venueName, setVenueName] = useState('');
   const [venueNeighborhood, setVenueNeighborhood] = useState<NeighborhoodBA>('Palermo Soho');
   const [venueAddress, setVenueAddress] = useState('');
   const [date, setDate] = useState(() => offsetIsoDate(7));
   const [startTime, setStartTime] = useState('21:00');
   const [endTime, setEndTime] = useState('23:30');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [listFilter, setListFilter] = useState<'all' | 'pending'>('all');
 
   // Step confirmation & accordion state (collapsed by default)
   const [confirmedSteps, setConfirmedSteps] = useState<Record<string, boolean>>({});
@@ -178,8 +181,25 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     () =>
       eventProposals
         .filter((ev) => ev.isPromoOnly === true)
-        .sort((a, b) => (a.date || '').localeCompare(b.date || '')),
-    [eventProposals]
+        .sort((a, b) => {
+          if (isAdminUser) {
+            const aPending = a.status === 'propuesta' ? 0 : 1;
+            const bPending = b.status === 'propuesta' ? 0 : 1;
+            if (aPending !== bPending) return aPending - bPending;
+          }
+          return (a.date || '').localeCompare(b.date || '');
+        }),
+    [eventProposals, isAdminUser]
+  );
+
+  const pendingApprovalEvents = useMemo(
+    () => promoEvents.filter((ev) => ev.status === 'propuesta'),
+    [promoEvents]
+  );
+
+  const displayedPromoEvents = useMemo(
+    () => (isAdminUser && listFilter === 'pending' ? pendingApprovalEvents : promoEvents),
+    [isAdminUser, listFilter, pendingApprovalEvents, promoEvents]
   );
 
   const publishedPromoEvents = useMemo(
@@ -204,6 +224,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setYoutubeUrl('');
     setSpotifyUrl('');
     setPromoNote('');
+    setContributorName('');
     setVenueName('');
     setVenueNeighborhood('Palermo Soho');
     setVenueAddress('');
@@ -440,7 +461,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
   const allConfirmed = showDone && placeDone && whenDone;
 
-  const handleSubmit = (publishImmediately: boolean) => {
+  const handleSubmit = async (publishImmediately: boolean) => {
+    if (isSubmitting) return;
     setFeedback(null);
     if (!canConfirmShow || !canConfirmPlace || !canConfirmWhen) {
       setFeedback({
@@ -493,14 +515,33 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       return;
     }
 
-    const res = createAdminPromoEvent({
-      ...payload,
-      publishImmediately,
-    });
+    setIsSubmitting(true);
+    let res: { ok: boolean; event?: EventProposal; pendingApproval?: boolean; message?: string };
+    try {
+      res = await createAdminPromoEvent({
+        ...payload,
+        contributorName: !firebaseUser ? contributorName : undefined,
+        publishImmediately,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+
     if (!res.ok) {
       setFeedback({ tone: 'error', text: res.message || 'No se pudo crear el evento.' });
       return;
     }
+
+    if (res.pendingApproval) {
+      setFeedback({
+        tone: 'ok',
+        text: res.message || '¡Gracias! Tu evento quedó pendiente de aprobación por el equipo de DeGira.',
+      });
+      setSavedIgPromptEvent(null);
+      resetForm();
+      return;
+    }
+
     setFeedback({
       tone: 'ok',
       text: `${res.message || 'Evento creado.'} Para enviarlo a Instagram, en la pestaña "Cargados" tocá el botón rosa "@degiraoficial" en su tarjeta.`,
@@ -654,18 +695,34 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               </div>
 
               {!firebaseUser && (
-                <div className="p-3.5 rounded-2xl bg-amber-950/35 border border-amber-400/45 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-amber-100">
-                    Iniciá sesión con tu cuenta de Google para publicar aportes en la Cartelera.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void connectCloudWithGoogle()}
-                    className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Conectar con Google</span>
-                  </button>
+                <div className="space-y-3">
+                  <div className="p-3 rounded-2xl bg-slate-950/75 border border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5">
+                    <p className="text-[11px] text-slate-200 leading-snug flex-1 min-w-[200px]">
+                      Podés cargar el evento <strong>sin iniciar sesión</strong>: quedará pendiente de aprobación por el equipo de DeGira. (Conectá Google solo si querés publicarlo directo o subir una foto desde tu dispositivo).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void connectCloudWithGoogle()}
+                      className="min-h-[34px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span>Conectar con Google</span>
+                    </button>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                      Tu nombre o proyecto (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="guest-contributor-name-input"
+                      value={contributorName}
+                      onChange={(e) => setContributorName(e.target.value)}
+                      placeholder="Ej: Juan Pérez · Productora / Banda"
+                      maxLength={80}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -848,6 +905,12 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     onChange={setVenuePhoto}
                     defaultPhotoUrl={DEFAULT_EVENT_PHOTO}
                     label="Portada del evento (opcional)"
+                    helperText={
+                      firebaseUser
+                        ? 'Podés subir una imagen desde tu dispositivo o pegar el enlace de una foto.'
+                        : 'Pegá un enlace https:// de la imagen o dejá la portada por defecto (para subir archivo conectá Google).'
+                    }
+                    allowUpload={Boolean(firebaseUser)}
                     testIdPrefix="admin-promo-photo"
                     accent="amber"
                   />
@@ -1003,11 +1066,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
             {/* Footer CTAs */}
             <div className="px-4 py-3 border-t border-slate-800 bg-slate-950/90 flex flex-wrap items-center justify-end gap-2 shrink-0">
-              {!editingEventId && (
+              {firebaseUser && !editingEventId && (
                 <button
                   type="button"
-                  disabled={!allConfirmed}
-                  onClick={() => handleSubmit(false)}
+                  disabled={!allConfirmed || isSubmitting}
+                  onClick={() => void handleSubmit(false)}
                   className="min-h-[40px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Guardar borrador
@@ -1016,12 +1079,24 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               <button
                 type="button"
                 data-testid="admin-promo-submit-btn"
-                disabled={!allConfirmed}
-                onClick={() => handleSubmit(true)}
+                disabled={!allConfirmed || isSubmitting}
+                onClick={() => void handleSubmit(Boolean(firebaseUser))}
                 className="min-h-[40px] px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
               >
-                <Megaphone className="w-3.5 h-3.5" />
-                <span>{editingEventId ? 'Guardar cambios' : 'Publicar en Cartelera'}</span>
+                {isSubmitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Megaphone className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isSubmitting
+                    ? 'Enviando...'
+                    : editingEventId
+                    ? 'Guardar cambios'
+                    : firebaseUser
+                    ? 'Publicar en Cartelera'
+                    : 'Enviar para aprobación'}
+                </span>
               </button>
             </div>
           </>
@@ -1154,37 +1229,93 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               </div>
             )}
 
-            {promoEvents.length === 0 ? (
+            {isAdminUser && pendingApprovalEvents.length > 0 && (
+              <div
+                data-testid="admin-pending-approval-bar"
+                className="p-3 rounded-2xl bg-amber-950/35 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2"
+              >
+                <p className="text-xs font-bold text-amber-200">
+                  {pendingApprovalEvents.length}{' '}
+                  {pendingApprovalEvents.length === 1
+                    ? 'evento esperando aprobación'
+                    : 'eventos esperando aprobación'}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setListFilter('pending')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      listFilter === 'pending'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-900 text-amber-200 border-amber-500/35 hover:bg-slate-800'
+                    }`}
+                  >
+                    Pendientes ({pendingApprovalEvents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setListFilter('all')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      listFilter === 'all'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                    }`}
+                  >
+                    Todos ({promoEvents.length})
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {displayedPromoEvents.length === 0 ? (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mx-auto">
                   <Megaphone className="w-5 h-5" />
                 </div>
                 <p className="text-sm font-bold text-slate-200">
-                  Todavía no cargaste eventos de solo difusión
+                  {listFilter === 'pending'
+                    ? 'No hay eventos pendientes de aprobación'
+                    : 'Todavía no cargaste eventos de solo difusión'}
                 </p>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  Creá una publicación rápida con quién toca, links de YouTube y Spotify, lugar y fecha.
+                  {listFilter === 'pending'
+                    ? 'Cuando alguien cargue un evento sin iniciar sesión aparecerá aquí.'
+                    : 'Creá una publicación rápida con quién toca, links de YouTube y Spotify, lugar y fecha.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetForm();
-                    setPanelTab('form');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Nuevo recital/fecha/evento</span>
-                </button>
+                {listFilter === 'pending' ? (
+                  <button
+                    type="button"
+                    onClick={() => setListFilter('all')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
+                  >
+                    Ver todos ({promoEvents.length})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForm();
+                      setPanelTab('form');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nuevo recital/fecha/evento</span>
+                  </button>
+                )}
               </div>
             ) : (
-              promoEvents.map((ev) => {
+              displayedPromoEvents.map((ev) => {
                 const isPublished = ev.status === 'publicada';
                 const isCancelled = ev.status === 'cancelada';
+                const isGuestPending =
+                  ev.status === 'propuesta' && ev.directCreatorId === 'guest-community';
                 const statusBadge = isPublished
                   ? { label: 'Publicada', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' }
                   : isCancelled
                   ? { label: 'Cancelada', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' }
+                  : isGuestPending
+                  ? { label: 'Pendiente de aprobación', cls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' }
                   : { label: 'Borrador', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
 
                 const canEditThis =
@@ -1281,15 +1412,17 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                           <ExternalLink className="w-2.5 h-2.5 opacity-70" />
                         </a>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setInstagramEvent(ev)}
-                        data-testid={`community-instagram-btn-${ev.id}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-950/50 border border-pink-500/35 text-pink-200 text-[11px] font-semibold hover:bg-pink-900/50"
-                      >
-                        <Instagram className="w-3 h-3 text-pink-300" />
-                        <span>@degiraoficial</span>
-                      </button>
+                      {(isPublished || isAdminUser) && (
+                        <button
+                          type="button"
+                          onClick={() => setInstagramEvent(ev)}
+                          data-testid={`community-instagram-btn-${ev.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-950/50 border border-pink-500/35 text-pink-200 text-[11px] font-semibold hover:bg-pink-900/50"
+                        >
+                          <Instagram className="w-3 h-3 text-pink-300" />
+                          <span>@degiraoficial</span>
+                        </button>
+                      )}
                     </div>
 
                     {canEditThis && (

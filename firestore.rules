@@ -702,6 +702,34 @@ service cloud.firestore {
         );
     }
 
+    function isValidGuestPromoCreate(eventId, data) {
+      return request.auth == null
+        && isValidId(eventId)
+        && eventId.matches('^ev-promo-[a-zA-Z0-9_\\-]+$')
+        && isValidEventProposal(data)
+        && data.id == eventId
+        && data.get('isPromoOnly', false) == true
+        && data.get('isDirectEvent', false) == true
+        && data.status == 'propuesta'
+        && data.visibility == 'public'
+        && data.venueId == 'admin-promo'
+        && data.ownerUid == 'guest-community'
+        && data.get('directCreatorRole', '') == 'espectador'
+        && data.get('directCreatorId', '') == 'guest-community'
+        && data.baseCachetARS == 0
+        && data.ticketPriceARS == 0
+        && data.get('publicEntryMode', 'gratuita') == 'gratuita'
+        && data.totalCapacity == 1
+        && data.remainingCapacity == 1
+        && (!('venuePhoto' in data) || (data.venuePhoto.size() <= 1000 && (data.venuePhoto == '' || data.venuePhoto.matches('^(/images/|https://).*'))))
+        && (!('promoContributorName' in data) || (data.promoContributorName is string && data.promoContributorName.size() <= 80))
+        && (!('waitlist' in data) || data.waitlist.size() == 0)
+        && (!('barInvoices' in data) || data.barInvoices.size() == 0)
+        && data.slots.size() == 1
+        && data.createdAtTimestamp == request.time
+        && data.updatedAtTimestamp == request.time;
+    }
+
     // Event Proposals
     match /eventProposals/{eventId} {
       allow get: if (
@@ -720,14 +748,16 @@ service cloud.firestore {
       ) || (
         isSignedIn() && existing().visibility == 'public'
       );
-      allow create: if isSignedIn()
+      allow create: if (
+        isSignedIn()
         && isValidId(eventId)
         && isValidEventProposal(incoming())
         && incoming().id == eventId
         && incoming().ownerUid == request.auth.uid
         && (incoming().get('directCreatorRole', '') != 'admin' || isAdmin())
         && incoming().createdAtTimestamp == request.time
-        && incoming().updatedAtTimestamp == request.time;
+        && incoming().updatedAtTimestamp == request.time
+      ) || isValidGuestPromoCreate(eventId, incoming());
       allow update: if isSignedIn()
         && isValidId(eventId)
         && isValidEventProposal(incoming())

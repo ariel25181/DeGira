@@ -465,8 +465,9 @@ interface AppContextType {
     youtubeUrl?: string;
     spotifyUrl?: string;
     promoNote?: string;
+    contributorName?: string;
     publishImmediately?: boolean;
-  }) => { ok: boolean; event?: EventProposal; message?: string };
+  }) => Promise<{ ok: boolean; event?: EventProposal; pendingApproval?: boolean; message?: string }>;
   updateAdminPromoEvent: (
     eventId: string,
     params: {
@@ -4641,7 +4642,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return target.directCreatorId === firebaseUser.uid;
   };
 
-  const createAdminPromoEvent = (params: {
+  const createAdminPromoEvent = async (params: {
     title: string;
     directLineupDescription: string;
     directEventType?: string;
@@ -4656,11 +4657,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     youtubeUrl?: string;
     spotifyUrl?: string;
     promoNote?: string;
+    contributorName?: string;
     publishImmediately?: boolean;
-  }): { ok: boolean; event?: EventProposal; message?: string } => {
-    if (!firebaseUser) {
-      return { ok: false, message: 'Iniciá sesión con tu cuenta de Google para aportar un evento a la comunidad.' };
-    }
+  }): Promise<{ ok: boolean; event?: EventProposal; pendingApproval?: boolean; message?: string }> => {
+    const isGuest = !firebaseUser;
     const cleanTitle = params.title.trim();
     const cleanLineup = params.directLineupDescription.trim();
     const cleanVenueName = params.venueName.trim();
@@ -4675,6 +4675,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: false, message: 'El enlace de Spotify no es una URL válida.' };
     }
 
+    const GUEST_RATE_KEY = 'degira_guest_promo_submissions_v1';
+    const GUEST_MAX_PER_HOUR = 5;
+    if (isGuest && typeof window !== 'undefined') {
+      try {
+        const nowMs = Date.now();
+        const raw = window.localStorage.getItem(GUEST_RATE_KEY);
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        const recent = Array.isArray(parsed)
+          ? parsed.filter((t): t is number => typeof t === 'number' && nowMs - t < 60 * 60 * 1000)
+          : [];
+        if (recent.length >= GUEST_MAX_PER_HOUR) {
+          return {
+            ok: false,
+            message: 'Ya enviaste varios eventos en la última hora. Esperá un rato o iniciá sesión con Google.',
+          };
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const rawPhoto = (params.venuePhoto || '').trim();
+    if (isGuest && rawPhoto && !rawPhoto.startsWith('/images/') && !rawPhoto.startsWith('https://')) {
+      return {
+        ok: false,
+        message: 'Sin iniciar sesión solo podés usar la portada por defecto o un enlace https://. Para subir una imagen desde tu dispositivo, conectá Google.',
+      };
+    }
+    if (isGuest && rawPhoto.length > 1000) {
+      return {
+        ok: false,
+        message: 'El enlace de la imagen es demasiado largo. Usá una URL más corta o dejá la portada por defecto.',
+      };
+    }
+
     const youtubeUrl = sanitizeOptionalMediaUrl(params.youtubeUrl);
     const spotifyUrl = sanitizeOptionalMediaUrl(params.spotifyUrl);
     const demoLinks = sanitizeEventDemoLinks([
@@ -4683,9 +4718,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ]);
     const nowIso = new Date().toISOString();
     const codeNumber = Math.floor(1000 + Math.random() * 9000);
-    const status: EventProposal['status'] = params.publishImmediately === false ? 'propuesta' : 'publicada';
-    const contributorName = resolveCurrentCommunityContributorName();
-    const creatorRole: NonNullable<EventProposal['directCreatorRole']> = isAdminUser ? 'admin' : role;
+    const status: EventProposal['status'] = isGuest
+      ? 'propuesta'
+      : params.publishImmediately === false
+      ? 'propuesta'
+      : 'publicada';
+    const guestName = (params.contributorName || '').trim().slice(0, 80);
+    const contributorName = isGuest
+      ? guestName || 'Comunidad'
+      : resolveCurrentCommunityContributorName();
+    const creatorRole: NonNullable<EventProposal['directCreatorRole']> = isGuest
+      ? 'espectador'
+      : isAdminUser
+      ? 'admin'
+      : role;
+    const ownerUid = isGuest ? 'guest-community' : firebaseUser.uid;
+    const safeVenuePhoto = isGuest
+      ? rawPhoto || DEFAULT_BAR_PHOTO
+      : resolveEventPhotoUrl(params.venuePhoto, DEFAULT_BAR_PHOTO);
 
     const newPromo: EventProposal = {
       id: makeUniqueId('ev-promo'),
@@ -4693,7 +4743,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       venueName: cleanVenueName,
       venueAddress: cleanAddress || params.venueNeighborhood,
       venueNeighborhood: params.venueNeighborhood,
-      venuePhoto: resolveEventPhotoUrl(params.venuePhoto, DEFAULT_BAR_PHOTO),
+      venuePhoto: safeVenuePhoto,
       title: cleanTitle,
       date: params.date,
       startTime: params.startTime || '21:00',
@@ -4707,7 +4757,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isDirectEvent: true,
       isPromoOnly: true,
       directCreatorRole: creatorRole,
-      directCreatorId: firebaseUser.uid,
+      directCreatorId: ownerUid,
       ...(params.directEventType?.trim() ? { directEventType: params.directEventType.trim() } : {}),
       directLineupDescription: cleanLineup,
       ...(youtubeUrl ? { youtubeUrl } : {}),
@@ -4739,27 +4789,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: nowIso,
       lastActionAt: nowIso,
       lastActionActor: contributorName,
-      lastActionSummary:
-        status === 'publicada'
-          ? `Evento de solo difusión aportado a la comunidad por ${contributorName}`
-          : `Evento de solo difusión guardado en borrador por ${contributorName}`,
+      lastActionSummary: isGuest
+        ? `Evento de solo difusión enviado sin login por ${contributorName} (pendiente de aprobación)`
+        : status === 'publicada'
+        ? `Evento de solo difusión aportado a la comunidad por ${contributorName}`
+        : `Evento de solo difusión guardado en borrador por ${contributorName}`,
     };
+
+    try {
+      await syncEventProposalCreate(newPromo, ownerUid);
+    } catch {
+      if (!isGuest) {
+        setCloudSyncStatus('error');
+      }
+      return {
+        ok: false,
+        message: 'No pudimos guardar el evento en la nube. Revisá tu conexión e intentá nuevamente.',
+      };
+    }
+
+    if (isGuest && typeof window !== 'undefined') {
+      try {
+        const nowMs = Date.now();
+        const raw = window.localStorage.getItem(GUEST_RATE_KEY);
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        const recent = Array.isArray(parsed)
+          ? parsed.filter((t): t is number => typeof t === 'number' && nowMs - t < 60 * 60 * 1000)
+          : [];
+        window.localStorage.setItem(GUEST_RATE_KEY, JSON.stringify([...recent, nowMs]));
+      } catch {
+        // Ignore storage errors
+      }
+    }
 
     const nextEvents = [newPromo, ...eventProposalsRef.current];
     eventProposalsRef.current = nextEvents;
     setEventProposals(nextEvents);
-    syncEventProposalCreate(newPromo, firebaseUser.uid).catch(() => setCloudSyncStatus('error'));
-    if (status === 'publicada') {
+
+    if (!isGuest && status === 'publicada') {
       void autoPublishPromoEventToWebhook(newPromo, getAuthIdToken);
     }
 
     return {
       ok: true,
       event: newPromo,
-      message:
-        status === 'publicada'
-          ? `"${newPromo.title}" ya está visible en Cartelera (solo difusión).`
-          : `"${newPromo.title}" guardado como borrador.`,
+      pendingApproval: isGuest,
+      message: isGuest
+        ? `¡Gracias! "${newPromo.title}" quedó pendiente de aprobación. Un administrador lo revisará para publicarlo en Cartelera y enviarlo a Instagram.`
+        : status === 'publicada'
+        ? `"${newPromo.title}" ya está visible en Cartelera (solo difusión).`
+        : `"${newPromo.title}" guardado como borrador.`,
     };
   };
 
