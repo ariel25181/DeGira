@@ -12,12 +12,63 @@ import { resolveEventEntryType } from './eventEntryType.ts';
 export const INSTAGRAM_HANDLE = 'degiraoficial';
 export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
 
+function toHashtagToken(raw: string): string {
+  const firstSegment = raw.split(/[/(,]/)[0] || '';
+  const cleaned = firstSegment
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  const token = cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join('');
+  return token.length >= 2 && token.length <= 28 ? `#${token}` : '';
+}
+
+function buildInstagramHashtags(event: EventProposal, isFree: boolean): string {
+  const tags: string[] = [
+    '#DeGira',
+    '#Recitales',
+    '#MusicaEnVivo',
+    '#EventosDeMusica',
+    '#RecitalesBA',
+    '#BuenosAiresMusica',
+    '#AgendaCultural',
+    '#SalirEnBuenosAires',
+  ];
+
+  const locationTag = event.venueNeighborhood ? toHashtagToken(event.venueNeighborhood) : '';
+  if (locationTag) {
+    tags.push(locationTag);
+  }
+  const locationText = `${event.venueNeighborhood || ''} ${event.venueAddress || ''}`.toUpperCase();
+  if (locationText.includes('CABA')) {
+    tags.push('#CABA');
+  }
+  if (isFree) {
+    tags.push('#RecitalesGratis');
+  }
+
+  const seen = new Set<string>();
+  return tags
+    .filter((tag) => {
+      const key = tag.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(' ');
+}
+
 export function buildInstagramCaption(event: EventProposal): string {
   const contributor = resolvePromoContributorName(event);
   const contributedDate = resolvePromoContributedDateLabel(event);
   const entryInfo = resolveEventEntryType(event);
 
-  const hashtags = '#DeGira #Recitales #EventosDeMusica';
+  const hashtags = buildInstagramHashtags(event, entryInfo.type === 'gratis');
 
   const lines = [
     `🎶 ${event.title}`,

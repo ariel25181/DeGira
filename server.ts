@@ -596,10 +596,13 @@ app.post('/api/instagram/flyer', async (req, res) => {
 app.get('/api/instagram/flyer/:filename', (req, res) => {
   const file = readStoredFlyerFile(req.params.filename);
   if (!file) {
+    console.warn(`[Instagram Flyer] 404 missing/expired: ${req.params.filename}`);
     return res.status(404).json({ error: 'Flyer no encontrado o expirado.' });
   }
   res.setHeader('Content-Type', file.contentType);
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Content-Length', String(file.buffer.length));
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   return res.status(200).send(file.buffer);

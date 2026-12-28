@@ -377,11 +377,48 @@ async function fetchWithTimeout(
   }
 }
 
+async function verifyReachableImageForInstagram(
+  imageUrl: string,
+  fetchImpl: typeof fetch
+): Promise<void> {
+  if (!imageUrl || !imageUrl.includes('/api/instagram/flyer/')) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const checkResp = await fetchImpl(imageUrl, {
+      method: 'HEAD',
+      signal: controller.signal,
+    });
+    if (!checkResp.ok) {
+      throw new InstagramHttpError(
+        `El flyer ya no está disponible públicamente (HTTP ${checkResp.status}). Volvé a tocar Enviar para regenerarlo.`,
+        502
+      );
+    }
+    const contentType = (checkResp.headers?.get?.('content-type') || '').toLowerCase();
+    if (contentType && !contentType.startsWith('image/jpeg') && !contentType.startsWith('image/png')) {
+      throw new InstagramHttpError(
+        `La URL del flyer devolvió "${contentType}" en lugar de una imagen JPEG/PNG.`,
+        502
+      );
+    }
+  } catch (err: any) {
+    if (err instanceof InstagramHttpError) throw err;
+    // Ignore transient AbortError/network issues during pre-flight HEAD check
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function dispatchToWebhook(
   cfg: ReturnType<typeof resolveInstagramConfig>,
   payload: Record<string, unknown>,
   fetchImpl: typeof fetch
 ): Promise<PublishInstagramResult> {
+  if (typeof payload.imageUrl === 'string') {
+    await verifyReachableImageForInstagram(payload.imageUrl, fetchImpl);
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
