@@ -563,7 +563,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
             }`}
           >
             {editingEventId ? <Pencil className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>{editingEventId ? 'Editando difusión' : 'Nueva difusión'}</span>
+            <span>{editingEventId ? 'Editando difusión' : 'Nuevo recital/fecha/evento'}</span>
           </button>
           <button
             type="button"
@@ -1166,7 +1166,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Nueva difusión</span>
+                  <span>Nuevo recital/fecha/evento</span>
                 </button>
               </div>
             ) : (
