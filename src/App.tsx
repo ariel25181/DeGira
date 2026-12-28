@@ -74,7 +74,18 @@ function MainApp() {
     retryCloudSync,
     disconnectCloud,
   } = useApp();
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return true;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') return false;
+      const parsedMp = parseMercadoPagoReturnParams(window.location.search);
+      if (parsedMp.mpReturn || parsedMp.reservationId || parsedMp.paymentId) return false;
+      return true;
+    } catch {
+      return true;
+    }
+  });
   const { signOut } = useSession();
 
   // Navigation tab (persisted per role so the chosen screen is always remembered)

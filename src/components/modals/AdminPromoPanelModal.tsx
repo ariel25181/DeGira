@@ -147,6 +147,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
   // Feedback messages
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [savedIgPromptEvent, setSavedIgPromptEvent] = useState<EventProposal | null>(null);
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
 
   // Admin Make/Zapier webhook queue state
@@ -206,6 +207,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
+    setSavedIgPromptEvent(null);
     setConfirmDeleteId(null);
     setExpandedSteps({});
     setTouchedSteps({});
@@ -469,7 +471,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         setFeedback({ tone: 'error', text: res.message || 'No se pudo actualizar.' });
         return;
       }
-      setFeedback({ tone: 'ok', text: res.message || 'Evento actualizado.' });
+      setFeedback({
+        tone: 'ok',
+        text: `${res.message || 'Evento actualizado.'} Para enviarlo a Instagram, entrá a la pestaña "Cargados" y tocá el botón rosa "@degiraoficial" del evento.`,
+      });
+      setSavedIgPromptEvent(res.event || null);
       resetForm();
       setPanelTab('list');
       return;
@@ -483,7 +489,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       setFeedback({ tone: 'error', text: res.message || 'No se pudo crear el evento.' });
       return;
     }
-    setFeedback({ tone: 'ok', text: res.message || 'Evento creado.' });
+    setFeedback({
+      tone: 'ok',
+      text: `${res.message || 'Evento creado.'} Para enviarlo a Instagram, en la pestaña "Cargados" tocá el botón rosa "@degiraoficial" en su tarjeta.`,
+    });
+    setSavedIgPromptEvent(res.event || null);
     resetForm();
     setPanelTab('list');
   };
@@ -528,6 +538,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
             onClick={() => {
               setPanelTab('form');
               setFeedback(null);
+              setSavedIgPromptEvent(null);
             }}
             className={`flex-1 min-h-[38px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors ${
               panelTab === 'form'
@@ -560,18 +571,47 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         {feedback && (
           <div
             role={feedback.tone === 'error' ? 'alert' : 'status'}
-            className={`px-4 py-2.5 text-xs font-semibold flex items-center gap-2 border-b shrink-0 ${
+            className={`px-4 py-2.5 text-xs font-semibold flex items-start gap-2 border-b shrink-0 ${
               feedback.tone === 'ok'
                 ? 'bg-emerald-950/50 border-emerald-500/30 text-emerald-200'
                 : 'bg-rose-950/50 border-rose-500/30 text-rose-200'
             }`}
           >
             {feedback.tone === 'ok' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             )}
             <span>{feedback.text}</span>
+          </div>
+        )}
+
+        {/* Clear post-save Instagram guide */}
+        {savedIgPromptEvent && panelTab === 'list' && (
+          <div
+            data-testid="admin-promo-ig-next-step"
+            className="px-4 py-3 bg-pink-950/40 border-b border-pink-500/35 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
+          >
+            <div className="flex items-start gap-2 text-xs text-pink-100 min-w-0 flex-1">
+              <Instagram className="w-4 h-4 text-pink-300 shrink-0 mt-0.5" />
+              <p className="leading-snug">
+                ¿Querés publicarlo en <strong>@degiraoficial</strong>? Buscá{' '}
+                <strong className="text-white">“{savedIgPromptEvent.title}”</strong> acá abajo y tocá el botón rosa{' '}
+                <strong>@degiraoficial</strong>{isAdminUser ? ' (o usá "Enviar pendientes" para enviar varios).' : '.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="admin-promo-open-saved-ig-btn"
+              onClick={() => {
+                setInstagramEvent(savedIgPromptEvent);
+                setSavedIgPromptEvent(null);
+              }}
+              className="min-h-[36px] px-3.5 rounded-xl bg-gradient-to-r from-pink-500 to-amber-400 hover:brightness-110 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Instagram className="w-3.5 h-3.5" />
+              <span>Enviar a Instagram</span>
+            </button>
           </div>
         )}
 
@@ -1133,7 +1173,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   <div
                     key={ev.id}
                     data-testid={`admin-promo-item-${ev.id}`}
-                    className="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2.5"
+                    className={`p-3.5 rounded-2xl bg-slate-950/75 border space-y-2.5 transition-all ${
+                      savedIgPromptEvent?.id === ev.id
+                        ? 'border-pink-500/70 ring-2 ring-pink-400/50'
+                        : 'border-slate-800'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
