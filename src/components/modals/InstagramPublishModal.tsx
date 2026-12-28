@@ -26,6 +26,7 @@ import {
   type InstagramStatusResponse,
   markInstagramEventPublished,
   renderInstagramFlyerDataUrl,
+  uploadInstagramFlyerDataUrl,
 } from '../../utils/instagramShare.ts';
 
 interface InstagramPublishModalProps {
@@ -166,6 +167,20 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         });
         return;
       }
+      let uploadedFlyerUrl: string | undefined;
+      let flyerSource: 'firebase_storage' | 'server_flyer' | 'fallback_original' = 'fallback_original';
+      try {
+        const sourceDataUrl =
+          flyerDataUrl || (await renderInstagramFlyerDataUrl(event, 'image/jpeg')).dataUrl;
+        const uploaded = await uploadInstagramFlyerDataUrl(event.id, sourceDataUrl, idToken);
+        if (uploaded.url) {
+          uploadedFlyerUrl = uploaded.url;
+          flyerSource = uploaded.source;
+        }
+      } catch {
+        // Fall back safely to the event's original public photo URL
+      }
+
       const resp = await fetch('/api/instagram/publish', {
         method: 'POST',
         headers: {
@@ -173,7 +188,9 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
           'X-Requested-With': 'degira-instagram',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify(buildInstagramEventPayload(event, caption, 'manual')),
+        body: JSON.stringify(
+          buildInstagramEventPayload(event, caption, 'manual', uploadedFlyerUrl)
+        ),
       });
       const data = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -190,7 +207,10 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
       markInstagramEventPublished(event.id);
       setPublishFeedback({
         tone: 'success',
-        text: `¡Publicado en @${activeHandle}!`,
+        text:
+          flyerSource === 'fallback_original'
+            ? `¡Enviado a @${activeHandle}! Se usó la foto original porque aún falta habilitar Firebase Storage o publicar la app en degira.onrender.com para hospedar el flyer.`
+            : `¡Enviado a @${activeHandle} con el flyer completo (fecha, estilo y links sobre la imagen)!`,
         permalink: data.permalink,
       });
     } catch {

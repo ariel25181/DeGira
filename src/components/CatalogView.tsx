@@ -22,6 +22,7 @@ import {
   Share2,
   Megaphone,
   Instagram,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import {
@@ -99,6 +100,16 @@ const GENRES: string[] = [
 
 const FAVORITES_STORAGE_KEY = 'degira_favorite_event_ids';
 
+type CatalogSortOption = 'fecha' | 'fecha_estilo' | 'estilo_fecha' | 'recientes' | 'nombre';
+
+const QUICK_SORT_OPTIONS: { id: CatalogSortOption; label: string }[] = [
+  { id: 'fecha', label: 'Fecha' },
+  { id: 'fecha_estilo', label: 'Fecha + Estilo' },
+  { id: 'estilo_fecha', label: 'Estilo + Fecha' },
+  { id: 'recientes', label: 'Recientes' },
+  { id: 'nombre', label: 'A–Z' },
+];
+
 export const CatalogView: React.FC<CatalogViewProps> = ({
   onViewVenue,
   onViewMusician,
@@ -139,7 +150,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [selectedFormat, setSelectedFormat] = useState<string>('todos');
   const [selectedContributor, setSelectedContributor] = useState<string>('todos');
   const [onlyFavoritesToggle, setOnlyFavoritesToggle] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<'fecha' | 'recientes' | 'nombre'>('fecha');
+  const [sortBy, setSortBy] = useState<CatalogSortOption>('fecha');
 
   const [favoriteEventIds, setFavoriteEventIds] = useState<string[]>(() => {
     try {
@@ -391,6 +402,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     return true;
   });
 
+  const getPrimaryGenreKey = (ev: EventProposal): string =>
+    (ev.targetGenres?.[0] || '').trim().toLowerCase() || 'zzz';
+
   const publicEvents = [...filteredPublicEvents].sort((a, b) => {
     if (sortBy === 'nombre') return a.title.localeCompare(b.title, 'es');
     if (sortBy === 'recientes') {
@@ -398,9 +412,25 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       const tb = new Date(b.promoContributedAt || b.createdAt || 0).getTime();
       return tb - ta;
     }
+    if (sortBy === 'estilo_fecha') {
+      const genreCmp = getPrimaryGenreKey(a).localeCompare(getPrimaryGenreKey(b), 'es');
+      if (genreCmp !== 0) return genreCmp;
+      const keyA = `${a.date || ''}T${a.startTime || '00:00'}`;
+      const keyB = `${b.date || ''}T${b.startTime || '00:00'}`;
+      return keyA.localeCompare(keyB);
+    }
+    if (sortBy === 'fecha_estilo') {
+      const dateCmp = (a.date || '').localeCompare(b.date || '');
+      if (dateCmp !== 0) return dateCmp;
+      const genreCmp = getPrimaryGenreKey(a).localeCompare(getPrimaryGenreKey(b), 'es');
+      if (genreCmp !== 0) return genreCmp;
+      return (a.startTime || '00:00').localeCompare(b.startTime || '00:00');
+    }
     const keyA = `${a.date || ''}T${a.startTime || '00:00'}`;
     const keyB = `${b.date || ''}T${b.startTime || '00:00'}`;
-    return keyA.localeCompare(keyB);
+    const timeCmp = keyA.localeCompare(keyB);
+    if (timeCmp !== 0) return timeCmp;
+    return getPrimaryGenreKey(a).localeCompare(getPrimaryGenreKey(b), 'es');
   });
 
   const handleStartReservation = (event: EventProposal) => {
@@ -462,10 +492,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             : 'w-full'
         }`}
       >
-        {/* Photo-first Header */}
+        {/* Photo-first Header with overlaid details, dates, music style & direct links */}
         <div
           onClick={() => setDetailEvent(event)}
-          className="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-slate-950 cursor-pointer"
+          className="relative aspect-[5/4] w-full rounded-xl overflow-hidden bg-slate-950 cursor-pointer"
         >
           <img
             src={resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO)}
@@ -477,41 +507,55 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 img.src = DEFAULT_EVENT_PHOTO;
               }
             }}
-            className={`w-full h-full object-cover ${isPromoOnly ? 'object-[50%_20%]' : ''} group-hover:scale-105 transition-transform duration-500`}
+            className={`w-full h-full object-cover ${isPromoOnly ? 'object-[50%_18%]' : 'object-center'} group-hover:scale-105 transition-transform duration-500`}
           />
 
-          {/* Top-left single quiet highlight badge */}
-          <div className="absolute top-3 left-3 flex flex-col items-start gap-1 max-w-[78%]">
-            {isPromoOnly ? (
-              <>
+          {/* Top & bottom contrast scrims for crisp readability over any photo */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-slate-950/75 via-slate-950/30 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent" />
+
+          {/* Top-left status badge + music style pill + compact attribution */}
+          <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1 max-w-[78%]">
+            <div className="flex flex-wrap items-center gap-1">
+              {isPromoOnly ? (
                 <span
                   data-testid={`catalog-promo-badge-${event.id}`}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500 text-slate-950 shadow-sm"
                 >
-                  <Megaphone className="w-3 h-3" />
+                  <Megaphone className="w-2.5 h-2.5" />
                   <span>Solo difusión</span>
                 </span>
-                <span
-                  data-testid={`catalog-promo-attribution-${event.id}`}
-                  className="px-2 py-0.5 rounded-lg bg-slate-950/85 border border-cyan-500/35 text-[10px] font-semibold text-cyan-100 shadow-sm truncate max-w-full"
-                >
-                  Aportado por {resolvePromoContributorName(event)}
-                  {resolvePromoContributedDateLabel(event)
-                    ? ` · ${resolvePromoContributedDateLabel(event)}`
-                    : ''}
+              ) : isAgotada ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-sm">
+                  Agotada
                 </span>
-              </>
-            ) : isAgotada ? (
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-sm">
-                Agotada
-              </span>
-            ) : isFreeEvent ? (
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 text-slate-950 shadow-sm">
-                Gratis · En vivo
-              </span>
-            ) : (
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-950/90 text-amber-300 border border-amber-500/40 shadow-sm">
-                Show confirmado
+              ) : isFreeEvent ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-slate-950 shadow-sm">
+                  Gratis · En vivo
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/90 text-amber-300 border border-amber-500/40 shadow-sm">
+                  Show confirmado
+                </span>
+              )}
+              {event.targetGenres?.[0] && (
+                <span
+                  data-testid={`catalog-genre-pill-${event.id}`}
+                  className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-950/85 text-amber-200 border border-amber-400/40 shadow-sm truncate max-w-[140px]"
+                >
+                  {event.targetGenres[0]}
+                </span>
+              )}
+            </div>
+            {isPromoOnly && (
+              <span
+                data-testid={`catalog-promo-attribution-${event.id}`}
+                className="px-1.5 py-0.5 rounded-md bg-slate-950/80 border border-cyan-500/30 text-[9.5px] font-medium text-cyan-100/95 shadow-sm truncate max-w-full"
+              >
+                Por {resolvePromoContributorName(event)}
+                {resolvePromoContributedDateLabel(event)
+                  ? ` · ${resolvePromoContributedDateLabel(event)}`
+                  : ''}
               </span>
             )}
           </div>
@@ -525,7 +569,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             }}
             aria-label={isFav ? `Quitar ${event.title} de favoritos` : `Guardar ${event.title} en favoritos`}
             data-testid={`catalog-fav-btn-${event.id}`}
-            className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 flex items-center justify-center shadow-sm transition-transform active:scale-90"
+            className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 flex items-center justify-center shadow-sm transition-transform active:scale-90"
           >
             <Heart
               className={`w-4 h-4 ${
@@ -534,9 +578,104 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             />
           </button>
 
-          {/* Bottom-left subtle date/time scrim */}
-          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-slate-950/85 backdrop-blur-xs border border-slate-800 text-slate-100 text-[11px] font-medium">
-            {formatDateBA(event.date)} · {event.startTime} hs
+          {/* Bottom overlay: date/time, venue/address, concise detail, and direct clickable links */}
+          <div
+            data-testid={`catalog-photo-overlay-${event.id}`}
+            className="absolute inset-x-0 bottom-0 p-2.5 flex flex-col gap-1"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-amber-300 drop-shadow-sm">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/85 border border-amber-400/35 text-amber-200">
+                <Calendar className="w-3 h-3 shrink-0" />
+                <span>
+                  {formatDateBA(event.date)} · {event.startTime}
+                  {event.endTime ? `–${event.endTime}` : ''} hs
+                </span>
+              </span>
+            </div>
+
+            <div className="space-y-0.5 px-0.5">
+              <p className="text-[11px] font-semibold text-white/95 line-clamp-1 flex items-center gap-1 drop-shadow-sm">
+                <MapPin className="w-3 h-3 text-cyan-300 shrink-0" />
+                <span className="truncate">
+                  {event.venueName}
+                  {event.venueAddress
+                    ? ` · ${event.venueAddress}`
+                    : event.venueNeighborhood
+                    ? ` · ${event.venueNeighborhood}`
+                    : ''}
+                </span>
+              </p>
+              {(event.promoNote || event.directLineupDescription) && (
+                <p className="text-[10.5px] text-slate-200/90 line-clamp-1 drop-shadow-sm">
+                  {event.promoNote || event.directLineupDescription}
+                </p>
+              )}
+            </div>
+
+            {/* Direct links over image */}
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              {event.youtubeUrl && (
+                <a
+                  href={event.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950/90 hover:bg-rose-900 border border-rose-400/50 text-rose-100 text-[10px] font-bold transition-colors"
+                >
+                  <Play className="w-2.5 h-2.5 fill-rose-300 text-rose-300 shrink-0" />
+                  <span>YouTube</span>
+                </a>
+              )}
+              {event.spotifyUrl && (
+                <a
+                  href={event.spotifyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400/50 text-emerald-100 text-[10px] font-bold transition-colors"
+                >
+                  <Disc3 className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
+                  <span>Spotify</span>
+                </a>
+              )}
+              {!event.youtubeUrl &&
+                !event.spotifyUrl &&
+                eventDemoLinks.slice(0, 2).map((url, idx) => {
+                  const { label } = classifyDemoLinkPlatform(url);
+                  return (
+                    <a
+                      key={`${url}-ov-${idx}`}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/90 hover:bg-slate-800 border border-slate-600/80 text-slate-100 text-[10px] font-bold transition-colors"
+                    >
+                      <Link2 className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
+                      <span>{label}</span>
+                    </a>
+                  );
+                })}
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                  `${event.venueName}, ${event.venueAddress || ''}, ${event.venueNeighborhood}${
+                    event.venueNeighborhood === 'Córdoba' ||
+                    event.venueNeighborhood === 'Rosario' ||
+                    event.venueNeighborhood === 'Gran Buenos Aires' ||
+                    event.venueNeighborhood === 'La Plata'
+                      ? ', Argentina'
+                      : ', Buenos Aires'
+                  }`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/90 hover:bg-slate-800 border border-slate-600/80 text-slate-100 text-[10px] font-bold transition-colors"
+              >
+                <MapPin className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                <span>Maps</span>
+              </a>
+            </div>
           </div>
         </div>
 
@@ -992,6 +1131,60 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         activeFiltersCount={activeFiltersCount}
       />
 
+      {/* Visible Quick Sort & Music Style Bar */}
+      <div
+        data-testid="catalog-quick-sort-bar"
+        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-900/85 border border-slate-800"
+      >
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 shrink-0 pr-1">
+            <ArrowUpDown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Ordenar:</span>
+          </span>
+          {QUICK_SORT_OPTIONS.map((opt) => {
+            const active = sortBy === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`catalog-quick-sort-${opt.id}`}
+                onClick={() => setSortBy(opt.id)}
+                className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors border ${
+                  active
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-amber-400/50 hover:text-amber-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <label
+            htmlFor="catalog-quick-genre-select"
+            className="text-[11px] font-semibold text-slate-400 inline-flex items-center gap-1"
+          >
+            <Music className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span className="hidden sm:inline">Estilo:</span>
+          </label>
+          <select
+            id="catalog-quick-genre-select"
+            data-testid="catalog-quick-genre-select"
+            value={catalogCascade.effectiveGenre}
+            onChange={(e) => setSelectedGenre(e.target.value)}
+            className="min-h-[30px] px-2.5 rounded-full bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-100 focus:outline-none focus:border-cyan-400"
+          >
+            {catalogCascade.genreOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* Cascading Dropdown Filters + Extra Smart Filters (always mounted in DOM for instant selection) */}
       <div className={showFiltersPanel ? 'space-y-3' : 'hidden'}>
         <CascadingDropdownBar
@@ -1177,10 +1370,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <select
                 id="catalog-sort-select"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'fecha' | 'recientes' | 'nombre')}
+                onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
                 className="w-full min-h-[38px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
               >
                 <option value="fecha">Fecha más próxima</option>
+                <option value="fecha_estilo">Fecha y estilo de música</option>
+                <option value="estilo_fecha">Estilo de música y fecha</option>
                 <option value="recientes">Recién aportados</option>
                 <option value="nombre">Nombre (A–Z)</option>
               </select>

@@ -43,6 +43,11 @@ import {
   isSameOriginInstagramRequest,
   publishToInstagramOnServer,
 } from './server/instagram.ts';
+import {
+  readStoredFlyerFile,
+  resolvePublicFlyerBaseUrl,
+  uploadFlyerOnServer,
+} from './server/instagramFlyers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -537,11 +542,67 @@ app.post('/api/dev/github-push', async (req, res) => {
 });
 
 // Server-side Instagram integration (Make.com / Zapier webhook or Meta Graph API) for @degiraoficial
-app.get('/api/instagram/status', (_req, res) => {
+app.get('/api/instagram/status', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
-  res.json(getInstagramPublicStatus());
+  res.json({
+    ...getInstagramPublicStatus(),
+    publicFlyerHostReady: Boolean(resolvePublicFlyerBaseUrl(req.headers)),
+  });
+});
+
+app.post('/api/instagram/flyer', async (req, res) => {
+  if (!isSameOriginInstagramRequest(req.headers)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Solicitud bloqueada por validación de origen.',
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const { eventId, dataUrl } = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+    eventId?: unknown;
+    dataUrl?: unknown;
+  };
+
+  try {
+    const result = await uploadFlyerOnServer({
+      eventId,
+      dataUrl,
+      bearerToken,
+      headers: req.headers,
+    });
+    return res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof InstagramHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    return res.status(status).json({
+      ok: false,
+      error: err?.message || 'No se pudo hospedar el flyer.',
+    });
+  }
+});
+
+app.get('/api/instagram/flyer/:filename', (req, res) => {
+  const file = readStoredFlyerFile(req.params.filename);
+  if (!file) {
+    return res.status(404).json({ error: 'Flyer no encontrado o expirado.' });
+  }
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  return res.status(200).send(file.buffer);
 });
 
 function extractInstagramEventInput(body: Record<string, unknown>) {

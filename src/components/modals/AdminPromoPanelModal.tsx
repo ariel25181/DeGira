@@ -53,6 +53,8 @@ import {
   type InstagramStatusResponse,
   markInstagramEventPublished,
   readPublishedInstagramIds,
+  renderInstagramFlyerDataUrl,
+  uploadInstagramFlyerDataUrl,
 } from '../../utils/instagramShare.ts';
 
 interface AdminPromoPanelModalProps {
@@ -241,12 +243,24 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
     let done = 0;
     let failed = 0;
+    let withFlyer = 0;
     let lastError = '';
     const delayMs = igStatus.provider === 'webhook' ? 650 : 1400;
 
     for (const ev of queue) {
       if (stopBatchRef.current) break;
       try {
+        let hostedFlyerUrl: string | undefined;
+        try {
+          const rendered = await renderInstagramFlyerDataUrl(ev, 'image/jpeg');
+          const uploaded = await uploadInstagramFlyerDataUrl(ev.id, rendered.dataUrl, idToken);
+          if (uploaded.url) {
+            hostedFlyerUrl = uploaded.url;
+          }
+        } catch {
+          // Fall back safely to original public photo URL
+        }
+
         const resp = await fetch('/api/instagram/publish', {
           method: 'POST',
           headers: {
@@ -254,13 +268,16 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
             'X-Requested-With': 'degira-instagram',
             Authorization: `Bearer ${idToken}`,
           },
-          body: JSON.stringify(buildInstagramEventPayload(ev, undefined, 'initial_batch')),
+          body: JSON.stringify(
+            buildInstagramEventPayload(ev, undefined, 'initial_batch', hostedFlyerUrl)
+          ),
         });
         const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
         if (resp.ok && data.ok) {
           const nextIds = markInstagramEventPublished(ev.id);
           setPublishedIgIds(nextIds);
           done += 1;
+          if (hostedFlyerUrl) withFlyer += 1;
         } else {
           failed += 1;
           lastError = data.error || `Error HTTP ${resp.status}`;
@@ -280,20 +297,28 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     }
 
     setIsSendingBatch(false);
+    const flyerSummary =
+      done > 0
+        ? withFlyer === done
+          ? ' Todas con el flyer completo (fecha, estilo y links sobre la imagen).'
+          : withFlyer > 0
+          ? ` ${withFlyer} con flyer completo y ${done - withFlyer} con foto original.`
+          : ' Se usó la foto original (habilitá Firebase Storage o publicá en degira.onrender.com para enviar el flyer).'
+        : '';
     if (stopBatchRef.current) {
       setFeedback({
         tone: 'ok',
-        text: `Envío pausado: ${done} enviados${failed > 0 ? `, ${failed} fallaron` : ''}. Podés continuar cuando quieras.`,
+        text: `Envío pausado: ${done} enviados${failed > 0 ? `, ${failed} fallaron` : ''}.${flyerSummary}`,
       });
     } else if (failed === 0) {
       setFeedback({
         tone: 'ok',
-        text: `¡Listo! Se enviaron ${done} publicaciones a @${igStatus.handle}.`,
+        text: `¡Listo! Se enviaron ${done} publicaciones a @${igStatus.handle}.${flyerSummary}`,
       });
     } else {
       setFeedback({
         tone: 'error',
-        text: `Se enviaron ${done} de ${queue.length}. ${failed} fallaron${lastError ? `: ${lastError}` : '.'}`,
+        text: `Se enviaron ${done} de ${queue.length}. ${failed} fallaron${lastError ? `: ${lastError}` : '.'}${flyerSummary}`,
       });
     }
   };

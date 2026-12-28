@@ -4,6 +4,8 @@ import {
   resolvePromoContributedDateLabel,
   resolvePromoContributorName,
 } from './promoAttribution.ts';
+import { getDownloadURL, ref, uploadString } from 'firebase/storage';
+import { storage } from '../lib/firebase.ts';
 import { resolveEventPhotoUrl, DEFAULT_EVENT_PHOTO } from './eventPhoto.ts';
 
 export const INSTAGRAM_HANDLE = 'degiraoficial';
@@ -102,7 +104,8 @@ function loadCorsImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 export async function renderInstagramFlyerDataUrl(
-  event: EventProposal
+  event: EventProposal,
+  format: 'image/png' | 'image/jpeg' = 'image/png'
 ): Promise<{ dataUrl: string; usedRemotePhoto: boolean }> {
   const WIDTH = 1080;
   const HEIGHT = 1350;
@@ -140,10 +143,10 @@ export async function renderInstagramFlyerDataUrl(
   const img = await loadCorsImage(photoUrl);
   let usedRemotePhoto = false;
 
-  const photoX = 64;
-  const photoY = 165;
-  const photoW = WIDTH - 128;
-  const photoH = 620;
+  const photoX = 56;
+  const photoY = 148;
+  const photoW = WIDTH - 112;
+  const photoH = 740;
 
   ctx.save();
   ctx.beginPath();
@@ -164,7 +167,7 @@ export async function renderInstagramFlyerDataUrl(
         offsetX = photoX - (drawW - photoW) / 2;
       } else {
         drawH = photoW / imgAspect;
-        offsetY = photoY - (drawH - photoH) * 0.2;
+        offsetY = photoY - (drawH - photoH) * 0.16;
       }
       ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
       // Verify canvas isn't tainted
@@ -185,16 +188,127 @@ export async function renderInstagramFlyerDataUrl(
     ctx.fillRect(photoX, photoY, photoW, photoH);
   }
 
-  // Subtle bottom vignette on photo
-  const vig = ctx.createLinearGradient(0, photoY + photoH * 0.5, 0, photoY + photoH);
+  // Deep top & bottom scrims so overlaid text and links are crisp on any photo
+  const topVig = ctx.createLinearGradient(0, photoY, 0, photoY + 130);
+  topVig.addColorStop(0, 'rgba(2, 6, 23, 0.72)');
+  topVig.addColorStop(1, 'rgba(2, 6, 23, 0)');
+  ctx.fillStyle = topVig;
+  ctx.fillRect(photoX, photoY, photoW, 130);
+
+  const vig = ctx.createLinearGradient(0, photoY + photoH * 0.42, 0, photoY + photoH);
   vig.addColorStop(0, 'rgba(2, 6, 23, 0)');
-  vig.addColorStop(1, 'rgba(2, 6, 23, 0.72)');
+  vig.addColorStop(0.55, 'rgba(2, 6, 23, 0.78)');
+  vig.addColorStop(1, 'rgba(2, 6, 23, 0.96)');
   ctx.fillStyle = vig;
   ctx.fillRect(photoX, photoY, photoW, photoH);
+
+  // Overlaid genre badge(s) at top-right of photo
+  const genresText = (event.targetGenres || []).slice(0, 2).join(' · ').toUpperCase();
+  if (genresText) {
+    ctx.font = '800 21px system-ui, -apple-system, sans-serif';
+    const gW = Math.min(ctx.measureText(genresText).width + 40, photoW - 64);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(photoX + photoW - 28 - gW, photoY + 26, gW, 44, 22);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(genresText, photoX + photoW - 28 - gW + 20, photoY + 55, gW - 40);
+  }
+
+  // Overlaid Date, Venue/Address, Promo details & Links row inside photo bottom
+  const overlayPadX = photoX + 34;
+  const overlayMaxW = photoW - 68;
+
+  // Date & time pill
+  const dateLabel = `${formatDateBA(event.date)}  ·  ${event.startTime}${event.endTime ? `–${event.endTime}` : ''} hs`;
+  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+  const datePillW = Math.min(ctx.measureText(dateLabel).width + 44, overlayMaxW);
+  const datePillY = photoY + photoH - 252;
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.96)';
+  ctx.beginPath();
+  ctx.roundRect(overlayPadX, datePillY, datePillW, 52, 16);
+  ctx.fill();
+  ctx.fillStyle = '#020617';
+  ctx.fillText(dateLabel, overlayPadX + 22, datePillY + 35, datePillW - 44);
+
+  // Venue & full address
+  const venueLineRaw = `${event.venueName}${
+    event.venueAddress
+      ? ` · ${event.venueAddress}`
+      : event.venueNeighborhood
+      ? ` · ${event.venueNeighborhood}`
+      : ''
+  }`;
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 29px system-ui, -apple-system, sans-serif';
+  const venueOverlayLine = wrapCanvasText(ctx, venueLineRaw, overlayMaxW, 1)[0] || venueLineRaw;
+  ctx.fillText(venueOverlayLine, overlayPadX, photoY + photoH - 156);
+
+  // Concise details / promoNote on photo
+  const detailSource = (event.promoNote || event.directEventType || event.directLineupDescription || '').trim();
+  if (detailSource) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 23px system-ui, -apple-system, sans-serif';
+    const detailLine = wrapCanvasText(ctx, detailSource, overlayMaxW, 1)[0] || detailSource;
+    ctx.fillText(detailLine, overlayPadX, photoY + photoH - 114);
+  }
+
+  // Link chips overlaid at bottom of photo
+  const linkChips: { label: string; bg: string; border: string; fg: string }[] = [];
+  if (event.youtubeUrl) {
+    linkChips.push({
+      label: '▶ YouTube',
+      bg: 'rgba(136, 19, 55, 0.92)',
+      border: 'rgba(251, 113, 133, 0.7)',
+      fg: '#ffe4e6',
+    });
+  }
+  if (event.spotifyUrl) {
+    linkChips.push({
+      label: '● Spotify',
+      bg: 'rgba(6, 78, 59, 0.92)',
+      border: 'rgba(52, 211, 153, 0.7)',
+      fg: '#d1fae5',
+    });
+  }
+  linkChips.push({
+    label: '⌖ Maps',
+    bg: 'rgba(15, 23, 42, 0.9)',
+    border: 'rgba(148, 163, 184, 0.55)',
+    fg: '#f1f5f9',
+  });
+  linkChips.push({
+    label: 'degira.onrender.com',
+    bg: 'rgba(8, 51, 68, 0.92)',
+    border: 'rgba(34, 211, 238, 0.65)',
+    fg: '#cffafe',
+  });
+
+  let chipX = overlayPadX;
+  const chipY = photoY + photoH - 80;
+  ctx.font = '700 21px system-ui, -apple-system, sans-serif';
+  for (const chip of linkChips) {
+    const cW = ctx.measureText(chip.label).width + 32;
+    if (chipX + cW > photoX + photoW - 24) break;
+    ctx.fillStyle = chip.bg;
+    ctx.strokeStyle = chip.border;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(chipX, chipY, cW, 44, 22);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = chip.fg;
+    ctx.fillText(chip.label, chipX + 16, chipY + 29);
+    chipX += cW + 12;
+  }
+
   ctx.restore();
 
   // Photo border
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.roundRect(photoX, photoY, photoW, photoH, 40);
@@ -203,30 +317,30 @@ export async function renderInstagramFlyerDataUrl(
   // Header brand + badge
   ctx.fillStyle = '#fbbf24';
   ctx.font = '800 44px system-ui, -apple-system, sans-serif';
-  ctx.fillText('DeGira', 64, 112);
+  ctx.fillText('DeGira', 56, 106);
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 26px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`@${INSTAGRAM_HANDLE}`, 230, 110);
+  ctx.fillText(`@${INSTAGRAM_HANDLE}`, 222, 104);
 
   // SOLO DIFUSION pill
-  const badgeText = 'SOLO DIFUSIÓN';
+  const badgeText = event.isPromoOnly ? 'SOLO DIFUSIÓN' : 'SHOW EN VIVO';
   ctx.font = '800 22px system-ui, -apple-system, sans-serif';
   const badgeW = ctx.measureText(badgeText).width + 44;
-  ctx.fillStyle = '#06b6d4';
+  ctx.fillStyle = event.isPromoOnly ? '#06b6d4' : '#f59e0b';
   ctx.beginPath();
-  ctx.roundRect(WIDTH - 64 - badgeW, 74, badgeW, 48, 24);
+  ctx.roundRect(WIDTH - 56 - badgeW, 68, badgeW, 48, 24);
   ctx.fill();
   ctx.fillStyle = '#020617';
-  ctx.fillText(badgeText, WIDTH - 64 - badgeW + 22, 106);
+  ctx.fillText(badgeText, WIDTH - 56 - badgeW + 22, 100);
 
   // Event Title
   ctx.fillStyle = '#f8fafc';
   ctx.font = '800 54px system-ui, -apple-system, sans-serif';
-  const titleLines = wrapCanvasText(ctx, event.title, WIDTH - 128, 2);
-  let y = 858;
+  const titleLines = wrapCanvasText(ctx, event.title, WIDTH - 112, 2);
+  let y = 960;
   titleLines.forEach((line) => {
-    ctx.fillText(line, 64, y);
+    ctx.fillText(line, 56, y);
     y += 64;
   });
 
@@ -234,33 +348,44 @@ export async function renderInstagramFlyerDataUrl(
   if (event.directLineupDescription) {
     ctx.fillStyle = '#fcd34d';
     ctx.font = '700 30px system-ui, -apple-system, sans-serif';
-    const lineupLines = wrapCanvasText(ctx, event.directLineupDescription, WIDTH - 128, 2);
+    const lineupLines = wrapCanvasText(ctx, event.directLineupDescription, WIDTH - 112, 2);
     y += 10;
     lineupLines.forEach((line) => {
-      ctx.fillText(line, 64, y);
+      ctx.fillText(line, 56, y);
       y += 40;
     });
   }
 
-  // Date & Venue box
-  const boxY = 1065;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.strokeStyle = 'rgba(51, 65, 85, 0.9)';
+  // Details & links strip below title
+  const stripY = 1142;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.95)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(64, boxY, WIDTH - 128, 165, 28);
+  ctx.roundRect(56, stripY, WIDTH - 112, 104, 24);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 32px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`${formatDateBA(event.date)}  ·  ${event.startTime} hs`, 98, boxY + 62);
+  const neighborhoodLabel = event.venueNeighborhood || 'Argentina';
+  const stripLine1 = `${neighborhoodLabel}${event.directEventType ? ` · ${event.directEventType}` : ''}${
+    event.targetGenres?.length ? ` · ${event.targetGenres.slice(0, 2).join(', ')}` : ''
+  }`;
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '700 26px system-ui, -apple-system, sans-serif';
+  ctx.fillText(wrapCanvasText(ctx, stripLine1, WIDTH - 172, 1)[0] || stripLine1, 88, stripY + 44);
 
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 26px system-ui, -apple-system, sans-serif';
-  const venueLabel = `${event.venueName}${event.venueNeighborhood ? ` · ${event.venueNeighborhood}` : ''}`;
-  const venueLine = wrapCanvasText(ctx, venueLabel, WIDTH - 196, 1)[0] || venueLabel;
-  ctx.fillText(venueLine, 98, boxY + 114);
+  const linkSummaryParts = [
+    event.youtubeUrl ? 'YouTube' : '',
+    event.spotifyUrl ? 'Spotify' : '',
+    'Links y fechas en degira.onrender.com',
+  ].filter(Boolean);
+  ctx.fillStyle = '#22d3ee';
+  ctx.font = '600 23px system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    wrapCanvasText(ctx, linkSummaryParts.join(' · '), WIDTH - 172, 1)[0] || '',
+    88,
+    stripY + 80
+  );
 
   // Attribution footer
   const contributor = resolvePromoContributorName(event);
@@ -269,18 +394,21 @@ export async function renderInstagramFlyerDataUrl(
   ctx.font = '600 22px system-ui, -apple-system, sans-serif';
   ctx.fillText(
     `Aportado por ${contributor}${contributedDate ? ` · ${contributedDate}` : ''}`,
-    64,
-    1292
+    56,
+    1296
   );
 
   ctx.fillStyle = '#22d3ee';
   ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-  const cta = 'Cartelera en vivo';
+  const cta = `@${INSTAGRAM_HANDLE}`;
   const ctaW = ctx.measureText(cta).width;
-  ctx.fillText(cta, WIDTH - 64 - ctaW, 1292);
+  ctx.fillText(cta, WIDTH - 56 - ctaW, 1296);
 
   return {
-    dataUrl: canvas.toDataURL('image/png'),
+    dataUrl:
+      format === 'image/jpeg'
+        ? canvas.toDataURL('image/jpeg', 0.88)
+        : canvas.toDataURL('image/png'),
     usedRemotePhoto,
   };
 }
@@ -323,6 +451,7 @@ export interface InstagramStatusResponse {
   provider?: 'webhook' | 'meta' | 'none';
   webhookConfigured?: boolean;
   metaConfigured?: boolean;
+  publicFlyerHostReady?: boolean;
   handle: string;
   graphApiVersion: string;
   mode: 'live' | 'manual_ready';
@@ -349,16 +478,127 @@ export interface InstagramPublishPayload {
   trigger: 'manual' | 'initial_batch' | 'new_event';
 }
 
+export type UploadedFlyerResult = {
+  url: string | null;
+  source: 'firebase_storage' | 'server_flyer' | 'fallback_original';
+  reason?: string;
+};
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function convertDataUrlToJpeg(dataUrl: string): Promise<string> {
+  if (dataUrl.startsWith('data:image/jpeg;base64,')) return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+export async function uploadInstagramFlyerDataUrl(
+  eventId: string,
+  flyerDataUrl: string,
+  idToken?: string | null
+): Promise<UploadedFlyerResult> {
+  const safeId = eventId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 70) || `ev-${Date.now()}`;
+  const jpegDataUrl =
+    typeof document !== 'undefined' ? await convertDataUrlToJpeg(flyerDataUrl) : flyerDataUrl;
+  const isJpeg = jpegDataUrl.startsWith('data:image/jpeg;base64,');
+  const ext = isJpeg ? 'jpg' : 'png';
+  const contentType = isJpeg ? 'image/jpeg' : 'image/png';
+
+  // 1. Primary: Firebase Storage (globally public HTTPS even when dev server sleeps)
+  if (storage) {
+    try {
+      const storageRef = ref(storage, `instagram-flyers/${safeId}-${Date.now()}.${ext}`);
+      await withTimeout(uploadString(storageRef, jpegDataUrl, 'data_url', { contentType }), 5500);
+      const downloadUrl = await withTimeout(getDownloadURL(storageRef), 3500);
+      if (downloadUrl.startsWith('https://')) {
+        return { url: downloadUrl, source: 'firebase_storage' };
+      }
+    } catch {
+      // Storage bucket not enabled or denied rules — fall through to server flyer host
+    }
+  }
+
+  // 2. Fallback: DeGira server public endpoint (works automatically on degira.onrender.com)
+  if (idToken) {
+    try {
+      const resp = await fetch('/api/instagram/flyer', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'degira-instagram',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ eventId: safeId, dataUrl: jpegDataUrl }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; publicUrl?: string };
+        if (data.ok && typeof data.publicUrl === 'string' && data.publicUrl.startsWith('https://')) {
+          return { url: data.publicUrl, source: 'server_flyer' };
+        }
+      }
+      return {
+        url: null,
+        source: 'fallback_original',
+        reason: resp.status === 503 ? 'no_public_host' : 'upload_failed',
+      };
+    } catch {
+      return { url: null, source: 'fallback_original', reason: 'network_error' };
+    }
+  }
+
+  return { url: null, source: 'fallback_original', reason: 'no_auth_token' };
+}
+
 export function buildInstagramEventPayload(
   event: EventProposal,
   captionOverride?: string,
-  trigger: InstagramPublishPayload['trigger'] = 'manual'
+  trigger: InstagramPublishPayload['trigger'] = 'manual',
+  imageUrlOverride?: string
 ): InstagramPublishPayload {
+  const safeOverride =
+    typeof imageUrlOverride === 'string' && imageUrlOverride.trim().startsWith('https://')
+      ? imageUrlOverride.trim()
+      : undefined;
   return {
     eventId: event.id,
     title: event.title,
     caption: captionOverride ?? buildInstagramCaption(event),
-    imageUrl: resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO),
+    imageUrl: safeOverride || resolveEventPhotoUrl(event.venuePhoto, DEFAULT_EVENT_PHOTO),
     date: event.date || '',
     startTime: event.startTime || '',
     endTime: event.endTime || '',
@@ -403,6 +643,7 @@ export async function fetchInstagramStatus(): Promise<InstagramStatusResponse> {
           provider: data.provider || (data.configured ? 'meta' : 'none'),
           webhookConfigured: Boolean(data.webhookConfigured),
           metaConfigured: Boolean(data.metaConfigured),
+          publicFlyerHostReady: Boolean(data.publicFlyerHostReady),
           handle: data.handle || INSTAGRAM_HANDLE,
           graphApiVersion: data.graphApiVersion || 'v21.0',
           mode: data.configured ? 'live' : 'manual_ready',
@@ -446,7 +687,19 @@ export async function autoPublishPromoEventToWebhook(
     if (!idToken) {
       return { sent: false, reason: 'no_auth_token' };
     }
-    const payload = buildInstagramEventPayload(event, undefined, 'new_event');
+    let hostedFlyerUrl: string | undefined;
+    if (typeof document !== 'undefined') {
+      try {
+        const rendered = await renderInstagramFlyerDataUrl(event, 'image/jpeg');
+        const uploaded = await uploadInstagramFlyerDataUrl(event.id, rendered.dataUrl, idToken);
+        if (uploaded.url) {
+          hostedFlyerUrl = uploaded.url;
+        }
+      } catch {
+        // Fallback cleanly to original event photo URL if flyer generation/upload fails
+      }
+    }
+    const payload = buildInstagramEventPayload(event, undefined, 'new_event', hostedFlyerUrl);
     const resp = await fetch('/api/instagram/auto-publish', {
       method: 'POST',
       headers: {
