@@ -522,6 +522,7 @@ export interface EventProposal {
   directPaymentSummary?: string;
   youtubeUrl?: string;
   spotifyUrl?: string;
+  ticketUrl?: string;
   promoNote?: string;
   promoContributorName?: string;
   promoContributedAt?: string;

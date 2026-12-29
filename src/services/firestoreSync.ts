@@ -276,6 +276,7 @@ function sanitizeEventProposalPayload(ev: EventProposal, uid: string): Record<st
     directPaymentSummary: ev.directPaymentSummary ? clampString(ev.directPaymentSummary, 240) : undefined,
     youtubeUrl: ev.youtubeUrl ? clampString(ev.youtubeUrl, 400) : undefined,
     spotifyUrl: ev.spotifyUrl ? clampString(ev.spotifyUrl, 400) : undefined,
+    ticketUrl: ev.ticketUrl ? clampString(ev.ticketUrl, 400) : undefined,
     promoNote: ev.promoNote ? clampString(ev.promoNote, 400) : undefined,
     promoContributorName: ev.promoContributorName ? clampString(ev.promoContributorName, 140) : undefined,
     promoContributedAt: ev.promoContributedAt ? clampString(ev.promoContributedAt, 60) : undefined,
@@ -774,6 +775,7 @@ export async function syncEventProposalBarUpdate(
       | 'directPaymentSummary'
       | 'youtubeUrl'
       | 'spotifyUrl'
+      | 'ticketUrl'
       | 'promoNote'
       | 'ticketPriceARS'
       | 'cancelDaysBefore'
@@ -865,6 +867,9 @@ export async function syncEventProposalBarUpdate(
       ...(fieldUpdates.spotifyUrl !== undefined
         ? { spotifyUrl: clampString(fieldUpdates.spotifyUrl, 400) }
         : {}),
+      ...(fieldUpdates.ticketUrl !== undefined
+        ? { ticketUrl: clampString(fieldUpdates.ticketUrl, 400) }
+        : {}),
       ...(fieldUpdates.promoNote !== undefined
         ? { promoNote: clampString(fieldUpdates.promoNote, 400) }
         : {}),
@@ -928,6 +933,7 @@ export async function syncAdminPromoEventUpdate(
       | 'directLineupDescription'
       | 'youtubeUrl'
       | 'spotifyUrl'
+      | 'ticketUrl'
       | 'promoNote'
       | 'instagramPublishedAt'
       | 'instagramMediaId'
@@ -984,6 +990,7 @@ export async function syncAdminPromoEventUpdate(
         : {}),
       ...(fields.youtubeUrl !== undefined ? { youtubeUrl: clampString(fields.youtubeUrl, 400) } : {}),
       ...(fields.spotifyUrl !== undefined ? { spotifyUrl: clampString(fields.spotifyUrl, 400) } : {}),
+      ...(fields.ticketUrl !== undefined ? { ticketUrl: clampString(fields.ticketUrl, 400) } : {}),
       ...(fields.promoNote !== undefined ? { promoNote: clampString(fields.promoNote, 400) } : {}),
       ...(fields.instagramPublishedAt !== undefined
         ? { instagramPublishedAt: clampString(fields.instagramPublishedAt, 60) }

@@ -23,12 +23,14 @@ import {
   Loader2,
   ChevronDown,
   ChevronUp,
+  Ticket,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../../types/index.ts';
 import { formatDateBA, offsetIsoDate } from '../../utils/bookingLogic.ts';
 import { isValidDemoLinkUrl, normalizeDemoLinkInput } from '../../utils/eventDemoLinks.ts';
 import { resolveEventMusicLinks } from '../../utils/musicLinks.ts';
+import { cleanTicketUrl, resolveEventTicketLink } from '../../utils/ticketLinks.ts';
 import {
   resolvePromoContributedDateLabel,
   resolvePromoContributorName,
@@ -151,6 +153,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>([]);
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [spotifyUrl, setSpotifyUrl] = useState('');
+  const [ticketUrl, setTicketUrl] = useState('');
   const [promoNote, setPromoNote] = useState('');
   const [contributorName, setContributorName] = useState('');
   const [venueName, setVenueName] = useState('');
@@ -244,6 +247,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setSelectedGenres([]);
     setYoutubeUrl('');
     setSpotifyUrl('');
+    setTicketUrl('');
     setPromoNote('');
     setContributorName('');
     setVenueName('');
@@ -426,6 +430,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setSelectedGenres(ev.targetGenres || []);
     setYoutubeUrl(ev.youtubeUrl || '');
     setSpotifyUrl(ev.spotifyUrl || '');
+    setTicketUrl(ev.ticketUrl || '');
     setPromoNote(ev.promoNote || '');
     setVenueName(ev.venueName || '');
     setVenueNeighborhood(ev.venueNeighborhood || 'Palermo Soho');
@@ -492,12 +497,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     youtubeUrl.trim().length > 0 && !isValidDemoLinkUrl(normalizeDemoLinkInput(youtubeUrl));
   const spotifyInvalid =
     spotifyUrl.trim().length > 0 && !isValidDemoLinkUrl(normalizeDemoLinkInput(spotifyUrl));
+  const ticketInvalid =
+    ticketUrl.trim().length > 0 && !cleanTicketUrl(ticketUrl);
 
   const canConfirmShow =
     title.trim().length >= 2 &&
     directLineupDescription.trim().length >= 2 &&
     !youtubeInvalid &&
-    !spotifyInvalid;
+    !spotifyInvalid &&
+    !ticketInvalid;
   const canConfirmPlace = venueName.trim().length >= 2;
   const canConfirmWhen = Boolean(date && startTime && endTime);
 
@@ -553,6 +561,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       targetGenres: selectedGenres,
       youtubeUrl: youtubeUrl.trim() || undefined,
       spotifyUrl: spotifyUrl.trim() || undefined,
+      ticketUrl: ticketUrl.trim() || undefined,
       promoNote: promoNote.trim() || undefined,
     };
 
@@ -930,6 +939,29 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                         className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                      Link directo a entradas (opcional)
+                    </label>
+                    <input
+                      type="url"
+                      value={ticketUrl}
+                      onChange={(e) => setTicketUrl(e.target.value)}
+                      placeholder="https://www.passline.com/eventos/..."
+                      maxLength={400}
+                      className={`w-full px-3 py-2 rounded-xl bg-slate-950 border text-xs text-white placeholder-slate-500 focus:outline-none ${
+                        ticketInvalid
+                          ? 'border-rose-500 focus:border-rose-400'
+                          : 'border-slate-700 focus:border-amber-400'
+                      }`}
+                    />
+                    {ticketInvalid && (
+                      <p className="text-[10px] text-rose-400 mt-1">
+                        Ingresá una URL válida de venta de entradas (sin búsquedas genéricas).
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1476,8 +1508,21 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     <div className="flex flex-wrap gap-2">
                       {(() => {
                         const ml = resolveEventMusicLinks(ev);
+                        const ticketLink = resolveEventTicketLink(ev);
                         return (
                           <>
+                            {ticketLink && (
+                              <a
+                                href={ticketLink.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-950/50 border border-amber-500/40 text-amber-200 text-[11px] font-semibold hover:bg-amber-900/50"
+                              >
+                                <Ticket className="w-3 h-3 text-amber-300" />
+                                <span>{ticketLink.isDirect ? 'Entradas' : ticketLink.label}</span>
+                                <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                              </a>
+                            )}
                             {ml.youtubeUrl && (
                               <a
                                 href={ml.youtubeUrl}

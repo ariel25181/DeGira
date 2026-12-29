@@ -59,6 +59,7 @@ import {
   PLATFORM_COMMISSION_PERCENT,
   isAdminEmail,
 } from '../config/platformConfig.ts';
+import { cleanTicketUrl } from '../utils/ticketLinks.ts';
 import {
   applyMusicianProfileImmutableLocks,
   applyVenueProfileImmutableLocks,
@@ -464,6 +465,7 @@ interface AppContextType {
     targetGenres: MusicGenre[];
     youtubeUrl?: string;
     spotifyUrl?: string;
+    ticketUrl?: string;
     promoNote?: string;
     contributorName?: string;
     publishImmediately?: boolean;
@@ -484,6 +486,7 @@ interface AppContextType {
       targetGenres: MusicGenre[];
       youtubeUrl?: string;
       spotifyUrl?: string;
+      ticketUrl?: string;
       promoNote?: string;
     }
   ) => { ok: boolean; event?: EventProposal; message?: string };
@@ -4660,6 +4663,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     targetGenres: MusicGenre[];
     youtubeUrl?: string;
     spotifyUrl?: string;
+    ticketUrl?: string;
     promoNote?: string;
     contributorName?: string;
     publishImmediately?: boolean;
@@ -4677,6 +4681,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (params.spotifyUrl?.trim() && !sanitizeOptionalMediaUrl(params.spotifyUrl)) {
       return { ok: false, message: 'El enlace de Spotify no es una URL válida.' };
+    }
+    if (params.ticketUrl?.trim() && !cleanTicketUrl(params.ticketUrl)) {
+      return { ok: false, message: 'El enlace de entradas no es una URL válida.' };
     }
 
     const GUEST_RATE_KEY = 'degira_guest_promo_submissions_v1';
@@ -4716,6 +4723,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const youtubeUrl = sanitizeOptionalMediaUrl(params.youtubeUrl);
     const spotifyUrl = sanitizeOptionalMediaUrl(params.spotifyUrl);
+    const ticketUrl = cleanTicketUrl(params.ticketUrl);
     const demoLinks = sanitizeEventDemoLinks([
       ...(youtubeUrl ? [youtubeUrl] : []),
       ...(spotifyUrl ? [spotifyUrl] : []),
@@ -4766,6 +4774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       directLineupDescription: cleanLineup,
       ...(youtubeUrl ? { youtubeUrl } : {}),
       ...(spotifyUrl ? { spotifyUrl } : {}),
+      ...(ticketUrl ? { ticketUrl } : {}),
       ...(params.promoNote?.trim() ? { promoNote: params.promoNote.trim() } : {}),
       promoContributorName: contributorName,
       promoContributedAt: nowIso,
@@ -4869,6 +4878,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetGenres: MusicGenre[];
       youtubeUrl?: string;
       spotifyUrl?: string;
+      ticketUrl?: string;
       promoNote?: string;
     }
   ): { ok: boolean; event?: EventProposal; message?: string } => {
@@ -4888,9 +4898,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (params.spotifyUrl?.trim() && !sanitizeOptionalMediaUrl(params.spotifyUrl)) {
       return { ok: false, message: 'El enlace de Spotify no es una URL válida.' };
     }
+    if (params.ticketUrl?.trim() && !cleanTicketUrl(params.ticketUrl)) {
+      return { ok: false, message: 'El enlace de entradas no es una URL válida.' };
+    }
 
     const youtubeUrl = sanitizeOptionalMediaUrl(params.youtubeUrl) || '';
     const spotifyUrl = sanitizeOptionalMediaUrl(params.spotifyUrl) || '';
+    const ticketUrl = cleanTicketUrl(params.ticketUrl) || '';
     const demoLinks = sanitizeEventDemoLinks([
       ...(youtubeUrl ? [youtubeUrl] : []),
       ...(spotifyUrl ? [spotifyUrl] : []),
@@ -4918,6 +4932,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetGenres: params.targetGenres,
       youtubeUrl,
       spotifyUrl,
+      ticketUrl,
       promoNote: params.promoNote?.trim() || '',
       demoLinks,
       slots: nextSlots,
@@ -4946,6 +4961,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetGenres: updated.targetGenres,
         youtubeUrl: updated.youtubeUrl,
         spotifyUrl: updated.spotifyUrl,
+        ticketUrl: updated.ticketUrl,
         promoNote: updated.promoNote,
         demoLinks: updated.demoLinks,
         slots: updated.slots,
