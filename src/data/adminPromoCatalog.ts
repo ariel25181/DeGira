@@ -1,5 +1,6 @@
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../types/index.ts';
 import { DEFAULT_EVENT_PHOTO } from '../utils/eventPhoto.ts';
+import { isGenericSearchMusicUrl } from '../utils/musicLinks.ts';
 import {
   ADMIN_PROMO_CATALOG_2027_EXTRA,
   type AdminPromoCatalogInput,
@@ -330,7 +331,7 @@ const CATALOG_ITEMS: AdminPromoCatalogInput[] = [
     targetGenres: ['Pop'],
     youtubeUrl: 'https://www.youtube.com/@reikVEVO',
     spotifyUrl: 'https://open.spotify.com/artist/0vR2qb8m9WHeZ5ByCbimq2',
-    venuePhoto: 'https://image-cdn-ak.spotifycdn.com/image/ab6761610000e5ebe6797a9790d420f56e308f42',
+    venuePhoto: 'https://cdn-images.dzcdn.net/images/cover/6c4677c979be20a7d4da8ad5e70cbc28/1000x1000-000000-80-0-0.jpg',
     promoNote: 'Córdoba · Entradas vía Quality Tickets.',
   },
   {
@@ -474,7 +475,7 @@ const CATALOG_ITEMS: AdminPromoCatalogInput[] = [
     targetGenres: ['Pop'],
     youtubeUrl: 'https://www.youtube.com/@Sinbandera',
     spotifyUrl: 'https://open.spotify.com/artist/7xeM7V59cA1X8GKyKKQV87',
-    venuePhoto: 'https://image-cdn-ak.spotifycdn.com/image/ab6761610000e5ebe9ca5b96ca8e0b3587e0b4c7',
+    venuePhoto: 'https://cdn-images.dzcdn.net/images/cover/3ae43a24a28a4d757792cd3a429f5fd8/1000x1000-000000-80-0-0.jpg',
     promoNote: 'CABA · Entradas vía Movistar Arena.',
   },
   {
@@ -616,7 +617,6 @@ const CATALOG_ITEMS: AdminPromoCatalogInput[] = [
     startTime: '21:00',
     endTime: '23:30',
     targetGenres: ['Funk & Groove', 'Indie'],
-    youtubeUrl: 'https://www.youtube.com/results?search_query=Jungle+official+music',
     spotifyUrl: 'https://open.spotify.com/artist/59oA5WbbQvomJz2BuRG071',
     venuePhoto: 'https://image-cdn-fa.spotifycdn.com/image/ab6761610000e5eb21f6e9ccd576bb2ef541a3fe',
     promoNote: 'CABA · Funk, soul y electrónica británica. Entradas vía Movistar Arena.',
@@ -757,12 +757,12 @@ export const ADMIN_PROMO_CATALOG_EVENTS: EventProposal[] = CATALOG_ITEMS.map((it
   directCreatorId: 'admin-seed',
   directEventType: item.directEventType,
   directLineupDescription: item.directLineupDescription,
-  youtubeUrl: item.youtubeUrl,
-  spotifyUrl: item.spotifyUrl,
+  ...(item.youtubeUrl ? { youtubeUrl: item.youtubeUrl } : {}),
+  ...(item.spotifyUrl ? { spotifyUrl: item.spotifyUrl } : {}),
   promoNote: item.promoNote,
   promoContributorName: 'Admin',
   promoContributedAt: SEED_CREATED_AT,
-  demoLinks: [item.youtubeUrl, item.spotifyUrl],
+  demoLinks: [item.youtubeUrl, item.spotifyUrl].filter((u): u is string => Boolean(u)),
   ticketPriceARS: 0,
   targetGenres: item.targetGenres,
   slots: [
@@ -808,6 +808,13 @@ const LEGACY_BROKEN_SPOTIFY_URLS = new Set<string>([
   'https://open.spotify.com/search/El%20Kanka',
 ]);
 
+const LEGACY_DUPLICATE_SPOTIFY_PHOTOS = new Set<string>([
+  'https://image-cdn-ak.spotifycdn.com/image/ab6761610000e5ebe6797a9790d420f56e308f42',
+  'https://image-cdn-ak.spotifycdn.com/image/ab6761610000e5ebe9ca5b96ca8e0b3587e0b4c7',
+  'https://image-cdn-fa.spotifycdn.com/image/ab6761610000e5eb194e3f91e6c0c81e82ba4328',
+  'https://i.scdn.co/image/ab6772690000c46c282c7c7fc4d5611f12c5dd00',
+]);
+
 export function hydrateAdminPromoSeedVisuals(events: EventProposal[]): EventProposal[] {
   let changed = false;
   const next = events.map((ev) => {
@@ -815,26 +822,60 @@ export function hydrateAdminPromoSeedVisuals(events: EventProposal[]): EventProp
     if (!seed) return ev;
 
     const currentPhoto = (ev.venuePhoto || '').trim();
-    const needsPhotoUpgrade = !currentPhoto || currentPhoto === DEFAULT_EVENT_PHOTO;
-    const currentSpotify = (ev.spotifyUrl || '').trim();
-    const needsSpotifyUpgrade =
-      !currentSpotify || LEGACY_BROKEN_SPOTIFY_URLS.has(currentSpotify);
+    const needsPhotoUpgrade =
+      !currentPhoto ||
+      currentPhoto === DEFAULT_EVENT_PHOTO ||
+      (LEGACY_DUPLICATE_SPOTIFY_PHOTOS.has(currentPhoto) && currentPhoto !== seed.venuePhoto);
 
-    if (!needsPhotoUpgrade && !needsSpotifyUpgrade) return ev;
+    const currentYoutube = (ev.youtubeUrl || '').trim();
+    const hasLegacyYoutubeSearch = isGenericSearchMusicUrl(currentYoutube);
+    const needsYoutubeUpgrade =
+      hasLegacyYoutubeSearch || (!currentYoutube && Boolean(seed.youtubeUrl));
+
+    const currentSpotify = (ev.spotifyUrl || '').trim();
+    const hasLegacySpotifySearch =
+      isGenericSearchMusicUrl(currentSpotify) || LEGACY_BROKEN_SPOTIFY_URLS.has(currentSpotify);
+    const needsSpotifyUpgrade =
+      hasLegacySpotifySearch || (!currentSpotify && Boolean(seed.spotifyUrl));
+
+    const hasLegacyDemoLinks =
+      Array.isArray(ev.demoLinks) &&
+      ev.demoLinks.some(
+        (u) => isGenericSearchMusicUrl(u) || LEGACY_BROKEN_SPOTIFY_URLS.has((u || '').trim())
+      );
+
+    if (
+      !needsPhotoUpgrade &&
+      !needsYoutubeUpgrade &&
+      !needsSpotifyUpgrade &&
+      !hasLegacyDemoLinks
+    ) {
+      return ev;
+    }
+
     changed = true;
+    const nextYoutube = needsYoutubeUpgrade ? seed.youtubeUrl : ev.youtubeUrl;
     const nextSpotify = needsSpotifyUpgrade ? seed.spotifyUrl : ev.spotifyUrl;
-    const nextDemoLinks =
-      needsSpotifyUpgrade && seed.spotifyUrl
-        ? [ev.youtubeUrl || seed.youtubeUrl, seed.spotifyUrl].filter(
-            (u): u is string => Boolean(u)
-          )
-        : ev.demoLinks;
-    return {
+    const cleanedDemoLinks = [nextYoutube, nextSpotify].filter(
+      (u): u is string => Boolean(u && !isGenericSearchMusicUrl(u) && !LEGACY_BROKEN_SPOTIFY_URLS.has(u.trim()))
+    );
+
+    const updated: EventProposal = {
       ...ev,
       venuePhoto: needsPhotoUpgrade ? seed.venuePhoto : ev.venuePhoto,
-      spotifyUrl: nextSpotify,
-      demoLinks: nextDemoLinks,
+      demoLinks: cleanedDemoLinks,
     };
+    if (nextYoutube) {
+      updated.youtubeUrl = nextYoutube;
+    } else {
+      delete updated.youtubeUrl;
+    }
+    if (nextSpotify) {
+      updated.spotifyUrl = nextSpotify;
+    } else {
+      delete updated.spotifyUrl;
+    }
+    return updated;
   });
   return changed ? next : events;
 }

@@ -28,6 +28,7 @@ import { useApp } from '../../context/AppContext.tsx';
 import type { EventProposal, MusicGenre, NeighborhoodBA } from '../../types/index.ts';
 import { formatDateBA, offsetIsoDate } from '../../utils/bookingLogic.ts';
 import { isValidDemoLinkUrl, normalizeDemoLinkInput } from '../../utils/eventDemoLinks.ts';
+import { resolveEventMusicLinks } from '../../utils/musicLinks.ts';
 import {
   resolvePromoContributedDateLabel,
   resolvePromoContributorName,
@@ -257,6 +258,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setTouchedSteps({});
   };
 
+  const backfilledIgIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
@@ -276,6 +279,24 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       };
     }
   }, [isOpen, isAdminUser]);
+
+  // One-shot migration: sync events previously marked as IG-published in localStorage into Firestore
+  useEffect(() => {
+    if (!isOpen || !isAdminUser || !firebaseUser) return;
+    const localIds = readPublishedInstagramIds();
+    if (localIds.length === 0) return;
+    const toBackfill = promoEvents.filter(
+      (ev) =>
+        localIds.includes(ev.id) &&
+        !ev.instagramPublishedAt &&
+        !backfilledIgIdsRef.current.has(ev.id)
+    );
+    if (toBackfill.length === 0) return;
+    for (const ev of toBackfill) {
+      backfilledIgIdsRef.current.add(ev.id);
+      markPromoInstagramPublished(ev.id);
+    }
+  }, [isOpen, isAdminUser, firebaseUser, promoEvents, markPromoInstagramPublished]);
 
   const handleSendPendingBatch = async () => {
     if (!isAdminUser || !igStatus?.configured || isSendingBatch) return;
@@ -1453,30 +1474,37 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      {ev.youtubeUrl && (
-                        <a
-                          href={ev.youtubeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/50 border border-rose-500/35 text-rose-200 text-[11px] font-semibold hover:bg-rose-900/50"
-                        >
-                          <Play className="w-3 h-3 fill-rose-400 text-rose-400" />
-                          <span>YouTube</span>
-                          <ExternalLink className="w-2.5 h-2.5 opacity-70" />
-                        </a>
-                      )}
-                      {ev.spotifyUrl && (
-                        <a
-                          href={ev.spotifyUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/35 text-emerald-200 text-[11px] font-semibold hover:bg-emerald-900/50"
-                        >
-                          <Disc3 className="w-3 h-3 text-emerald-400" />
-                          <span>Spotify</span>
-                          <ExternalLink className="w-2.5 h-2.5 opacity-70" />
-                        </a>
-                      )}
+                      {(() => {
+                        const ml = resolveEventMusicLinks(ev);
+                        return (
+                          <>
+                            {ml.youtubeUrl && (
+                              <a
+                                href={ml.youtubeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/50 border border-rose-500/35 text-rose-200 text-[11px] font-semibold hover:bg-rose-900/50"
+                              >
+                                <Play className="w-3 h-3 fill-rose-400 text-rose-400" />
+                                <span>YouTube</span>
+                                <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                              </a>
+                            )}
+                            {ml.spotifyUrl && (
+                              <a
+                                href={ml.spotifyUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/35 text-emerald-200 text-[11px] font-semibold hover:bg-emerald-900/50"
+                              >
+                                <Disc3 className="w-3 h-3 text-emerald-400" />
+                                <span>Spotify</span>
+                                <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                              </a>
+                            )}
+                          </>
+                        );
+                      })()}
                       {(isPublished || isAdminUser) && (
                         <button
                           type="button"

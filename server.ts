@@ -48,6 +48,11 @@ import {
   resolvePublicFlyerBaseUrl,
   uploadFlyerOnServer,
 } from './server/instagramFlyers.ts';
+import {
+  generateReelOnServer,
+  readStoredReelFile,
+  REEL_TRACKS,
+} from './server/reels.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -608,6 +613,66 @@ app.get('/api/instagram/flyer/:filename', (req, res) => {
   return res.status(200).send(file.buffer);
 });
 
+app.get('/api/instagram/reel/tracks', (_req, res) => {
+  res.json({ tracks: REEL_TRACKS });
+});
+
+app.post('/api/instagram/reel/generate', async (req, res) => {
+  if (!isSameOriginInstagramRequest(req.headers)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Solicitud de Reel bloqueada por validación de origen.',
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+  const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+
+  try {
+    const result = await generateReelOnServer({
+      eventId: body.eventId,
+      flyerDataUrl: body.flyerDataUrl,
+      script: body.script,
+      trackId: body.trackId,
+      includeVoiceover: body.includeVoiceover,
+      customAudioDataUrl: body.customAudioDataUrl,
+      bearerToken,
+      headers: req.headers,
+    });
+    return res.json(result);
+  } catch (err: any) {
+    const status =
+      err instanceof InstagramHttpError
+        ? err.statusCode
+        : typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    return res.status(status).json({
+      ok: false,
+      error: err?.message || 'No se pudo generar el Reel.',
+    });
+  }
+});
+
+app.get('/api/instagram/reel/:filename', (req, res) => {
+  const file = readStoredReelFile(req.params.filename);
+  if (!file) {
+    return res.status(404).json({ error: 'Reel no encontrado o expirado.' });
+  }
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Length', String(file.buffer.length));
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  return res.status(200).send(file.buffer);
+});
+
 function extractInstagramEventInput(body: Record<string, unknown>) {
   return {
     eventId: body.eventId,
@@ -628,6 +693,9 @@ function extractInstagramEventInput(body: Record<string, unknown>) {
     contributorName: body.contributorName,
     trigger: body.trigger,
     instagramPublishedAt: body.instagramPublishedAt,
+    allowRepublish: body.allowRepublish,
+    mediaType: body.mediaType,
+    videoUrl: body.videoUrl,
   };
 }
 

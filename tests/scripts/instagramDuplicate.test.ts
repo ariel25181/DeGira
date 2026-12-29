@@ -9,6 +9,7 @@ import {
 } from '../../server/instagram.ts';
 import {
   buildInstagramEventPayload,
+  buildReelScript,
   DUPLICATE_IG_PUBLISH_ERROR,
   isEventPublishedToInstagram,
 } from '../../src/utils/instagramShare.ts';
@@ -208,4 +209,59 @@ test('isEventPublishedToInstagram and buildInstagramEventPayload honor Firestore
   assert.equal(payload.instagramPublishedAt, '2026-12-28T13:00:00.000Z');
   const unpublishedPayload = buildInstagramEventPayload(unpublished, 'Caption');
   assert.equal(unpublishedPayload.instagramPublishedAt, undefined);
+});
+
+test('allows Admin allowRepublish bypass with republished flag and supports Reel videoUrl', async () => {
+  resetInstagramDuplicateCacheForTests();
+  const capturedBodies: Record<string, unknown>[] = [];
+  const baseFake = createFakeFetch();
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('hook.us2.make.com') && typeof init?.body === 'string') {
+      capturedBodies.push(JSON.parse(init.body));
+    }
+    return baseFake.fetchImpl(input, init);
+  };
+
+  const res = await publishToInstagramOnServer(
+    {
+      eventId: 'ev-promo-republish-reel-1',
+      title: 'Noche de Rock',
+      imageUrl: 'https://i.scdn.co/image/test-artist-photo.jpg',
+      videoUrl: 'https://i.scdn.co/image/test-artist-photo.jpg',
+      mediaType: 'reel',
+      caption: 'Reel en vivo #DeGira',
+      trigger: 'manual',
+      instagramPublishedAt: '2026-12-28T12:00:00.000Z',
+      allowRepublish: true,
+      bearerToken: 'fake-admin-token',
+    },
+    fetchImpl,
+    TEST_ENV
+  );
+  assert.equal(res.ok, true);
+  assert.equal(capturedBodies.length, 1);
+  assert.equal(capturedBodies[0].republished, true);
+  assert.equal(capturedBodies[0].mediaType, 'reel');
+  assert.equal(capturedBodies[0].videoUrl, 'https://i.scdn.co/image/test-artist-photo.jpg');
+});
+
+test('buildReelScript produces concise Argentine rock promo referencing DeGira Oficial', () => {
+  const script = buildReelScript({
+    id: 'ev-promo-script-1',
+    title: 'Horcas en Groove',
+    directLineupDescription: 'Horcas y bandas invitadas',
+    venueName: 'Palermo Groove',
+    venueNeighborhood: 'Palermo Soho',
+    date: '2027-01-02',
+    startTime: '19:00',
+    endTime: '23:30',
+    publicEntryMode: 'paga',
+    ticketPriceARS: 15000,
+    venuePhoto: 'https://i.scdn.co/image/test-artist-photo.jpg',
+  } as EventProposal);
+  assert.match(script, /Horcas en Groove/);
+  assert.match(script, /Palermo Groove/);
+  assert.match(script, /DeGira Oficial/i);
+  assert.ok(script.length <= 580);
 });

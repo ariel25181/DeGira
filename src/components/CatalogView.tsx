@@ -42,6 +42,7 @@ import {
   classifyDemoLinkPlatform,
   sanitizeEventDemoLinks,
 } from '../utils/eventDemoLinks.ts';
+import { resolveEventMusicLinks } from '../utils/musicLinks.ts';
 import { CascadingDropdownBar } from './common/CascadingDropdownBar.tsx';
 import { AirbnbSearchBar, type CatalogQuickCategory } from './common/AirbnbSearchBar.tsx';
 import { MercadoPagoPaymentPanel } from './common/MercadoPagoPaymentPanel.tsx';
@@ -206,13 +207,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
 
   const handleSharePromoEvent = async (ev: EventProposal) => {
+    const ml = resolveEventMusicLinks(ev);
     const shareText = [
       `🎵 ${ev.title}`,
       ev.directLineupDescription ? `Toca: ${ev.directLineupDescription}` : '',
       `📍 ${ev.venueName} (${ev.venueNeighborhood}${ev.venueAddress ? ` · ${ev.venueAddress}` : ''})`,
       `📅 ${formatDateBA(ev.date)} · ${ev.startTime} hs`,
-      ev.youtubeUrl ? `YouTube: ${ev.youtubeUrl}` : '',
-      ev.spotifyUrl ? `Spotify: ${ev.spotifyUrl}` : '',
+      ml.youtubeUrl ? `YouTube: ${ml.youtubeUrl}` : '',
+      ml.spotifyUrl ? `Spotify: ${ml.spotifyUrl}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -354,8 +356,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     if (selectedFormat === 'difusion' && !ev.isPromoOnly) return false;
     if (selectedFormat === 'gratis' && !entryInfo.isFree) return false;
     if (selectedFormat === 'pagos' && !entryInfo.isPaid) return false;
-    if (selectedFormat === 'con_musica' && !(ev.youtubeUrl || ev.spotifyUrl || (ev.demoLinks && ev.demoLinks.length > 0))) {
-      return false;
+    if (selectedFormat === 'con_musica') {
+      const ml = resolveEventMusicLinks(ev);
+      if (!ml.youtubeUrl && !ml.spotifyUrl && ml.extraLinks.length === 0) {
+        return false;
+      }
     }
 
     if (!matchesDayPreset(ev.date)) return false;
@@ -437,7 +442,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     const ticketPrice = event.ticketPriceARS ?? 8000;
     const isFreeEvent = ticketPrice === 0;
     const entryInfo = resolveEventEntryType(event);
-    const eventDemoLinks = sanitizeEventDemoLinks(event.demoLinks);
+    const eventMusicLinks = resolveEventMusicLinks(event);
+    const eventDemoLinks = sanitizeEventDemoLinks(event.demoLinks).filter(
+      (u) => u === eventMusicLinks.youtubeUrl || u === eventMusicLinks.spotifyUrl || eventMusicLinks.extraLinks.includes(u)
+    );
     const isFav = favoriteEventIds.includes(event.id);
     const venueObj = venues.find((v) => v.id === event.venueId);
     const venueRep = buildUnifiedReputationSummary({
@@ -586,9 +594,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
             {/* Direct links over image */}
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
-              {event.youtubeUrl && (
+              {eventMusicLinks.youtubeUrl && (
                 <a
-                  href={event.youtubeUrl}
+                  href={eventMusicLinks.youtubeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
@@ -598,9 +606,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <span>YouTube</span>
                 </a>
               )}
-              {event.spotifyUrl && (
+              {eventMusicLinks.spotifyUrl && (
                 <a
-                  href={event.spotifyUrl}
+                  href={eventMusicLinks.spotifyUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
@@ -610,9 +618,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <span>Spotify</span>
                 </a>
               )}
-              {!event.youtubeUrl &&
-                !event.spotifyUrl &&
-                eventDemoLinks.slice(0, 2).map((url, idx) => {
+              {!eventMusicLinks.youtubeUrl &&
+                !eventMusicLinks.spotifyUrl &&
+                eventMusicLinks.extraLinks.slice(0, 2).map((url, idx) => {
                   const { label } = classifyDemoLinkPlatform(url);
                   return (
                     <a
@@ -967,11 +975,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           {/* Action Buttons Footer */}
           {isPromoOnly ? (
             <div className="pt-2.5 mt-auto space-y-2">
-              {(event.youtubeUrl || event.spotifyUrl) && (
+              {(eventMusicLinks.youtubeUrl || eventMusicLinks.spotifyUrl) && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {event.youtubeUrl && (
+                  {eventMusicLinks.youtubeUrl && (
                     <a
-                      href={event.youtubeUrl}
+                      href={eventMusicLinks.youtubeUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex-1 min-h-[36px] px-2.5 rounded-xl bg-rose-950/55 hover:bg-rose-900/60 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
@@ -980,9 +988,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       <span>YouTube</span>
                     </a>
                   )}
-                  {event.spotifyUrl && (
+                  {eventMusicLinks.spotifyUrl && (
                     <a
-                      href={event.spotifyUrl}
+                      href={eventMusicLinks.spotifyUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex-1 min-h-[36px] px-2.5 rounded-xl bg-emerald-950/55 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
@@ -1523,34 +1531,56 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   </div>
                 )}
 
-                {isPromoOnly && (detailEvent.youtubeUrl || detailEvent.spotifyUrl) && (
-                  <div className="flex flex-wrap gap-2">
-                    {detailEvent.youtubeUrl && (
-                      <a
-                        href={detailEvent.youtubeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 min-h-[42px] px-4 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <Play className="w-4 h-4 fill-rose-400 text-rose-400 shrink-0" />
-                        <span>Ver en YouTube</span>
-                        <ExternalLink className="w-3 h-3 opacity-70" />
-                      </a>
-                    )}
-                    {detailEvent.spotifyUrl && (
-                      <a
-                        href={detailEvent.spotifyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 min-h-[42px] px-4 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <Disc3 className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>Escuchar en Spotify</span>
-                        <ExternalLink className="w-3 h-3 opacity-70" />
-                      </a>
-                    )}
-                  </div>
-                )}
+                {(() => {
+                  const detailLinks = resolveEventMusicLinks(detailEvent);
+                  if (!detailLinks.youtubeUrl && !detailLinks.spotifyUrl && detailLinks.extraLinks.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <div className="flex flex-wrap gap-2">
+                      {detailLinks.youtubeUrl && (
+                        <a
+                          href={detailLinks.youtubeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 min-h-[42px] px-4 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Play className="w-4 h-4 fill-rose-400 text-rose-400 shrink-0" />
+                          <span>Ver en YouTube</span>
+                          <ExternalLink className="w-3 h-3 opacity-70" />
+                        </a>
+                      )}
+                      {detailLinks.spotifyUrl && (
+                        <a
+                          href={detailLinks.spotifyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 min-h-[42px] px-4 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Disc3 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>Escuchar en Spotify</span>
+                          <ExternalLink className="w-3 h-3 opacity-70" />
+                        </a>
+                      )}
+                      {detailLinks.extraLinks.map((url, idx) => {
+                        const { label } = classifyDemoLinkPlatform(url);
+                        return (
+                          <a
+                            key={`${url}-detail-${idx}`}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 min-h-[42px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Link2 className="w-4 h-4 text-cyan-300 shrink-0" />
+                            <span>{label}</span>
+                            <ExternalLink className="w-3 h-3 opacity-70" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {!isPromoOnly && slotLineup.length > 0 && (
                   <div className="space-y-1.5">

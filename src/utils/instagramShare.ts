@@ -8,6 +8,7 @@ import { getDownloadURL, ref, uploadString } from 'firebase/storage';
 import { storage } from '../lib/firebase.ts';
 import { resolveEventPhotoUrl, DEFAULT_EVENT_PHOTO } from './eventPhoto.ts';
 import { resolveEventEntryType } from './eventEntryType.ts';
+import { resolveEventMusicLinks } from './musicLinks.ts';
 
 export const INSTAGRAM_HANDLE = 'degiraoficial';
 export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
@@ -68,6 +69,7 @@ export function buildInstagramCaption(event: EventProposal): string {
   const contributedDate = resolvePromoContributedDateLabel(event);
   const entryInfo = resolveEventEntryType(event);
 
+  const musicLinks = resolveEventMusicLinks(event);
   const hashtags = buildInstagramHashtags(event, entryInfo.type === 'gratis');
 
   const lines = [
@@ -78,12 +80,72 @@ export function buildInstagramCaption(event: EventProposal): string {
     event.venueAddress ? `🗺️ ${event.venueAddress}` : '',
     `🎟️ Entrada: ${entryInfo.label}`,
     event.promoNote ? `\nℹ️ ${event.promoNote}` : '',
+    musicLinks.youtubeUrl ? `\n▶️ YouTube: ${musicLinks.youtubeUrl}` : '',
+    musicLinks.spotifyUrl ? `🎧 Spotify: ${musicLinks.spotifyUrl}` : '',
     `\n📢 Solo difusión · Aportado por ${contributor}${contributedDate ? ` (${contributedDate})` : ''}`,
-    `🔗 Más fechas, YouTube y Spotify en el link de la bio · @${INSTAGRAM_HANDLE}`,
+    `🔗 Más fechas en el link de la bio · @${INSTAGRAM_HANDLE}`,
     `\n${hashtags}`,
   ].filter(Boolean);
 
   return lines.join('\n').slice(0, 2200);
+}
+
+export interface ReelRockTrackOption {
+  id: 'rock-power-120' | 'rock-blues-96' | 'rock-punk-148' | 'none';
+  label: string;
+  description: string;
+  previewUrl?: string;
+}
+
+export const REEL_ROCK_TRACKS: ReelRockTrackOption[] = [
+  {
+    id: 'rock-power-120',
+    label: 'Estadio Power Rock',
+    description: 'Riff potente con batería al palo · 120 BPM',
+    previewUrl: '/audio/rock-power-120.mp3',
+  },
+  {
+    id: 'rock-blues-96',
+    label: 'Blues Rock de Bar',
+    description: 'Shuffle porteño con guitarra crunch · 96 BPM',
+    previewUrl: '/audio/rock-blues-96.mp3',
+  },
+  {
+    id: 'rock-punk-148',
+    label: 'Garage / Punk Vivo',
+    description: 'Energía rápida de sótano rockero · 148 BPM',
+    previewUrl: '/audio/rock-punk-148.mp3',
+  },
+  {
+    id: 'none',
+    label: 'Solo voz (sin música)',
+    description: 'Únicamente la locución sobre el flyer animado',
+  },
+];
+
+export function buildReelScript(event: EventProposal): string {
+  const entryInfo = resolveEventEntryType(event);
+  const lineup = (event.directLineupDescription || '').trim();
+  const venue = event.venueName || 'vivo';
+  const barrio = event.venueNeighborhood ? ` en ${event.venueNeighborhood}` : '';
+  const dateLabel = formatDateBA(event.date);
+  const timeLabel = event.startTime ? ` a las ${event.startTime}` : '';
+  const entryLine =
+    entryInfo.type === 'gratis'
+      ? '¡Y encima es entrada gratis, loco!'
+      : entryInfo.type === 'con_entrada'
+      ? 'Sacá tu entrada antes de que vuele.'
+      : 'Agendátelo ya.';
+
+  const parts = [
+    `¡Atención gente del rock!`,
+    `${event.title}${lineup && !event.title.toLowerCase().includes(lineup.toLowerCase()) ? `, con ${lineup}` : ''}.`,
+    `El ${dateLabel}${timeLabel}, en ${venue}${barrio}.`,
+    entryLine,
+    `Seguí a DeGira Oficial para enterarte de todas las fechas en vivo.`,
+    `¡Nos vemos ahí, a puro volumen!`,
+  ];
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 580);
 }
 
 function wrapCanvasText(
@@ -296,8 +358,9 @@ export async function renderInstagramFlyerDataUrl(
   }
 
   // Link chips overlaid at bottom of photo
+  const musicLinks = resolveEventMusicLinks(event);
   const linkChips: { label: string; bg: string; border: string; fg: string }[] = [];
-  if (event.youtubeUrl) {
+  if (musicLinks.youtubeUrl) {
     linkChips.push({
       label: '▶ YouTube',
       bg: 'rgba(136, 19, 55, 0.92)',
@@ -305,7 +368,7 @@ export async function renderInstagramFlyerDataUrl(
       fg: '#ffe4e6',
     });
   }
-  if (event.spotifyUrl) {
+  if (musicLinks.spotifyUrl) {
     linkChips.push({
       label: '● Spotify',
       bg: 'rgba(6, 78, 59, 0.92)',
@@ -412,8 +475,8 @@ export async function renderInstagramFlyerDataUrl(
   ctx.fillText(wrapCanvasText(ctx, stripLine1, WIDTH - 172, 1)[0] || stripLine1, 88, stripY + 44);
 
   const linkSummaryParts = [
-    event.youtubeUrl ? 'YouTube' : '',
-    event.spotifyUrl ? 'Spotify' : '',
+    musicLinks.youtubeUrl ? 'YouTube' : '',
+    musicLinks.spotifyUrl ? 'Spotify' : '',
     'Links y fechas en degira.onrender.com',
   ].filter(Boolean);
   ctx.fillStyle = '#22d3ee';
@@ -528,6 +591,9 @@ export interface InstagramPublishPayload {
   contributorName: string;
   trigger: 'manual' | 'initial_batch' | 'new_event';
   instagramPublishedAt?: string;
+  allowRepublish?: boolean;
+  mediaType?: 'image' | 'reel';
+  videoUrl?: string;
 }
 
 export type UploadedFlyerResult = {
@@ -636,11 +702,39 @@ export async function uploadInstagramFlyerDataUrl(
   return { url: null, source: 'fallback_original', reason: 'no_auth_token' };
 }
 
+export async function uploadInstagramReelDataUrl(
+  eventId: string,
+  reelDataUrl: string
+): Promise<string | null> {
+  const safeId = eventId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 70) || `ev-${Date.now()}`;
+  if (storage && reelDataUrl.startsWith('data:video/mp4;base64,')) {
+    try {
+      const storageRef = ref(storage, `instagram-reels/${safeId}-${Date.now()}.mp4`);
+      await withTimeout(
+        uploadString(storageRef, reelDataUrl, 'data_url', { contentType: 'video/mp4' }),
+        15000
+      );
+      const downloadUrl = await withTimeout(getDownloadURL(storageRef), 5000);
+      if (downloadUrl.startsWith('https://')) {
+        return downloadUrl;
+      }
+    } catch {
+      // Storage bucket not enabled or denied rules — caller falls back to server publicUrl
+    }
+  }
+  return null;
+}
+
 export function buildInstagramEventPayload(
   event: EventProposal,
   captionOverride?: string,
   trigger: InstagramPublishPayload['trigger'] = 'manual',
-  imageUrlOverride?: string
+  imageUrlOverride?: string,
+  options?: {
+    allowRepublish?: boolean;
+    mediaType?: 'image' | 'reel';
+    videoUrl?: string;
+  }
 ): InstagramPublishPayload {
   const safeOverride =
     typeof imageUrlOverride === 'string' && imageUrlOverride.trim().startsWith('https://')
@@ -659,12 +753,21 @@ export function buildInstagramEventPayload(
     venueAddress: event.venueAddress || '',
     lineup: event.directLineupDescription || '',
     genres: Array.isArray(event.targetGenres) ? event.targetGenres : [],
-    youtubeUrl: event.youtubeUrl,
-    spotifyUrl: event.spotifyUrl,
+    ...(() => {
+      const ml = resolveEventMusicLinks(event);
+      return {
+        ...(ml.youtubeUrl ? { youtubeUrl: ml.youtubeUrl } : {}),
+        ...(ml.spotifyUrl ? { spotifyUrl: ml.spotifyUrl } : {}),
+      };
+    })(),
     promoNote: event.promoNote,
     contributorName: resolvePromoContributorName(event),
     trigger,
     ...(event.instagramPublishedAt ? { instagramPublishedAt: event.instagramPublishedAt } : {}),
+    ...(options?.allowRepublish ? { allowRepublish: true } : {}),
+    ...(options?.mediaType === 'reel' && options.videoUrl
+      ? { mediaType: 'reel' as const, videoUrl: options.videoUrl }
+      : {}),
   };
 }
 

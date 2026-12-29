@@ -65,6 +65,9 @@ export interface InstagramEventMetadata {
   contributorName?: unknown;
   trigger?: unknown;
   instagramPublishedAt?: unknown;
+  allowRepublish?: unknown;
+  mediaType?: unknown;
+  videoUrl?: unknown;
 }
 
 export interface PublishInstagramInput extends InstagramEventMetadata {
@@ -591,6 +594,11 @@ function buildWebhookPayload(
     handle,
     source: 'degira',
     trigger,
+    mediaType: input.mediaType === 'reel' ? 'reel' : 'image',
+    ...(typeof input.videoUrl === 'string' && input.videoUrl.startsWith('https://')
+      ? { videoUrl: input.videoUrl }
+      : {}),
+    ...(input.allowRepublish === true ? { republished: true } : {}),
     sentAt: new Date().toISOString(),
   };
 }
@@ -625,23 +633,30 @@ export async function publishToInstagramOnServer(
   }
 
   const eventId = sanitizeEventId(input.eventId);
+  const allowRepublish = input.allowRepublish === true;
   const alreadyMarkedInCloud =
     typeof input.instagramPublishedAt === 'string' && input.instagramPublishedAt.trim().length > 0;
-  if (alreadyMarkedInCloud || (eventId && autoSentEventIds.has(eventId))) {
+  if (!allowRepublish && (alreadyMarkedInCloud || (eventId && autoSentEventIds.has(eventId)))) {
     throw new InstagramHttpError(DUPLICATE_PUBLISH_ERROR_MESSAGE, 409);
   }
 
+  const isReel = input.mediaType === 'reel';
   const imageUrl = validatePublicHttpsImageUrl(input.imageUrl);
+  const videoUrl = isReel ? validatePublicHttpsImageUrl(input.videoUrl) : undefined;
   const caption = validateInstagramCaption(input.caption);
   const trigger = sanitizeTrigger(input.trigger, 'manual');
 
   checkAndRecordGlobalRateLimit(cfg.provider);
 
+  const normalizedInput: PublishInstagramInput = isReel
+    ? { ...input, mediaType: 'reel', videoUrl }
+    : { ...input, mediaType: 'image' };
+
   const result =
     cfg.provider === 'webhook'
       ? await dispatchToWebhook(
           cfg,
-          buildWebhookPayload(input, imageUrl, caption, cfg.handle, trigger),
+          buildWebhookPayload(normalizedInput, imageUrl, caption, cfg.handle, trigger),
           fetchImpl
         )
       : await dispatchToMetaGraph(cfg, imageUrl, caption, fetchImpl);
