@@ -931,6 +931,8 @@ export async function syncAdminPromoEventUpdate(
       | 'targetGenres'
       | 'directEventType'
       | 'directLineupDescription'
+      | 'publicEntryMode'
+      | 'ticketPriceARS'
       | 'youtubeUrl'
       | 'spotifyUrl'
       | 'ticketUrl'
@@ -987,6 +989,10 @@ export async function syncAdminPromoEventUpdate(
       ...(fields.directEventType !== undefined ? { directEventType: clampString(fields.directEventType, 140) } : {}),
       ...(fields.directLineupDescription !== undefined
         ? { directLineupDescription: clampString(fields.directLineupDescription, 400) }
+        : {}),
+      ...(fields.publicEntryMode !== undefined ? { publicEntryMode: fields.publicEntryMode } : {}),
+      ...(fields.ticketPriceARS !== undefined
+        ? { ticketPriceARS: Math.max(0, Math.min(10000000, Math.round(Number(fields.ticketPriceARS) || 0))) }
         : {}),
       ...(fields.youtubeUrl !== undefined ? { youtubeUrl: clampString(fields.youtubeUrl, 400) } : {}),
       ...(fields.spotifyUrl !== undefined ? { spotifyUrl: clampString(fields.spotifyUrl, 400) } : {}),

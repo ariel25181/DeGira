@@ -463,6 +463,8 @@ interface AppContextType {
     startTime: string;
     endTime: string;
     targetGenres: MusicGenre[];
+    publicEntryMode?: PublicEntryMode;
+    ticketPriceARS?: number;
     youtubeUrl?: string;
     spotifyUrl?: string;
     ticketUrl?: string;
@@ -484,6 +486,8 @@ interface AppContextType {
       startTime: string;
       endTime: string;
       targetGenres: MusicGenre[];
+      publicEntryMode?: PublicEntryMode;
+      ticketPriceARS?: number;
       youtubeUrl?: string;
       spotifyUrl?: string;
       ticketUrl?: string;
@@ -4661,6 +4665,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     startTime: string;
     endTime: string;
     targetGenres: MusicGenre[];
+    publicEntryMode?: PublicEntryMode;
+    ticketPriceARS?: number;
     youtubeUrl?: string;
     spotifyUrl?: string;
     ticketUrl?: string;
@@ -4676,6 +4682,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!cleanTitle || !cleanLineup || !cleanVenueName || !params.date) {
       return { ok: false, message: 'Completá título, quién toca, lugar y fecha.' };
     }
+    const entryMode: PublicEntryMode =
+      params.publicEntryMode === 'paga' || params.publicEntryMode === 'a_la_gorra'
+        ? params.publicEntryMode
+        : 'gratuita';
+    const rawPrice = Math.round(Number(params.ticketPriceARS) || 0);
+    if (entryMode === 'paga' && (!Number.isFinite(rawPrice) || rawPrice <= 0 || rawPrice > 10000000)) {
+      return { ok: false, message: 'Ingresá un valor de entrada mayor a $ 0 en pesos argentinos.' };
+    }
+    const ticketPriceARS = entryMode === 'paga' ? rawPrice : 0;
     if (params.youtubeUrl?.trim() && !sanitizeOptionalMediaUrl(params.youtubeUrl)) {
       return { ok: false, message: 'El enlace de YouTube no es una URL válida.' };
     }
@@ -4764,7 +4779,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       remainingCapacity: 1,
       baseCachetARS: 0,
       cachetType: 'a_la_gorra',
-      publicEntryMode: 'gratuita',
+      publicEntryMode: entryMode,
       originType: 'bar',
       isDirectEvent: true,
       isPromoOnly: true,
@@ -4779,7 +4794,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       promoContributorName: contributorName,
       promoContributedAt: nowIso,
       demoLinks,
-      ticketPriceARS: 0,
+      ticketPriceARS,
       targetGenres: params.targetGenres,
       slots: [
         {
@@ -4876,6 +4891,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       startTime: string;
       endTime: string;
       targetGenres: MusicGenre[];
+      publicEntryMode?: PublicEntryMode;
+      ticketPriceARS?: number;
       youtubeUrl?: string;
       spotifyUrl?: string;
       ticketUrl?: string;
@@ -4892,6 +4909,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!canManagePromoEvent(target)) {
       return { ok: false, message: 'Solo quien aportó este evento o Admin pueden editarlo.' };
     }
+    const entryMode: PublicEntryMode =
+      params.publicEntryMode === 'paga' || params.publicEntryMode === 'a_la_gorra'
+        ? params.publicEntryMode
+        : params.publicEntryMode === 'gratuita'
+        ? 'gratuita'
+        : target.publicEntryMode || 'gratuita';
+    const rawPrice =
+      params.ticketPriceARS !== undefined
+        ? Math.round(Number(params.ticketPriceARS) || 0)
+        : Math.round(Number(target.ticketPriceARS) || 0);
+    if (entryMode === 'paga' && (!Number.isFinite(rawPrice) || rawPrice <= 0 || rawPrice > 10000000)) {
+      return { ok: false, message: 'Ingresá un valor de entrada mayor a $ 0 en pesos argentinos.' };
+    }
+    const ticketPriceARS = entryMode === 'paga' ? rawPrice : 0;
     if (params.youtubeUrl?.trim() && !sanitizeOptionalMediaUrl(params.youtubeUrl)) {
       return { ok: false, message: 'El enlace de YouTube no es una URL válida.' };
     }
@@ -4930,6 +4961,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       startTime: params.startTime || '21:00',
       endTime: params.endTime || '23:30',
       targetGenres: params.targetGenres,
+      publicEntryMode: entryMode,
+      ticketPriceARS,
       youtubeUrl,
       spotifyUrl,
       ticketUrl,
@@ -4959,6 +4992,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startTime: updated.startTime,
         endTime: updated.endTime,
         targetGenres: updated.targetGenres,
+        publicEntryMode: updated.publicEntryMode,
+        ticketPriceARS: updated.ticketPriceARS,
         youtubeUrl: updated.youtubeUrl,
         spotifyUrl: updated.spotifyUrl,
         ticketUrl: updated.ticketUrl,

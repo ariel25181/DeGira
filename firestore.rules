@@ -226,7 +226,7 @@ service cloud.firestore {
           'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
           'originType', 'originOpportunityId', 'acceptedProposalId', 'acceptedEconomicVersion',
           'isDirectEvent', 'isPromoOnly', 'directCreatorRole', 'directCreatorId', 'directEventType', 'directLineupDescription', 'directPaymentSummary',
-          'youtubeUrl', 'spotifyUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
+          'youtubeUrl', 'spotifyUrl', 'ticketUrl', 'promoNote', 'promoContributorName', 'promoContributedAt',
           'instagramPublishedAt', 'instagramMediaId', 'instagramPermalink',
           'demoLinks', 'platformFeePercent', 'discountsARS', 'refundsARS',
           'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'slots', 'rider', 'status',
@@ -265,6 +265,7 @@ service cloud.firestore {
         && isOptionalBoundedString(data, 'directPaymentSummary', 240)
         && isOptionalBoundedString(data, 'youtubeUrl', 400)
         && isOptionalBoundedString(data, 'spotifyUrl', 400)
+        && isOptionalBoundedString(data, 'ticketUrl', 400)
         && isOptionalBoundedString(data, 'promoNote', 400)
         && isOptionalBoundedString(data, 'promoContributorName', 140)
         && isOptionalBoundedString(data, 'promoContributedAt', 60)
@@ -721,8 +722,11 @@ service cloud.firestore {
         && data.get('directCreatorRole', '') == 'espectador'
         && data.get('directCreatorId', '') == 'guest-community'
         && data.baseCachetARS == 0
-        && data.ticketPriceARS == 0
-        && data.get('publicEntryMode', 'gratuita') == 'gratuita'
+        && data.get('publicEntryMode', 'gratuita') in ['paga', 'a_la_gorra', 'gratuita']
+        && (
+          (data.get('publicEntryMode', 'gratuita') == 'paga' && data.ticketPriceARS > 0 && data.ticketPriceARS <= 10000000)
+          || (data.get('publicEntryMode', 'gratuita') != 'paga' && data.ticketPriceARS == 0)
+        )
         && data.totalCapacity == 1
         && data.remainingCapacity == 1
         && (!('venuePhoto' in data) || (data.venuePhoto.size() <= 1000 && (data.venuePhoto == '' || data.venuePhoto.matches('^(/images/|https://).*'))))
@@ -785,7 +789,7 @@ service cloud.firestore {
               'title', 'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
               'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
               'directEventType', 'directLineupDescription', 'directPaymentSummary',
-              'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'rider',
+              'ticketPriceARS', 'ticketUrl', 'cancelDaysBefore', 'targetGenres', 'rider',
               'platformFeePercent', 'mpEscrowCustody',
               'slots', 'status', 'isDirectEvent', 'venuePhoto', 'demoLinks', 'cachetPaid', 'cachetPaidAt',
               'feedbackSentAt', 'cancelledAt', 'refundsARS', 'cancellationPolicy',
@@ -842,7 +846,7 @@ service cloud.firestore {
               'date', 'startTime', 'endTime', 'totalCapacity', 'remainingCapacity',
               'baseCachetARS', 'cachetType', 'publicEntryMode', 'agreedEconomicTerms',
               'directEventType', 'directLineupDescription', 'directPaymentSummary',
-              'ticketPriceARS', 'cancelDaysBefore', 'targetGenres', 'rider',
+              'ticketPriceARS', 'ticketUrl', 'cancelDaysBefore', 'targetGenres', 'rider',
               'platformFeePercent', 'mpEscrowCustody',
               'slots', 'status', 'venuePhoto', 'demoLinks', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'
@@ -881,6 +885,11 @@ service cloud.firestore {
             && existing().get('isPromoOnly', false) == true
             && incoming().get('isPromoOnly', false) == true
             && incoming().status in ['propuesta', 'para_publicar', 'publicada', 'cancelada', 'archivado']
+            && (!('publicEntryMode' in incoming()) || incoming().publicEntryMode in ['paga', 'a_la_gorra', 'gratuita'])
+            && (
+              incoming().get('publicEntryMode', 'gratuita') != 'paga'
+              || (incoming().get('ticketPriceARS', 0) > 0 && incoming().get('ticketPriceARS', 0) <= 10000000)
+            )
             && isUnchangedOptionalField('promoContributorName')
             && isUnchangedOptionalField('promoContributedAt')
             && (
@@ -895,7 +904,8 @@ service cloud.firestore {
               'title', 'venueName', 'venueAddress', 'venueNeighborhood', 'venuePhoto',
               'date', 'startTime', 'endTime', 'targetGenres',
               'directEventType', 'directLineupDescription',
-              'youtubeUrl', 'spotifyUrl', 'promoNote', 'demoLinks',
+              'publicEntryMode', 'ticketPriceARS',
+              'youtubeUrl', 'spotifyUrl', 'ticketUrl', 'promoNote', 'demoLinks',
               'instagramPublishedAt', 'instagramMediaId', 'instagramPermalink',
               'slots', 'status', 'cancelledAt', 'lastActionAt', 'lastActionSummary',
               'lastActionActor', 'updatedAtTimestamp'

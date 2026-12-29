@@ -1488,7 +1488,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       </div>
                     </div>
                   </div>
-                  {!isPromoOnly && (
+                  {!isPromoOnly ? (
                     <>
                       <div className="flex items-center gap-2">
                         <Users className="w-4 h-4 text-amber-400 shrink-0" />
@@ -1511,7 +1511,28 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         </div>
                       </div>
                     </>
-                  )}
+                  ) : (() => {
+                    const entryInfo = resolveEventEntryType(detailEvent);
+                    return (
+                      <div className="flex items-center gap-2 col-span-2">
+                        <Ticket className="w-4 h-4 text-amber-400 shrink-0" />
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-semibold">Entrada</div>
+                          <div
+                            className={`font-bold tabular-nums ${
+                              entryInfo.type === 'gratis'
+                                ? 'text-emerald-400'
+                                : entryInfo.type === 'con_entrada'
+                                ? 'text-amber-300'
+                                : 'text-slate-300'
+                            }`}
+                          >
+                            {entryInfo.label}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {isPromoOnly && detailEvent.directLineupDescription && (

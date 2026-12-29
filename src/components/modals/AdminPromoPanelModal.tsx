@@ -26,11 +26,12 @@ import {
   Ticket,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import type { EventProposal, MusicGenre, NeighborhoodBA } from '../../types/index.ts';
+import type { EventProposal, MusicGenre, NeighborhoodBA, PublicEntryMode } from '../../types/index.ts';
 import { formatDateBA, offsetIsoDate } from '../../utils/bookingLogic.ts';
 import { isValidDemoLinkUrl, normalizeDemoLinkInput } from '../../utils/eventDemoLinks.ts';
 import { resolveEventMusicLinks } from '../../utils/musicLinks.ts';
 import { cleanTicketUrl, resolveEventTicketLink } from '../../utils/ticketLinks.ts';
+import { resolveEventEntryType } from '../../utils/eventEntryType.ts';
 import {
   resolvePromoContributedDateLabel,
   resolvePromoContributorName,
@@ -151,6 +152,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [directEventType, setDirectEventType] = useState('');
   const [venuePhoto, setVenuePhoto] = useState<string>(DEFAULT_EVENT_PHOTO);
   const [selectedGenres, setSelectedGenres] = useState<MusicGenre[]>([]);
+  const [publicEntryMode, setPublicEntryMode] = useState<PublicEntryMode>('gratuita');
+  const [ticketPriceText, setTicketPriceText] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [spotifyUrl, setSpotifyUrl] = useState('');
   const [ticketUrl, setTicketUrl] = useState('');
@@ -245,6 +248,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setDirectEventType('');
     setVenuePhoto(DEFAULT_EVENT_PHOTO);
     setSelectedGenres([]);
+    setPublicEntryMode('gratuita');
+    setTicketPriceText('');
     setYoutubeUrl('');
     setSpotifyUrl('');
     setTicketUrl('');
@@ -428,6 +433,12 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setDirectEventType(ev.directEventType || '');
     setVenuePhoto(resolveEventPhotoUrl(ev.venuePhoto, DEFAULT_EVENT_PHOTO));
     setSelectedGenres(ev.targetGenres || []);
+    setPublicEntryMode(ev.publicEntryMode || 'gratuita');
+    setTicketPriceText(
+      ev.publicEntryMode === 'paga' && Number(ev.ticketPriceARS) > 0
+        ? String(Math.round(Number(ev.ticketPriceARS)))
+        : ''
+    );
     setYoutubeUrl(ev.youtubeUrl || '');
     setSpotifyUrl(ev.spotifyUrl || '');
     setTicketUrl(ev.ticketUrl || '');
@@ -500,12 +511,18 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const ticketInvalid =
     ticketUrl.trim().length > 0 && !cleanTicketUrl(ticketUrl);
 
+  const parsedTicketPrice = Math.round(Number(ticketPriceText.replace(/[^\d.,]/g, '').replace(',', '.')) || 0);
+  const priceInvalid =
+    publicEntryMode === 'paga' &&
+    (!ticketPriceText.trim() || !Number.isFinite(parsedTicketPrice) || parsedTicketPrice <= 0 || parsedTicketPrice > 10000000);
+
   const canConfirmShow =
     title.trim().length >= 2 &&
     directLineupDescription.trim().length >= 2 &&
     !youtubeInvalid &&
     !spotifyInvalid &&
-    !ticketInvalid;
+    !ticketInvalid &&
+    !priceInvalid;
   const canConfirmPlace = venueName.trim().length >= 2;
   const canConfirmWhen = Boolean(date && startTime && endTime);
 
@@ -524,7 +541,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       ? editingStepId
       : steps.find((s) => !s.completed)?.id || null;
 
-  const allConfirmed = showDone && placeDone && whenDone;
+  const canSubmitForm = canConfirmShow && canConfirmPlace && canConfirmWhen;
 
   const handleSubmit = async (publishImmediately: boolean) => {
     if (isSubmitting) return;
@@ -532,7 +549,9 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     if (!canConfirmShow || !canConfirmPlace || !canConfirmWhen) {
       setFeedback({
         tone: 'error',
-        text: 'Completá y confirmá los 3 pasos (título, quién toca, lugar, fecha y enlaces válidos).',
+        text: priceInvalid
+          ? 'Para eventos "Con entrada", ingresá un valor mayor a $ 0 en pesos argentinos.'
+          : 'Completá los datos obligatorios (título, quién toca, lugar, fecha y enlaces válidos).',
       });
       return;
     }
@@ -559,6 +578,8 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       startTime,
       endTime,
       targetGenres: selectedGenres,
+      publicEntryMode,
+      ticketPriceARS: publicEntryMode === 'paga' ? parsedTicketPrice : 0,
       youtubeUrl: youtubeUrl.trim() || undefined,
       spotifyUrl: spotifyUrl.trim() || undefined,
       ticketUrl: ticketUrl.trim() || undefined,
@@ -964,6 +985,81 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     )}
                   </div>
 
+                  <div className="space-y-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                    <label className="block text-[11px] font-bold text-slate-300">
+                      Tipo de entrada *
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'paga', label: 'Con entrada' },
+                          { id: 'a_la_gorra', label: 'A la gorra' },
+                          { id: 'gratuita', label: 'Gratis' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = publicEntryMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-testid={`admin-promo-entry-${opt.id}`}
+                            onClick={() => {
+                              setPublicEntryMode(opt.id);
+                              if (opt.id !== 'paga') setTicketPriceText('');
+                            }}
+                            className={`min-h-[38px] px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-colors ${
+                              active
+                                ? opt.id === 'paga'
+                                  ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                  : 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {publicEntryMode === 'paga' && (
+                      <div>
+                        <label className="block text-[11px] font-bold text-amber-200 mb-1">
+                          Valor de la entrada (ARS) *
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                            $
+                          </span>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={10000000}
+                            step={1}
+                            data-testid="admin-promo-ticket-price-input"
+                            value={ticketPriceText}
+                            onChange={(e) => setTicketPriceText(e.target.value)}
+                            placeholder="Ej: 15000"
+                            className={`w-full pl-7 pr-3 py-2 rounded-xl bg-slate-900 border text-xs text-white placeholder-slate-500 focus:outline-none tabular-nums ${
+                              priceInvalid
+                                ? 'border-rose-500 focus:border-rose-400'
+                                : 'border-slate-700 focus:border-amber-400'
+                            }`}
+                          />
+                        </div>
+                        {priceInvalid ? (
+                          <p className="text-[10px] text-rose-400 mt-1">
+                            Ingresá un valor mayor a $ 0 en pesos argentinos.
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            Informativo en pesos argentinos (sin cobro automático desde DeGira).
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1.5">
                       Géneros (opcional)
@@ -1158,7 +1254,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               {firebaseUser && !editingEventId && (
                 <button
                   type="button"
-                  disabled={!allConfirmed || isSubmitting}
+                  disabled={!canSubmitForm || isSubmitting}
                   onClick={() => void handleSubmit(false)}
                   className="min-h-[40px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
@@ -1168,7 +1264,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               <button
                 type="button"
                 data-testid="admin-promo-submit-btn"
-                disabled={!allConfirmed || isSubmitting}
+                disabled={!canSubmitForm || isSubmitting}
                 onClick={() => void handleSubmit(Boolean(firebaseUser))}
                 className="min-h-[40px] px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
               >
@@ -1509,8 +1605,21 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                       {(() => {
                         const ml = resolveEventMusicLinks(ev);
                         const ticketLink = resolveEventTicketLink(ev);
+                        const entryInfo = resolveEventEntryType(ev);
                         return (
                           <>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                                entryInfo.type === 'gratis'
+                                  ? 'bg-emerald-950/50 border-emerald-500/35 text-emerald-200'
+                                  : entryInfo.type === 'con_entrada'
+                                  ? 'bg-amber-950/40 border-amber-500/35 text-amber-200'
+                                  : 'bg-slate-900 border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              <Ticket className="w-3 h-3 shrink-0" />
+                              <span>{entryInfo.label}</span>
+                            </span>
                             {ticketLink && (
                               <a
                                 href={ticketLink.url}
