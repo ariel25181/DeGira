@@ -12,13 +12,10 @@ import {
   CheckCircle2,
   Sparkles,
   RefreshCw,
-  Film,
-  Image as ImageIcon,
 } from 'lucide-react';
 import type { EventProposal } from '../../types/index.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { ModalBackButton } from '../common/ModalBackButton.tsx';
-import { InstagramReelTab } from './InstagramReelTab.tsx';
 import {
   buildInstagramCaption,
   buildInstagramEventPayload,
@@ -51,8 +48,8 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<InstagramStatusResponse | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
-  const [activeTab, setActiveTab] = useState<'post' | 'reel'>('post');
   const [confirmRepublish, setConfirmRepublish] = useState(false);
+  const [deletedOldPostConfirmed, setDeletedOldPostConfirmed] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isAlreadyPublished, setIsAlreadyPublished] = useState(false);
   const [publishFeedback, setPublishFeedback] = useState<{
@@ -67,7 +64,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
     setCopied(false);
     setPublishFeedback(null);
     setConfirmRepublish(false);
-    setActiveTab('post');
+    setDeletedOldPostConfirmed(false);
     setIsAlreadyPublished(isEventPublishedToInstagram(event));
     setFlyerDataUrl(null);
     setIsRenderingFlyer(true);
@@ -177,6 +174,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
       return;
     }
     setConfirmRepublish(false);
+    setDeletedOldPostConfirmed(false);
     setIsPublishing(true);
     setPublishFeedback(null);
     try {
@@ -304,52 +302,6 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
           </div>
         </div>
 
-        {/* Mode tabs: Post 4:5 vs Reel 9:16 */}
-        <div className="px-4 sm:px-6 pt-3 pb-0 shrink-0 flex gap-2 border-b border-slate-800/80 bg-slate-950/35">
-          <button
-            type="button"
-            onClick={() => setActiveTab('post')}
-            data-testid="instagram-tab-post"
-            className={`px-3.5 py-2 rounded-t-xl text-xs font-bold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'post'
-                ? 'border-pink-400 text-white bg-slate-900'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>Post / Flyer 4:5</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('reel')}
-            data-testid="instagram-tab-reel"
-            className={`px-3.5 py-2 rounded-t-xl text-xs font-bold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'reel'
-                ? 'border-amber-400 text-white bg-slate-900'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Film className="w-3.5 h-3.5" />
-            <span>Reel 9:16 · Voz rock</span>
-          </button>
-        </div>
-
-        {activeTab === 'reel' ? (
-          <InstagramReelTab
-            event={event}
-            caption={caption}
-            flyerDataUrl={flyerDataUrl}
-            status={status}
-            isAdminUser={isAdminUser}
-            activeHandle={activeHandle}
-            isAlreadyPublished={isAlreadyPublished}
-            getAuthIdToken={getAuthIdToken}
-            onPublished={(meta) => {
-              markPromoInstagramPublished(event.id, meta);
-              setIsAlreadyPublished(true);
-            }}
-          />
-        ) : (
         <div className="p-4 sm:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Flyer 4:5 preview */}
           <div className="space-y-3">
@@ -488,7 +440,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                       {event.instagramPublishedAt
                         ? ` el ${new Date(event.instagramPublishedAt).toLocaleDateString('es-AR')}`
                         : ''}
-                      . No se permite volver a enviarlo para evitar duplicados.
+                      . El envío normal está bloqueado para evitar duplicados.
                     </p>
                     {event.instagramPermalink && (
                       <a
@@ -516,12 +468,12 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleAutoPublish(false)}
-                      disabled={isPublishing || !caption.trim()}
+                      disabled={isPublishing || isAlreadyPublished || !caption.trim()}
                       data-testid="instagram-autopublish-btn"
-                      className={`w-full min-h-[42px] px-4 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 ${
+                      className={`w-full min-h-[42px] px-4 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-all disabled:cursor-not-allowed ${
                         isAlreadyPublished
-                          ? 'bg-slate-800 hover:bg-slate-700 border border-amber-500/45 text-amber-200'
-                          : 'bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950'
+                          ? 'bg-slate-800/80 border border-amber-500/40 text-amber-200/80 opacity-85'
+                          : 'bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950 disabled:opacity-50'
                       }`}
                     >
                       {isPublishing ? (
@@ -545,24 +497,37 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                       confirmRepublish ? (
                         <div
                           data-testid="instagram-republish-confirm"
-                          className="p-2.5 rounded-xl bg-amber-950/45 border border-amber-500/45 space-y-2 text-[11px] text-amber-100"
+                          className="p-2.5 rounded-xl bg-amber-950/45 border border-amber-500/45 space-y-2.5 text-[11px] text-amber-100"
                         >
                           <p>
-                            ¿Ya borraste el post viejo en Instagram y querés enviarlo de nuevo con la foto y los links actualizados?
+                            Usá esto <strong>solo</strong> si primero borraste el post anterior en Instagram; si no, va a salir repetido.
                           </p>
+                          <label className="flex items-start gap-2 cursor-pointer text-[11px] text-amber-50 font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={deletedOldPostConfirmed}
+                              onChange={(e) => setDeletedOldPostConfirmed(e.target.checked)}
+                              data-testid="instagram-republish-checkbox"
+                              className="w-3.5 h-3.5 mt-0.5 accent-amber-400 shrink-0"
+                            />
+                            <span>Confirmo que ya borré el post anterior en @{activeHandle}</span>
+                          </label>
                           <div className="flex gap-2">
                             <button
                               type="button"
                               onClick={() => void handleAutoPublish(true)}
-                              disabled={isPublishing}
+                              disabled={isPublishing || !deletedOldPostConfirmed}
                               data-testid="instagram-republish-confirm-btn"
-                              className="flex-1 min-h-[34px] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]"
+                              className="flex-1 min-h-[34px] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               Sí, republicar ahora
                             </button>
                             <button
                               type="button"
-                              onClick={() => setConfirmRepublish(false)}
+                              onClick={() => {
+                                setConfirmRepublish(false);
+                                setDeletedOldPostConfirmed(false);
+                              }}
                               className="px-3 min-h-[34px] rounded-lg bg-slate-800 text-slate-200 text-[11px] font-semibold"
                             >
                               Cancelar
@@ -573,11 +538,14 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                         <button
                           type="button"
                           data-testid="instagram-republish-btn"
-                          onClick={() => setConfirmRepublish(true)}
+                          onClick={() => {
+                            setDeletedOldPostConfirmed(false);
+                            setConfirmRepublish(true);
+                          }}
                           className="w-full min-h-[34px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-200 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Republicar para reemplazar post</span>
+                          <span>Republicar (solo si borraste el post)</span>
                         </button>
                       )
                     )}
@@ -685,7 +653,6 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
             </div>
           </div>
         </div>
-        )}
       </div>
     </div>
   );

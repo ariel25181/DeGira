@@ -15,9 +15,10 @@ const execFileAsync = promisify(execFile);
 const REEL_DIR = path.resolve(os.tmpdir(), 'degira-reels');
 const MAX_STORED_REELS = 30;
 const REEL_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_SCRIPT_LENGTH = 600;
+const MAX_SCRIPT_LENGTH = 850;
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
+const MAX_SLIDES = 12;
 const MAX_RENDERS_PER_HOUR = 15;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -258,6 +259,7 @@ async function synthesizeArgentineRockVoice(
 export interface GenerateReelInput {
   eventId?: unknown;
   flyerDataUrl?: unknown;
+  flyerDataUrls?: unknown;
   script?: unknown;
   trackId?: unknown;
   includeVoiceover?: unknown;
@@ -305,11 +307,21 @@ export async function generateReelOnServer(
       ? input.eventId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'evento'
       : 'evento';
 
-  const flyer = parseDataUrl(
-    input.flyerDataUrl,
-    new Set(['image/png', 'image/jpeg', 'image/jpg']),
-    MAX_IMAGE_BYTES,
-    'el flyer'
+  const rawSlides: unknown[] = Array.isArray(input.flyerDataUrls) && input.flyerDataUrls.length > 0
+    ? input.flyerDataUrls.slice(0, MAX_SLIDES)
+    : input.flyerDataUrl
+    ? [input.flyerDataUrl]
+    : [];
+  if (rawSlides.length === 0) {
+    throw new InstagramHttpError('Seleccioná al menos un flyer para armar el Reel del mes.', 400);
+  }
+  const flyers = rawSlides.map((raw, idx) =>
+    parseDataUrl(
+      raw,
+      new Set(['image/png', 'image/jpeg', 'image/jpg']),
+      MAX_IMAGE_BYTES,
+      `el flyer ${idx + 1}`
+    )
   );
 
   const trackIdRaw = typeof input.trackId === 'string' ? input.trackId.trim() : 'rock-power-120';
@@ -348,9 +360,13 @@ export async function generateReelOnServer(
   const workFiles: string[] = [];
 
   try {
-    const flyerPath = path.join(REEL_DIR, `${jobId}-flyer${mimeToExt(flyer.mime)}`);
-    fs.writeFileSync(flyerPath, flyer.buffer);
-    workFiles.push(flyerPath);
+    const flyerPaths: string[] = [];
+    for (let i = 0; i < flyers.length; i++) {
+      const p = path.join(REEL_DIR, `${jobId}-flyer-${i}${mimeToExt(flyers[i].mime)}`);
+      fs.writeFileSync(p, flyers[i].buffer);
+      workFiles.push(p);
+      flyerPaths.push(p);
+    }
 
     let voicePath: string | null = null;
     let voiceUsed: GenerateReelResult['voiceUsed'] = 'none';
@@ -399,37 +415,68 @@ export async function generateReelOnServer(
       voiceUsed = 'gemini_tts';
     }
 
+    const slideCount = flyerPaths.length;
     const voiceDuration = voicePath ? await probeDurationSeconds(voicePath) : 0;
     const durationSec = Math.min(
-      32,
-      Math.max(10, voiceDuration > 0 ? Math.ceil((voiceDuration + 2.2) * 10) / 10 : 15)
+      58,
+      Math.max(
+        slideCount === 1 ? 10 : Math.min(58, Math.round(slideCount * 2.2 * 10) / 10),
+        voiceDuration > 0
+          ? Math.ceil((voiceDuration + 2.2) * 10) / 10
+          : slideCount === 1
+          ? 15
+          : Math.min(42, Math.max(12, slideCount * 3.0))
+      )
     );
+    const perSlideSec = durationSec / slideCount;
+    const perSlideFrames = Math.max(30, Math.round(perSlideSec * 30));
+    const slideFadeOutStart = Math.max(0.3, perSlideSec - 0.35).toFixed(2);
     const fadeOutStart = Math.max(1, durationSec - 1.4).toFixed(2);
     const outFilename = `${jobId}.mp4`;
     const outPath = path.join(REEL_DIR, outFilename);
 
-    // Build vertical 1080x1920 30fps Reel with blurred concert background + crisp zooming flyer card
-    const args: string[] = ['-y', '-loop', '1', '-t', durationSec.toFixed(2), '-i', flyerPath];
+    // Build vertical 1080x1920 30fps Reel stitching 1..N animated flyer slides
+    const args: string[] = ['-y'];
+    for (let i = 0; i < slideCount; i++) {
+      args.push('-loop', '1', '-t', perSlideSec.toFixed(3), '-i', flyerPaths[i]);
+    }
 
     let musicInputIdx = -1;
     let voiceInputIdx = -1;
+    let nextInputIdx = slideCount;
 
     if (trackPath) {
-      musicInputIdx = 1;
+      musicInputIdx = nextInputIdx++;
       args.push('-stream_loop', '-1', '-t', durationSec.toFixed(2), '-i', trackPath);
     }
     if (voicePath) {
-      voiceInputIdx = trackPath ? 2 : 1;
+      voiceInputIdx = nextInputIdx++;
       args.push('-i', voicePath);
     }
 
-    const totalFrames = Math.max(30, Math.round(durationSec * 30));
-    const videoFilter = [
-      `[0:v]split=2[bg][fg]`,
-      `[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.22:saturation=1.2[bgblur]`,
-      `[fg]scale=960:-2:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0005,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30[fgzoom]`,
-      `[bgblur][fgzoom]overlay=(W-w)/2:(H-h)/2,fade=t=in:st=0:d=0.45,fade=t=out:st=${fadeOutStart}:d=0.65,format=yuv420p[vout]`,
-    ].join(';');
+    const videoFilterParts: string[] = [];
+    if (slideCount === 1) {
+      const totalFrames = Math.max(30, Math.round(durationSec * 30));
+      videoFilterParts.push(
+        `[0:v]split=2[bg0][fg0]`,
+        `[bg0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.22:saturation=1.2[bgblur0]`,
+        `[fg0]scale=960:-2:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0005,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30[fgzoom0]`,
+        `[bgblur0][fgzoom0]overlay=(W-w)/2:(H-h)/2,fade=t=in:st=0:d=0.45,fade=t=out:st=${fadeOutStart}:d=0.65,format=yuv420p[vout]`
+      );
+    } else {
+      const concatInputs: string[] = [];
+      for (let i = 0; i < slideCount; i++) {
+        videoFilterParts.push(
+          `[${i}:v]split=2[bg${i}][fg${i}]`,
+          `[bg${i}]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.24:saturation=1.18[bgblur${i}]`,
+          `[fg${i}]scale=960:-2:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0007,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${perSlideFrames}:s=960x1200:fps=30[fgzoom${i}]`,
+          `[bgblur${i}][fgzoom${i}]overlay=(W-w)/2:(H-h)/2,fade=t=in:st=0:d=0.25,fade=t=out:st=${slideFadeOutStart}:d=0.3,setsar=1,format=yuv420p[s${i}]`
+        );
+        concatInputs.push(`[s${i}]`);
+      }
+      videoFilterParts.push(`${concatInputs.join('')}concat=n=${slideCount}:v=1:a=0,format=yuv420p[vout]`);
+    }
+    const videoFilter = videoFilterParts.join(';');
 
     let audioFilter = '';
     if (musicInputIdx !== -1 && voiceInputIdx !== -1) {
@@ -462,7 +509,7 @@ export async function generateReelOnServer(
       '-preset',
       'veryfast',
       '-crf',
-      '23',
+      '25',
       '-pix_fmt',
       'yuv420p',
       '-c:a',
@@ -478,7 +525,7 @@ export async function generateReelOnServer(
       outPath
     );
 
-    await execFileAsync('ffmpeg', args, { timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
+    await execFileAsync('ffmpeg', args, { timeout: 90000, maxBuffer: 6 * 1024 * 1024 });
 
     const outBuffer = fs.readFileSync(outPath);
     pruneOldReels();
@@ -490,7 +537,7 @@ export async function generateReelOnServer(
 
     // Return inline data URL when reasonably small so preview + download always work in dev iframe
     const videoDataUrl =
-      outBuffer.length <= 5.5 * 1024 * 1024
+      outBuffer.length <= 7.5 * 1024 * 1024
         ? `data:video/mp4;base64,${outBuffer.toString('base64')}`
         : undefined;
 

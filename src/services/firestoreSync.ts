@@ -2128,6 +2128,7 @@ export async function pushLocalCustomItemsToCloud(params: {
   publicEventReservations?: PublicEventReservation[];
   musicianOpportunities?: MusicianOpportunity[];
   barOpportunityProposals?: BarOpportunityProposal[];
+  skipEventIds?: ReadonlySet<string>;
 }): Promise<void> {
   const {
     uid,
@@ -2138,6 +2139,7 @@ export async function pushLocalCustomItemsToCloud(params: {
     publicEventReservations = [],
     musicianOpportunities = [],
     barOpportunityProposals = [],
+    skipEventIds,
   } = params;
 
   for (const venue of venues) {
@@ -2145,6 +2147,7 @@ export async function pushLocalCustomItemsToCloud(params: {
   }
 
   for (const ev of eventProposals) {
+    if (skipEventIds?.has(ev.id)) continue;
     await ensureEventProposalInCloud(ev, uid);
   }
 

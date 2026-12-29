@@ -24,6 +24,7 @@ import {
   ChevronDown,
   ChevronUp,
   Ticket,
+  Film,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import type { EventProposal, MusicGenre, NeighborhoodBA, PublicEntryMode } from '../../types/index.ts';
@@ -56,6 +57,7 @@ import {
   CalendarClockIllustration,
 } from '../common/ActionIllustrations.tsx';
 import { InstagramPublishModal } from './InstagramPublishModal.tsx';
+import { MonthlyReelModal } from './MonthlyReelModal.tsx';
 import {
   buildInstagramEventPayload,
   fetchInstagramStatus,
@@ -179,6 +181,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [savedIgPromptEvent, setSavedIgPromptEvent] = useState<EventProposal | null>(null);
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
+  const [showMonthlyReelModal, setShowMonthlyReelModal] = useState(false);
 
   // Admin Make/Zapier webhook queue state
   const [igStatus, setIgStatus] = useState<InstagramStatusResponse | null>(null);
@@ -195,7 +198,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const promoEvents = useMemo(
     () =>
       eventProposals
-        .filter((ev) => ev.isPromoOnly === true)
+        .filter(
+          (ev) =>
+            ev.isPromoOnly === true &&
+            !(ev.status === 'archivado' && ev.lastActionSummary === 'Eliminado por administrador')
+        )
         .sort((a, b) => {
           if (isAdminUser) {
             const aPending = a.status === 'propuesta' ? 0 : 1;
@@ -1357,6 +1364,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                           </span>
                         </button>
                       )}
+                      <button
+                        type="button"
+                        data-testid="admin-monthly-reel-btn"
+                        onClick={() => setShowMonthlyReelModal(true)}
+                        className="min-h-[38px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/45 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Film className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Reel del mes</span>
+                      </button>
                       <span className="text-[10px] text-slate-400">
                         Cada nueva difusión se enviará automáticamente.
                       </span>
@@ -1380,18 +1396,29 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                       Cargá <strong className="text-amber-300">INSTAGRAM_WEBHOOK_URL</strong> (de Make.com o Zapier) en{' '}
                       <strong className="text-white">Settings → Secrets</strong> para enviar las {publishedPromoEvents.length} difusiones y automatizar cada publicación nueva.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowWebhookGuide((v) => !v)}
-                      className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
-                    >
-                      <span>{showWebhookGuide ? 'Ocultar guía rápida' : 'Ver guía rápida Make / Zapier'}</span>
-                      {showWebhookGuide ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="admin-monthly-reel-btn"
+                        onClick={() => setShowMonthlyReelModal(true)}
+                        className="min-h-[36px] px-3.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Film className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Reel del mes</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowWebhookGuide((v) => !v)}
+                        className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
+                      >
+                        <span>{showWebhookGuide ? 'Ocultar guía rápida' : 'Ver guía rápida Make / Zapier'}</span>
+                        {showWebhookGuide ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
                     {showWebhookGuide && (
                       <ol className="text-[11px] text-slate-300 bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1.5 list-decimal list-inside leading-relaxed">
                         <li>
@@ -1783,6 +1810,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
           setInstagramEvent(null);
           setPublishedIgIds(readPublishedInstagramIds());
         }}
+      />
+
+      <MonthlyReelModal
+        isOpen={showMonthlyReelModal}
+        events={publishedPromoEvents}
+        status={igStatus}
+        isAdminUser={isAdminUser}
+        getAuthIdToken={getAuthIdToken}
+        onClose={() => setShowMonthlyReelModal(false)}
       />
     </div>
   );

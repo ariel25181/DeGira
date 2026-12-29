@@ -637,6 +637,7 @@ app.post('/api/instagram/reel/generate', async (req, res) => {
     const result = await generateReelOnServer({
       eventId: body.eventId,
       flyerDataUrl: body.flyerDataUrl,
+      flyerDataUrls: body.flyerDataUrls,
       script: body.script,
       trackId: body.trackId,
       includeVoiceover: body.includeVoiceover,

@@ -9,8 +9,11 @@ import {
 } from '../../server/instagram.ts';
 import {
   buildInstagramEventPayload,
+  buildMonthlyReelCaption,
+  buildMonthlyReelScript,
   buildReelScript,
   DUPLICATE_IG_PUBLISH_ERROR,
+  formatMonthLabelEs,
   isEventPublishedToInstagram,
 } from '../../src/utils/instagramShare.ts';
 import type { EventProposal } from '../../src/types/index.ts';
@@ -265,3 +268,44 @@ test('buildReelScript produces concise Argentine rock promo referencing DeGira O
   assert.match(script, /DeGira Oficial/i);
   assert.ok(script.length <= 580);
 });
+
+test('monthly reel helpers build formatted month label, Argentine rock script and caption', () => {
+  assert.equal(formatMonthLabelEs('2027-01'), 'Enero 2027');
+  const events = [
+    {
+      id: 'ev-m1',
+      title: 'Horcas en Groove',
+      venueName: 'Palermo Groove',
+      venueNeighborhood: 'Palermo Soho',
+      date: '2027-01-02',
+      startTime: '19:00',
+      endTime: '23:30',
+      venuePhoto: 'https://i.scdn.co/image/test-artist-photo.jpg',
+    },
+    {
+      id: 'ev-m2',
+      title: 'Catupecu en Estadio Obras',
+      venueName: 'Obras',
+      venueNeighborhood: 'Núñez',
+      date: '2027-01-18',
+      startTime: '21:00',
+      endTime: '23:30',
+      venuePhoto: 'https://i.scdn.co/image/test-artist-photo.jpg',
+    },
+  ] as EventProposal[];
+
+  const script = buildMonthlyReelScript('2027-01', events, 14);
+  assert.match(script, /Enero 2027/);
+  assert.match(script, /14 fechas cargadas/);
+  assert.match(script, /Horcas/);
+  assert.match(script, /DeGira Oficial/i);
+  assert.ok(script.length <= 820);
+
+  const caption = buildMonthlyReelCaption('2027-01', events, 14);
+  assert.match(caption, /AGENDA DE ENERO 2027/);
+  assert.match(caption, /14 fechas en vivo/);
+  assert.match(caption, /#AgendaEnero2027/);
+  assert.match(caption, /4 fechas más en la cartelera/);
+  assert.ok(caption.length <= 2100);
+});
+

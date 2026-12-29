@@ -148,6 +148,198 @@ export function buildReelScript(event: EventProposal): string {
   return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 580);
 }
 
+const MONTH_NAMES_ES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+export function formatMonthLabelEs(monthKey: string): string {
+  const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return monthKey;
+  const year = m[1];
+  const monthIdx = parseInt(m[2], 10) - 1;
+  const name = MONTH_NAMES_ES[monthIdx] || m[2];
+  return `${name} ${year}`;
+}
+
+export function buildMonthlyReelScript(
+  monthKey: string,
+  events: EventProposal[],
+  totalMonthEvents?: number
+): string {
+  const monthLabel = formatMonthLabelEs(monthKey);
+  const count = totalMonthEvents && totalMonthEvents > events.length ? totalMonthEvents : events.length;
+  const highlights = events
+    .slice(0, 5)
+    .map((ev) => {
+      const shortTitle = ev.title.split(' en ')[0].trim();
+      return ev.venueName ? `${shortTitle} en ${ev.venueName}` : shortTitle;
+    })
+    .filter(Boolean);
+
+  const highlightsLine =
+    highlights.length > 0
+      ? `Entre los shows que se vienen: ${highlights.join(', ')}.`
+      : '';
+
+  const parts = [
+    `¡Atención gente del rock y la música en vivo!`,
+    `Llegó la agenda de ${monthLabel} en DeGira Oficial.`,
+    count > 0
+      ? `Tenés ${count} ${count === 1 ? 'fecha cargada' : 'fechas cargadas'} para salir a vibrar.`
+      : '',
+    highlightsLine,
+    `Mirá el calendario completo, escuchá a las bandas y fijate dónde sacar entradas en degira punto onrender punto com.`,
+    `Seguí a DeGira Oficial y nos vemos frente al escenario.`,
+  ];
+  return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 820);
+}
+
+export function buildMonthlyReelCaption(
+  monthKey: string,
+  events: EventProposal[],
+  totalMonthEvents?: number
+): string {
+  const monthLabel = formatMonthLabelEs(monthKey);
+  const count = totalMonthEvents && totalMonthEvents > events.length ? totalMonthEvents : events.length;
+  const lines = [
+    `🔥 AGENDA DE ${monthLabel.toUpperCase()} · ${count} ${count === 1 ? 'fecha en vivo' : 'fechas en vivo'}`,
+    '',
+    ...events.slice(0, 10).map((ev) => {
+      const dayPart = ev.date ? ev.date.slice(8, 10) : '';
+      return `• ${dayPart ? `${dayPart}: ` : ''}${ev.title}${ev.venueName && !ev.title.includes(ev.venueName) ? ` · ${ev.venueName}` : ''}`;
+    }),
+    count > 10 ? `... ¡y ${count - 10} fechas más en la cartelera!` : '',
+    '',
+    '📲 Entrá a degira.onrender.com para ver horarios, lugares, música y links reales de entradas.',
+    `🎵 Seguí a @${INSTAGRAM_HANDLE} para no perderte ninguna fecha.`,
+    '',
+    `#DeGira #Agenda${monthLabel.replace(/\s+/g, '')} #MusicaEnVivo #RecitalesArgentina #RockNacional #AgendaCultural`,
+  ];
+  return lines.filter((l, i, arr) => l !== '' || arr[i - 1] !== '').join('\n').trim().slice(0, 2100);
+}
+
+export async function compressFlyerForReel(dataUrl: string, targetW = 720, targetH = 900): Promise<string> {
+  if (typeof document === 'undefined') return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, targetW, targetH);
+        const scale = Math.max(targetW / img.width, targetH / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (targetW - w) / 2, (targetH - h) / 2, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+export function renderMonthlyReelCoverDataUrl(
+  monthKey: string,
+  totalEvents: number
+): string | null {
+  if (typeof document === 'undefined') return null;
+  const W = 720;
+  const H = 900;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#09090b');
+  grad.addColorStop(0.45, '#1e1b4b');
+  grad.addColorStop(1, '#3b0764');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle stage spotlight glow
+  const glow = ctx.createRadialGradient(W / 2, H * 0.42, 40, W / 2, H * 0.42, 380);
+  glow.addColorStop(0, 'rgba(251, 191, 36, 0.30)');
+  glow.addColorStop(0.55, 'rgba(236, 72, 153, 0.14)');
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Decorative top pill
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(W / 2 - 140, 180, 280, 48, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '800 20px system-ui, -apple-system, sans-serif';
+  ctx.fillText('AGENDA MENSUAL', W / 2, 211);
+
+  const monthLabel = formatMonthLabelEs(monthKey).toUpperCase();
+  const [mName, mYear] = monthLabel.split(' ');
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 78px system-ui, -apple-system, sans-serif';
+  ctx.fillText(mName || monthLabel, W / 2, 365);
+
+  if (mYear) {
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 66px system-ui, -apple-system, sans-serif';
+    ctx.fillText(mYear, W / 2, 442);
+  }
+
+  // Divider
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.75)';
+  ctx.fillRect(W / 2 - 90, 492, 180, 4);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 32px system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    `${totalEvents} ${totalEvents === 1 ? 'FECHA EN VIVO' : 'FECHAS EN VIVO'}`,
+    W / 2,
+    562
+  );
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText('Recitales · Festivales · Bares · Entradas', W / 2, 608);
+
+  ctx.fillStyle = '#f472b6';
+  ctx.font = '800 26px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`@${INSTAGRAM_HANDLE}`, W / 2, 745);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 20px system-ui, -apple-system, sans-serif';
+  ctx.fillText('degira.onrender.com', W / 2, 785);
+
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,

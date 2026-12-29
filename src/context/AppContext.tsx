@@ -1465,6 +1465,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           publicEventReservations: publicEventReservationsRef.current,
           musicianOpportunities: musicianOpportunitiesRef.current,
           barOpportunityProposals: barOpportunityProposalsRef.current,
+          skipEventIds: ADMIN_PROMO_CATALOG_IDS,
         });
       } catch (err) {
         if (isStale(runId, user.uid)) return false;
@@ -1532,8 +1533,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             onEventProposals: (cloudEvents) => {
               const normalizedCloud = cloudEvents.map(normalizeCloudEventProposal);
               clearPendingCapacityOverrideIfMatched(normalizedCloud);
+              const cloudIdSet = new Set(normalizedCloud.map((ev) => ev.id));
+              const deletedSeedsFromCloud = normalizedCloud.filter(
+                (ev) =>
+                  ev.isPromoOnly &&
+                  ev.status === 'archivado' &&
+                  ev.lastActionSummary === 'Eliminado por administrador' &&
+                  ADMIN_PROMO_CATALOG_IDS.has(ev.id)
+              );
+              if (deletedSeedsFromCloud.length > 0) {
+                const nextDeleted = readDeletedAdminPromoSeedIds();
+                let changedDeleted = false;
+                deletedSeedsFromCloud.forEach((ev) => {
+                  if (!nextDeleted.has(ev.id)) {
+                    nextDeleted.add(ev.id);
+                    changedDeleted = true;
+                  }
+                });
+                if (changedDeleted) {
+                  try {
+                    localStorage.setItem(
+                      `${STORAGE_KEY_PREFIX}deletedAdminPromoSeeds`,
+                      JSON.stringify(Array.from(nextDeleted))
+                    );
+                  } catch {}
+                }
+              }
+              const nowMs = Date.now();
+              const prunedLocal =
+                normalizedCloud.length > 0
+                  ? eventProposalsRef.current.filter((ev) => {
+                      if (!ev.isPromoOnly) return true;
+                      if (ADMIN_PROMO_CATALOG_IDS.has(ev.id)) return true;
+                      if (cloudIdSet.has(ev.id)) return true;
+                      // Preserve freshly created local promo events while their write is still in flight
+                      const createdMs = ev.createdAt ? Date.parse(ev.createdAt) : 0;
+                      return createdMs > 0 && nowMs - createdMs < 15000;
+                    })
+                  : eventProposalsRef.current;
               const merged = mergeEventProposalsMonotonic(
-                eventProposalsRef.current,
+                prunedLocal,
                 normalizedCloud,
                 slotBidsRef.current,
                 publicEventReservationsRef.current,
@@ -5105,25 +5144,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!canManagePromoEvent(target)) {
       return { ok: false, message: 'Solo quien aportó este evento o Admin pueden eliminarlo.' };
     }
-    if (ADMIN_PROMO_CATALOG_IDS.has(eventId)) {
-      const nextDeleted = readDeletedAdminPromoSeedIds();
-      nextDeleted.add(eventId);
-      try {
-        localStorage.setItem(
-          `${STORAGE_KEY_PREFIX}deletedAdminPromoSeeds`,
-          JSON.stringify(Array.from(nextDeleted))
-        );
-      } catch {}
-    }
-    const nextEvents = eventProposalsRef.current.filter((ev) => ev.id !== eventId);
-    eventProposalsRef.current = nextEvents;
-    setEventProposals(nextEvents);
+    const isSeedEvent = ADMIN_PROMO_CATALOG_IDS.has(eventId);
+    const prevEvents = eventProposalsRef.current;
+    const nowIso = new Date().toISOString();
+
     try {
-      await deleteAdminPromoEventFromCloud(eventId);
+      if (isSeedEvent) {
+        // Persist a cloud tombstone so deleted catalog seed events stay hidden on every device
+        const tombstone: EventProposal = {
+          ...target,
+          status: 'archivado',
+          lastActionAt: nowIso,
+          lastActionSummary: 'Eliminado por administrador',
+          lastActionActor: firebaseUser.email || (isAdminUser ? 'Admin DeGira' : 'Comunidad'),
+        };
+        const nextEvents = prevEvents.map((ev) => (ev.id === eventId ? tombstone : ev));
+        eventProposalsRef.current = nextEvents;
+        setEventProposals(nextEvents);
+        await syncAdminPromoEventUpdate(
+          eventId,
+          {
+            status: 'archivado',
+            lastActionAt: tombstone.lastActionAt,
+            lastActionSummary: tombstone.lastActionSummary,
+            lastActionActor: tombstone.lastActionActor,
+          },
+          target,
+          firebaseUser.uid
+        );
+        const nextDeleted = readDeletedAdminPromoSeedIds();
+        nextDeleted.add(eventId);
+        try {
+          localStorage.setItem(
+            `${STORAGE_KEY_PREFIX}deletedAdminPromoSeeds`,
+            JSON.stringify(Array.from(nextDeleted))
+          );
+        } catch {}
+      } else {
+        const nextEvents = prevEvents.filter((ev) => ev.id !== eventId);
+        eventProposalsRef.current = nextEvents;
+        setEventProposals(nextEvents);
+        await deleteAdminPromoEventFromCloud(eventId);
+      }
+      return { ok: true, message: `"${target.title}" eliminado.` };
     } catch {
+      eventProposalsRef.current = prevEvents;
+      setEventProposals(prevEvents);
       setCloudSyncStatus('error');
+      return {
+        ok: false,
+        message: 'No se pudo eliminar el evento en la nube. Verificá tu conexión o sesión e intentá de nuevo.',
+      };
     }
-    return { ok: true, message: `"${target.title}" eliminado.` };
   };
 
   const convertBarDirectEventToCall = (
