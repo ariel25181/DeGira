@@ -183,6 +183,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
   const [showMonthlyReelModal, setShowMonthlyReelModal] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [igFilter, setIgFilter] = useState<'all' | 'published' | 'unpublished'>('all');
 
   // Admin Make/Zapier webhook queue state
   const [igStatus, setIgStatus] = useState<InstagramStatusResponse | null>(null);
@@ -242,10 +243,27 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
   const hasDateFilter = Boolean(dateFilter);
 
-  const displayedPromoEvents = useMemo(
+  const dateFilteredEvents = useMemo(
     () => baseListEvents.filter((ev) => matchesCommunityDateFilter(ev.date, dateFilter)),
     [baseListEvents, dateFilter]
   );
+
+  const igPublishedCount = useMemo(
+    () => dateFilteredEvents.filter((ev) => isEventPublishedToInstagram(ev, publishedIgIds)).length,
+    [dateFilteredEvents, publishedIgIds]
+  );
+
+  const igUnpublishedCount = dateFilteredEvents.length - igPublishedCount;
+
+  const displayedPromoEvents = useMemo(() => {
+    if (igFilter === 'published') {
+      return dateFilteredEvents.filter((ev) => isEventPublishedToInstagram(ev, publishedIgIds));
+    }
+    if (igFilter === 'unpublished') {
+      return dateFilteredEvents.filter((ev) => !isEventPublishedToInstagram(ev, publishedIgIds));
+    }
+    return dateFilteredEvents;
+  }, [dateFilteredEvents, igFilter, publishedIgIds]);
 
   const publishedPromoEvents = useMemo(
     () => promoEvents.filter((ev) => ev.status === 'publicada'),
@@ -1521,7 +1539,67 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               />
             )}
 
-            {archivedPromoCount > 0 && (
+            {(isAdminUser || igPublishedCount > 0) && dateFilteredEvents.length > 0 && (
+              <div
+                data-testid="admin-promo-ig-filter"
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="admin-promo-ig-filter-all"
+                    onClick={() => setIgFilter('all')}
+                    className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                      igFilter === 'all'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                    }`}
+                  >
+                    Todos ({dateFilteredEvents.length})
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-promo-ig-filter-published"
+                    onClick={() => setIgFilter('published')}
+                    className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors inline-flex items-center gap-1 ${
+                      igFilter === 'published'
+                        ? 'bg-pink-500 text-slate-950 border-pink-300'
+                        : 'bg-slate-950 text-pink-200 border-pink-500/35 hover:bg-pink-950/50'
+                    }`}
+                  >
+                    <Instagram className="w-3 h-3" />
+                    <span>IG enviado ({igPublishedCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-promo-ig-filter-unpublished"
+                    onClick={() => setIgFilter('unpublished')}
+                    className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                      igFilter === 'unpublished'
+                        ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                        : 'bg-slate-950 text-cyan-200 border-cyan-500/35 hover:bg-cyan-950/50'
+                    }`}
+                  >
+                    Sin enviar a IG ({igUnpublishedCount})
+                  </button>
+                </div>
+
+                {archivedPromoCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowArchived((v) => !v)}
+                    data-testid="admin-promo-toggle-archived-btn"
+                    className="text-[11px] font-semibold text-slate-400 hover:text-slate-200 underline underline-offset-2 ml-auto"
+                  >
+                    {showArchived
+                      ? `Ocultar finalizadas (${archivedPromoCount})`
+                      : `Ver finalizadas (${archivedPromoCount})`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!(isAdminUser || igPublishedCount > 0) && archivedPromoCount > 0 && (
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -1542,20 +1620,34 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   <Megaphone className="w-5 h-5" />
                 </div>
                 <p className="text-sm font-bold text-slate-200">
-                  {hasDateFilter
+                  {igFilter === 'published'
+                    ? 'No hay eventos marcados como enviados a Instagram'
+                    : igFilter === 'unpublished'
+                    ? 'Todos los eventos mostrados ya están en Instagram'
+                    : hasDateFilter
                     ? 'No hay eventos para la fecha seleccionada'
                     : listFilter === 'pending'
                     ? 'No hay eventos pendientes de aprobación'
                     : 'Todavía no cargaste eventos de solo difusión'}
                 </p>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {hasDateFilter
+                  {igFilter !== 'all'
+                    ? 'Probá cambiar el filtro de Instagram o limpiar el filtro de fechas.'
+                    : hasDateFilter
                     ? 'Probá con otro día, rango o mes, o limpiá el filtro para ver toda la lista.'
                     : listFilter === 'pending'
                     ? 'Cuando alguien cargue un evento sin iniciar sesión aparecerá aquí.'
                     : 'Creá una publicación rápida con quién toca, links de YouTube y Spotify, lugar y fecha.'}
                 </p>
-                {hasDateFilter ? (
+                {igFilter !== 'all' ? (
+                  <button
+                    type="button"
+                    onClick={() => setIgFilter('all')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-slate-700"
+                  >
+                    Mostrar todos
+                  </button>
+                ) : hasDateFilter ? (
                   <button
                     type="button"
                     onClick={() => setDateFilter(null)}
@@ -1639,18 +1731,6 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                             >
                               {statusBadge.label}
                             </span>
-                            {isEventPublishedToInstagram(ev, publishedIgIds) && (
-                              <span
-                                title={
-                                  ev.instagramPublishedAt
-                                    ? `Publicado el ${new Date(ev.instagramPublishedAt).toLocaleDateString('es-AR')}`
-                                    : 'Publicado en Instagram'
-                                }
-                                className="px-2 py-0.5 rounded-md border text-[10px] font-bold bg-pink-500/15 text-pink-300 border-pink-500/35"
-                              >
-                                IG enviado
-                              </span>
-                            )}
                           </div>
                           <p className="text-[10px] text-cyan-300/90 font-semibold truncate">
                             Aportado por {contributorName}
