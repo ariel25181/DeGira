@@ -216,14 +216,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     [eventProposals, isAdminUser]
   );
 
-  const archivedPromoCount = useMemo(
-    () => promoEvents.filter((ev) => ev.status === 'archivado').length,
+  const archivedPromoEvents = useMemo(
+    () => promoEvents.filter((ev) => ev.status === 'archivado'),
     [promoEvents]
   );
+  const archivedPromoCount = archivedPromoEvents.length;
 
   const activePromoEvents = useMemo(
-    () => (showArchived ? promoEvents : promoEvents.filter((ev) => ev.status !== 'archivado')),
-    [promoEvents, showArchived]
+    () => promoEvents.filter((ev) => ev.status !== 'archivado'),
+    [promoEvents]
   );
 
   const pendingApprovalEvents = useMemo(
@@ -232,8 +233,13 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   );
 
   const baseListEvents = useMemo(
-    () => (isAdminUser && listFilter === 'pending' ? pendingApprovalEvents : activePromoEvents),
-    [isAdminUser, listFilter, pendingApprovalEvents, activePromoEvents]
+    () =>
+      showArchived
+        ? archivedPromoEvents
+        : isAdminUser && listFilter === 'pending'
+        ? pendingApprovalEvents
+        : activePromoEvents,
+    [showArchived, archivedPromoEvents, isAdminUser, listFilter, pendingApprovalEvents, activePromoEvents]
   );
 
   const eventDatesForCalendar = useMemo(
@@ -1493,9 +1499,12 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setListFilter('pending')}
+                    onClick={() => {
+                      setShowArchived(false);
+                      setListFilter('pending');
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                      listFilter === 'pending'
+                      !showArchived && listFilter === 'pending'
                         ? 'bg-amber-400 text-slate-950 border-amber-300'
                         : 'bg-slate-900 text-amber-200 border-amber-500/35 hover:bg-slate-800'
                     }`}
@@ -1504,14 +1513,17 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setListFilter('all')}
+                    onClick={() => {
+                      setShowArchived(false);
+                      setListFilter('all');
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                      listFilter === 'all'
+                      !showArchived && listFilter === 'all'
                         ? 'bg-amber-400 text-slate-950 border-amber-300'
                         : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
                     }`}
                   >
-                    Todos ({promoEvents.length})
+                    Todos ({activePromoEvents.length})
                   </button>
                 </div>
               </div>
@@ -1592,7 +1604,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                     className="text-[11px] font-semibold text-slate-400 hover:text-slate-200 underline underline-offset-2 ml-auto"
                   >
                     {showArchived
-                      ? `Ocultar finalizadas (${archivedPromoCount})`
+                      ? `Volver a vigentes (${activePromoEvents.length})`
                       : `Ver finalizadas (${archivedPromoCount})`}
                   </button>
                 )}
@@ -1608,7 +1620,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                   className="text-[11px] font-semibold text-slate-400 hover:text-slate-200 underline underline-offset-2"
                 >
                   {showArchived
-                    ? `Ocultar finalizadas (${archivedPromoCount})`
+                    ? `Volver a vigentes (${activePromoEvents.length})`
                     : `Ver finalizadas (${archivedPromoCount})`}
                 </button>
               </div>
