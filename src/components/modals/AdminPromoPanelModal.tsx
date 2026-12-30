@@ -182,6 +182,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [savedIgPromptEvent, setSavedIgPromptEvent] = useState<EventProposal | null>(null);
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
   const [showMonthlyReelModal, setShowMonthlyReelModal] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   // Admin Make/Zapier webhook queue state
   const [igStatus, setIgStatus] = useState<InstagramStatusResponse | null>(null);
@@ -214,14 +215,24 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     [eventProposals, isAdminUser]
   );
 
-  const pendingApprovalEvents = useMemo(
-    () => promoEvents.filter((ev) => ev.status === 'propuesta'),
+  const archivedPromoCount = useMemo(
+    () => promoEvents.filter((ev) => ev.status === 'archivado').length,
     [promoEvents]
   );
 
+  const activePromoEvents = useMemo(
+    () => (showArchived ? promoEvents : promoEvents.filter((ev) => ev.status !== 'archivado')),
+    [promoEvents, showArchived]
+  );
+
+  const pendingApprovalEvents = useMemo(
+    () => activePromoEvents.filter((ev) => ev.status === 'propuesta'),
+    [activePromoEvents]
+  );
+
   const baseListEvents = useMemo(
-    () => (isAdminUser && listFilter === 'pending' ? pendingApprovalEvents : promoEvents),
-    [isAdminUser, listFilter, pendingApprovalEvents, promoEvents]
+    () => (isAdminUser && listFilter === 'pending' ? pendingApprovalEvents : activePromoEvents),
+    [isAdminUser, listFilter, pendingApprovalEvents, activePromoEvents]
   );
 
   const eventDatesForCalendar = useMemo(
@@ -341,11 +352,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
     for (const ev of queue) {
       if (stopBatchRef.current) break;
+      const latestEv = eventProposals.find((item) => item.id === ev.id) || ev;
+      if (isEventPublishedToInstagram(latestEv, readPublishedInstagramIds())) {
+        continue;
+      }
       try {
         let hostedFlyerUrl: string | undefined;
         try {
-          const rendered = await renderInstagramFlyerDataUrl(ev, 'image/jpeg');
-          const uploaded = await uploadInstagramFlyerDataUrl(ev.id, rendered.dataUrl, idToken);
+          const rendered = await renderInstagramFlyerDataUrl(latestEv, 'image/jpeg');
+          const uploaded = await uploadInstagramFlyerDataUrl(latestEv.id, rendered.dataUrl, idToken);
           if (uploaded.url) {
             hostedFlyerUrl = uploaded.url;
           }
@@ -361,7 +376,12 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
             Authorization: `Bearer ${idToken}`,
           },
           body: JSON.stringify(
-            buildInstagramEventPayload(ev, undefined, 'initial_batch', hostedFlyerUrl)
+            buildInstagramEventPayload(
+              eventProposals.find((item) => item.id === ev.id) || ev,
+              undefined,
+              'initial_batch',
+              hostedFlyerUrl
+            )
           ),
         });
         const data = (await resp.json().catch(() => ({}))) as {
@@ -722,7 +742,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
             }`}
           >
             <Megaphone className="w-3.5 h-3.5" />
-            <span>Cargados ({promoEvents.length})</span>
+            <span>Cargados ({activePromoEvents.length})</span>
           </button>
         </div>
 
@@ -1479,6 +1499,18 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               </div>
             )}
 
+            {!firebaseUser && (
+              <div
+                data-testid="community-guest-notice"
+                className="p-3 rounded-2xl bg-slate-950/90 border border-amber-500/35 text-[11px] text-amber-100/90 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <p>
+                  No iniciaste sesión en este navegador. Iniciá sesión con Google (botón <strong>Ingresar</strong>) para ver las herramientas de Instagram y los borrados o cambios sincronizados en la nube.
+                </p>
+              </div>
+            )}
+
             {promoEvents.length > 0 && (
               <CommunityDateFilter
                 value={dateFilter}
@@ -1487,6 +1519,21 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                 matchCount={displayedPromoEvents.length}
                 totalCount={baseListEvents.length}
               />
+            )}
+
+            {archivedPromoCount > 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowArchived((v) => !v)}
+                  data-testid="admin-promo-toggle-archived-btn"
+                  className="text-[11px] font-semibold text-slate-400 hover:text-slate-200 underline underline-offset-2"
+                >
+                  {showArchived
+                    ? `Ocultar finalizadas (${archivedPromoCount})`
+                    : `Ver finalizadas (${archivedPromoCount})`}
+                </button>
+              </div>
             )}
 
             {displayedPromoEvents.length === 0 ? (
@@ -1542,12 +1589,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
               displayedPromoEvents.map((ev) => {
                 const isPublished = ev.status === 'publicada';
                 const isCancelled = ev.status === 'cancelada';
+                const isArchived = ev.status === 'archivado';
                 const isGuestPending =
                   ev.status === 'propuesta' && ev.directCreatorId === 'guest-community';
                 const statusBadge = isPublished
                   ? { label: 'Publicada', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' }
                   : isCancelled
                   ? { label: 'Cancelada', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' }
+                  : isArchived
+                  ? { label: 'Finalizada', cls: 'bg-slate-800 text-slate-300 border-slate-700' }
                   : isGuestPending
                   ? { label: 'Pendiente de aprobación', cls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' }
                   : { label: 'Borrador', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
@@ -1686,17 +1736,24 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                           </>
                         );
                       })()}
-                      {(isPublished || isAdminUser) && (
-                        <button
-                          type="button"
-                          onClick={() => setInstagramEvent(ev)}
-                          data-testid={`community-instagram-btn-${ev.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-950/50 border border-pink-500/35 text-pink-200 text-[11px] font-semibold hover:bg-pink-900/50"
-                        >
-                          <Instagram className="w-3 h-3 text-pink-300" />
-                          <span>@degiraoficial</span>
-                        </button>
-                      )}
+                      {(isPublished || isAdminUser) && (() => {
+                        const alreadyOnIg = isEventPublishedToInstagram(ev, publishedIgIds);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setInstagramEvent(ev)}
+                            data-testid={`community-instagram-btn-${ev.id}`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                              alreadyOnIg
+                                ? 'bg-slate-900 border-amber-500/40 text-amber-200 hover:bg-slate-800'
+                                : 'bg-pink-950/50 border-pink-500/35 text-pink-200 hover:bg-pink-900/50'
+                            }`}
+                          >
+                            <Instagram className={`w-3 h-3 ${alreadyOnIg ? 'text-amber-300' : 'text-pink-300'}`} />
+                            <span>{alreadyOnIg ? 'IG enviado' : '@degiraoficial'}</span>
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     {canEditThis && (
@@ -1805,7 +1862,11 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       </div>
 
       <InstagramPublishModal
-        event={instagramEvent}
+        event={
+          instagramEvent
+            ? eventProposals.find((ev) => ev.id === instagramEvent.id) || instagramEvent
+            : null
+        }
         onClose={() => {
           setInstagramEvent(null);
           setPublishedIgIds(readPublishedInstagramIds());

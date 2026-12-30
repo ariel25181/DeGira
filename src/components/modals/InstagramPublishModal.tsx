@@ -27,6 +27,7 @@ import {
   type InstagramStatusResponse,
   isEventPublishedToInstagram,
   markInstagramEventPublished,
+  readPublishedInstagramIds,
   renderInstagramFlyerDataUrl,
   uploadInstagramFlyerDataUrl,
 } from '../../utils/instagramShare.ts';
@@ -58,6 +59,8 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
     permalink?: string;
   } | null>(null);
 
+  const eventId = event?.id ?? null;
+
   useEffect(() => {
     if (!event) return;
     setCaption(buildInstagramCaption(event));
@@ -65,7 +68,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
     setPublishFeedback(null);
     setConfirmRepublish(false);
     setDeletedOldPostConfirmed(false);
-    setIsAlreadyPublished(isEventPublishedToInstagram(event));
+    setIsAlreadyPublished(isEventPublishedToInstagram(event, readPublishedInstagramIds()));
     setFlyerDataUrl(null);
     setIsRenderingFlyer(true);
 
@@ -101,7 +104,16 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [event]);
+    // Only re-initialize when switching to a different event
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!event) return;
+    if (isEventPublishedToInstagram(event, readPublishedInstagramIds())) {
+      setIsAlreadyPublished(true);
+    }
+  }, [event?.instagramPublishedAt, event?.id]);
 
   if (!event) return null;
 
@@ -164,7 +176,17 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
 
   const handleAutoPublish = async (allowRepublish = false) => {
     if (!isAdminUser || !status?.configured) return;
-    if (!allowRepublish && (isAlreadyPublished || isEventPublishedToInstagram(event))) {
+    if (allowRepublish && !deletedOldPostConfirmed) {
+      setPublishFeedback({
+        tone: 'error',
+        text: `Primero confirmá que ya borraste el post anterior en @${activeHandle}.`,
+      });
+      return;
+    }
+    if (
+      !allowRepublish &&
+      (isAlreadyPublished || isEventPublishedToInstagram(event, readPublishedInstagramIds()))
+    ) {
       setIsAlreadyPublished(true);
       setPublishFeedback({
         tone: 'error',
