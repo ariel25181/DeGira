@@ -8,6 +8,7 @@ import {
   resetInstagramDuplicateCacheForTests,
 } from '../../server/instagram.ts';
 import {
+  buildInstagramCaption,
   buildInstagramEventPayload,
   buildMonthlyReelCaption,
   buildMonthlyReelScript,
@@ -16,7 +17,13 @@ import {
   formatMonthLabelEs,
   isEventPublishedToInstagram,
 } from '../../src/utils/instagramShare.ts';
+import { resolveEventMusicLinks } from '../../src/utils/musicLinks.ts';
 import type { EventProposal } from '../../src/types/index.ts';
+import {
+  ADMIN_PROMO_CATALOG_EVENTS,
+  hydrateAdminPromoSeedVisuals,
+  KNOWN_IG_PUBLISHED_SEED_IDS,
+} from '../../src/data/adminPromoCatalog.ts';
 
 const TEST_ENV: NodeJS.ProcessEnv = {
   INSTAGRAM_WEBHOOK_URL: 'https://hook.us2.make.com/testwebhook123456',
@@ -309,3 +316,69 @@ test('monthly reel helpers build formatted month label, Argentine rock script an
   assert.ok(caption.length <= 2100);
 });
 
+test('KNOWN_IG_PUBLISHED_SEED_IDS matches 54 catalog events and hydrates without overwriting existing timestamps', () => {
+  const byId = new Map(ADMIN_PROMO_CATALOG_EVENTS.map((ev) => [ev.id, ev]));
+  assert.equal(KNOWN_IG_PUBLISHED_SEED_IDS.size, 54);
+  for (const id of KNOWN_IG_PUBLISHED_SEED_IDS) {
+    const ev = byId.get(id);
+    assert.ok(ev, `Missing catalog event for ${id}`);
+    assert.ok(ev.instagramPublishedAt, `Expected instagramPublishedAt on ${id}`);
+  }
+
+  const staleCloudPublished: EventProposal = {
+    ...byId.get('ev-promo-seed-03')!,
+    instagramPublishedAt: undefined,
+  };
+  const customTimestamp = '2026-12-28T05:00:00.000Z';
+  const alreadyStamped: EventProposal = {
+    ...byId.get('ev-promo-seed-04')!,
+    instagramPublishedAt: customTimestamp,
+  };
+  const unpublished: EventProposal = {
+    ...byId.get('ev-promo-seed-50')!,
+    instagramPublishedAt: undefined,
+  };
+
+  const hydrated = hydrateAdminPromoSeedVisuals([
+    staleCloudPublished,
+    alreadyStamped,
+    unpublished,
+  ]);
+  assert.ok(isEventPublishedToInstagram(hydrated[0], []));
+  assert.equal(hydrated[1].instagramPublishedAt, customTimestamp);
+  assert.equal(isEventPublishedToInstagram(hydrated[2], []), false);
+});
+
+test('buildInstagramCaption includes resolved ticket link and catalog has zero broken or @-handle YouTube links', () => {
+  for (const ev of ADMIN_PROMO_CATALOG_EVENTS) {
+    if (ev.youtubeUrl) {
+      assert.ok(
+        !/youtube\.com\/@/i.test(ev.youtubeUrl),
+        `Expected canonical YouTube URL without @ handle for ${ev.id}, got ${ev.youtubeUrl}`
+      );
+      assert.ok(
+        !/SoledadPastorutti/i.test(ev.youtubeUrl),
+        `Expected broken @SoledadPastorutti URL to be removed from ${ev.id}`
+      );
+    }
+  }
+
+  const fixedSoledad = resolveEventMusicLinks({
+    youtubeUrl: 'https://www.youtube.com/@SoledadPastorutti',
+  });
+  assert.equal(
+    fixedSoledad.youtubeUrl,
+    'https://www.youtube.com/channel/UCHdmFPerxgEUdLeDNO2F_NA'
+  );
+
+  const soledad = ADMIN_PROMO_CATALOG_EVENTS.find((ev) => ev.id === 'ev-promo-seed-69')!;
+  const caption = buildInstagramCaption(soledad);
+  assert.match(caption, /🎫 Entradas \(festivaljesusmaria\.com\): https:\/\/festivaljesusmaria\.com\//);
+  assert.match(caption, /▶️ YouTube: https:\/\/www\.youtube\.com\/channel\/UCHdmFPerxgEUdLeDNO2F_NA/);
+  assert.doesNotMatch(caption, /@SoledadPastorutti/i);
+
+  const payload = buildInstagramEventPayload(soledad);
+  assert.equal(payload.ticketUrl, 'https://festivaljesusmaria.com/');
+  assert.equal(payload.ticketLabel, 'festivaljesusmaria.com');
+  assert.equal(payload.youtubeUrl, 'https://www.youtube.com/channel/UCHdmFPerxgEUdLeDNO2F_NA');
+});

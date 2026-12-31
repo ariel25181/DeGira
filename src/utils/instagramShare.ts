@@ -9,6 +9,7 @@ import { storage } from '../lib/firebase.ts';
 import { resolveEventPhotoUrl, DEFAULT_EVENT_PHOTO } from './eventPhoto.ts';
 import { resolveEventEntryType } from './eventEntryType.ts';
 import { resolveEventMusicLinks } from './musicLinks.ts';
+import { resolveEventTicketLink } from './ticketLinks.ts';
 
 export const INSTAGRAM_HANDLE = 'degiraoficial';
 export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
@@ -70,6 +71,7 @@ export function buildInstagramCaption(event: EventProposal): string {
   const entryInfo = resolveEventEntryType(event);
 
   const musicLinks = resolveEventMusicLinks(event);
+  const ticketLink = resolveEventTicketLink(event);
   const hashtags = buildInstagramHashtags(event, entryInfo.type === 'gratis');
 
   const lines = [
@@ -80,7 +82,8 @@ export function buildInstagramCaption(event: EventProposal): string {
     event.venueAddress ? `🗺️ ${event.venueAddress}` : '',
     `🎟️ Entrada: ${entryInfo.label}`,
     event.promoNote ? `\nℹ️ ${event.promoNote}` : '',
-    musicLinks.youtubeUrl ? `\n▶️ YouTube: ${musicLinks.youtubeUrl}` : '',
+    ticketLink ? `\n🎫 Entradas (${ticketLink.label}): ${ticketLink.url}` : '',
+    musicLinks.youtubeUrl ? `${ticketLink ? '' : '\n'}▶️ YouTube: ${musicLinks.youtubeUrl}` : '',
     musicLinks.spotifyUrl ? `🎧 Spotify: ${musicLinks.spotifyUrl}` : '',
     `\n📢 Solo difusión · Aportado por ${contributor}${contributedDate ? ` (${contributedDate})` : ''}`,
     `🔗 Más fechas en el link de la bio · @${INSTAGRAM_HANDLE}`,
@@ -779,6 +782,8 @@ export interface InstagramPublishPayload {
   genres: string[];
   youtubeUrl?: string;
   spotifyUrl?: string;
+  ticketUrl?: string;
+  ticketLabel?: string;
   promoNote?: string;
   contributorName: string;
   trigger: 'manual' | 'initial_batch' | 'new_event';
@@ -947,9 +952,11 @@ export function buildInstagramEventPayload(
     genres: Array.isArray(event.targetGenres) ? event.targetGenres : [],
     ...(() => {
       const ml = resolveEventMusicLinks(event);
+      const tl = resolveEventTicketLink(event);
       return {
         ...(ml.youtubeUrl ? { youtubeUrl: ml.youtubeUrl } : {}),
         ...(ml.spotifyUrl ? { spotifyUrl: ml.spotifyUrl } : {}),
+        ...(tl ? { ticketUrl: tl.url, ticketLabel: tl.label } : {}),
       };
     })(),
     promoNote: event.promoNote,
