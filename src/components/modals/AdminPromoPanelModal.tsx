@@ -351,7 +351,9 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     let done = 0;
     let failed = 0;
     let withFlyer = 0;
+    let cloudFailed = 0;
     let lastError = '';
+    let lastCloudError = '';
     const delayMs = igStatus.provider === 'webhook' ? 650 : 1400;
 
     for (const ev of queue) {
@@ -396,19 +398,27 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         };
         if (resp.ok && data.ok) {
           const nextIds = markInstagramEventPublished(ev.id);
-          markPromoInstagramPublished(ev.id, {
+          const saveRes = await markPromoInstagramPublished(ev.id, {
             mediaId: data.mediaId,
             permalink: data.permalink,
           });
+          if (!saveRes.ok) {
+            cloudFailed += 1;
+            lastCloudError = saveRes.error || 'Error guardando en la nube';
+          }
           setPublishedIgIds(nextIds);
           done += 1;
           if (hostedFlyerUrl) withFlyer += 1;
         } else if (resp.status === 409) {
           const nextIds = markInstagramEventPublished(ev.id);
-          markPromoInstagramPublished(ev.id, {
+          const saveRes = await markPromoInstagramPublished(ev.id, {
             mediaId: data.mediaId,
             permalink: data.permalink,
           });
+          if (!saveRes.ok) {
+            cloudFailed += 1;
+            lastCloudError = saveRes.error || 'Error guardando en la nube';
+          }
           setPublishedIgIds(nextIds);
         } else {
           failed += 1;
@@ -437,20 +447,29 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
           ? ` ${withFlyer} con flyer completo y ${done - withFlyer} con foto original.`
           : ' Se usó la foto original (habilitá Firebase Storage o publicá en degira.onrender.com para enviar el flyer).'
         : '';
+    const cloudWarning =
+      cloudFailed > 0
+        ? ` Atención: ${cloudFailed} no se pudieron guardar en la nube (${lastCloudError}).`
+        : '';
     if (stopBatchRef.current) {
       setFeedback({
-        tone: 'ok',
-        text: `Envío pausado: ${done} enviados${failed > 0 ? `, ${failed} fallaron` : ''}.${flyerSummary}`,
+        tone: cloudFailed > 0 ? 'error' : 'ok',
+        text: `Envío pausado: ${done} enviados${failed > 0 ? `, ${failed} fallaron` : ''}.${flyerSummary}${cloudWarning}`,
       });
-    } else if (failed === 0) {
+    } else if (failed === 0 && cloudFailed === 0) {
       setFeedback({
         tone: 'ok',
         text: `¡Listo! Se enviaron ${done} publicaciones a @${igStatus.handle}.${flyerSummary}`,
       });
+    } else if (failed === 0 && cloudFailed > 0) {
+      setFeedback({
+        tone: 'error',
+        text: `Se enviaron ${done} publicaciones a @${igStatus.handle}, pero falló la sincronización con la nube.${flyerSummary}${cloudWarning}`,
+      });
     } else {
       setFeedback({
         tone: 'error',
-        text: `Se enviaron ${done} de ${queue.length}. ${failed} fallaron${lastError ? `: ${lastError}` : '.'}${flyerSummary}`,
+        text: `Se enviaron ${done} de ${queue.length}. ${failed} fallaron${lastError ? `: ${lastError}` : '.'}${flyerSummary}${cloudWarning}`,
       });
     }
   };

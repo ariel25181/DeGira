@@ -747,6 +747,62 @@ export function markInstagramEventPublished(eventId: string): string[] {
   return next;
 }
 
+export interface PendingInstagramCloudSyncItem {
+  eventId: string;
+  publishedAt: string;
+  mediaId?: string;
+  permalink?: string;
+}
+
+const PENDING_IG_CLOUD_SYNC_KEY = 'degira_ig_pending_cloud_sync';
+
+export function readPendingInstagramCloudSync(): PendingInstagramCloudSyncItem[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(PENDING_IG_CLOUD_SYNC_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingInstagramCloudSyncItem =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as PendingInstagramCloudSyncItem).eventId === 'string' &&
+            typeof (item as PendingInstagramCloudSyncItem).publishedAt === 'string'
+        )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function enqueuePendingInstagramCloudSync(item: PendingInstagramCloudSyncItem): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const current = readPendingInstagramCloudSync().filter((x) => x.eventId !== item.eventId);
+    localStorage.setItem(PENDING_IG_CLOUD_SYNC_KEY, JSON.stringify([...current, item]));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function removePendingInstagramCloudSync(eventId: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const current = readPendingInstagramCloudSync();
+    const next = current.filter((x) => x.eventId !== eventId);
+    if (next.length === current.length) return;
+    if (next.length === 0) {
+      localStorage.removeItem(PENDING_IG_CLOUD_SYNC_KEY);
+    } else {
+      localStorage.setItem(PENDING_IG_CLOUD_SYNC_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const DUPLICATE_IG_PUBLISH_ERROR =
   'Este evento ya fue publicado en @degiraoficial anteriormente. No se permite publicarlo dos veces.';
 
