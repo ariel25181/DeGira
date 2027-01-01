@@ -91,7 +91,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "848838b6d9215365b158f15a0add1863"
   }, {
     "url": "index.html",
-    "revision": "607bb6e12a74687e612eb282135769a5"
+    "revision": "c177bbc40feb56b5a39f35f7dcfec6cd"
   }, {
     "url": "icon.svg",
     "revision": "26cba74a80fe534c0d27d1ab09f68149"
@@ -102,58 +102,10 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "22bc812f04278c64f0cf68905029ae23"
   }, {
+    "url": "assets/index-DZb4zqoo.js",
+    "revision": null
+  }, {
     "url": "assets/index-Crlp3_tO.css",
-    "revision": null
-  }, {
-    "url": "assets/index-B3gZfJ96.js",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_fa032e63.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_e65070b5.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_dc744065.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_c111ceef.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_b048b52b.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_90a9bdaa.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_62111994.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_559060fb.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_4c96b0b0.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_4c090136.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_4b5bd2f1.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_2c4dc767.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_2737399d.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_1e238eec.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_15e99737.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_0be479d5.png",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
