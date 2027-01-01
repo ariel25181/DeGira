@@ -10,6 +10,8 @@ const MAX_META_PUBLISH_PER_24H = 25;
 const MAX_WEBHOOK_PUBLISH_PER_24H = 120;
 const MAX_AUTO_PUBLISH_PER_USER_PER_24H = 10;
 const MAX_DEDUP_EVENT_IDS = 2000;
+const MIN_CAROUSEL_SLIDES = 2;
+const MAX_CAROUSEL_SLIDES = 10;
 const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
 const OUTBOUND_TIMEOUT_MS = 12000;
 
@@ -68,6 +70,7 @@ export interface InstagramEventMetadata {
   allowRepublish?: unknown;
   mediaType?: unknown;
   videoUrl?: unknown;
+  imageUrls?: unknown;
 }
 
 export interface PublishInstagramInput extends InstagramEventMetadata {
@@ -274,6 +277,22 @@ export function validatePublicHttpsImageUrl(raw: unknown): string {
   return parsed.toString();
 }
 
+export function validateCarouselImageUrls(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    throw new InstagramHttpError(
+      'El carrusel requiere una lista válida de imágenes (entre 2 y 10 URLs https://).',
+      400
+    );
+  }
+  if (raw.length < MIN_CAROUSEL_SLIDES || raw.length > MAX_CAROUSEL_SLIDES) {
+    throw new InstagramHttpError(
+      `El carrusel de Instagram permite entre ${MIN_CAROUSEL_SLIDES} y ${MAX_CAROUSEL_SLIDES} imágenes (recibidas: ${raw.length}).`,
+      400
+    );
+  }
+  return raw.map((item) => validatePublicHttpsImageUrl(item));
+}
+
 function sanitizeOptionalPublicUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
@@ -435,7 +454,10 @@ async function dispatchToWebhook(
   payload: Record<string, unknown>,
   fetchImpl: typeof fetch
 ): Promise<PublishInstagramResult> {
-  if (typeof payload.imageUrl === 'string') {
+  if (Array.isArray(payload.imageUrls)) {
+    const urls = payload.imageUrls.filter((u): u is string => typeof u === 'string');
+    await Promise.all(urls.map((url) => verifyReachableImageForInstagram(url, fetchImpl)));
+  } else if (typeof payload.imageUrl === 'string') {
     await verifyReachableImageForInstagram(payload.imageUrl, fetchImpl);
   }
 
@@ -594,7 +616,15 @@ function buildWebhookPayload(
     handle,
     source: 'degira',
     trigger,
-    mediaType: input.mediaType === 'reel' ? 'reel' : 'image',
+    mediaType:
+      input.mediaType === 'reel'
+        ? 'reel'
+        : input.mediaType === 'carousel'
+        ? 'carousel'
+        : 'image',
+    ...(input.mediaType === 'carousel' && Array.isArray(input.imageUrls)
+      ? { imageUrls: input.imageUrls }
+      : {}),
     ...(typeof input.videoUrl === 'string' && input.videoUrl.startsWith('https://')
       ? { videoUrl: input.videoUrl }
       : {}),
@@ -641,7 +671,17 @@ export async function publishToInstagramOnServer(
   }
 
   const isReel = input.mediaType === 'reel';
-  const imageUrl = validatePublicHttpsImageUrl(input.imageUrl);
+  const isCarousel = input.mediaType === 'carousel';
+  if (isCarousel && cfg.provider !== 'webhook') {
+    throw new InstagramHttpError(
+      'El carrusel semanal requiere configurar INSTAGRAM_WEBHOOK_URL (Make.com o Zapier).',
+      400
+    );
+  }
+  const carouselImageUrls = isCarousel ? validateCarouselImageUrls(input.imageUrls) : undefined;
+  const imageUrl = carouselImageUrls
+    ? carouselImageUrls[0]
+    : validatePublicHttpsImageUrl(input.imageUrl);
   const videoUrl = isReel ? validatePublicHttpsImageUrl(input.videoUrl) : undefined;
   const caption = validateInstagramCaption(input.caption);
   const trigger = sanitizeTrigger(input.trigger, 'manual');
@@ -650,6 +690,8 @@ export async function publishToInstagramOnServer(
 
   const normalizedInput: PublishInstagramInput = isReel
     ? { ...input, mediaType: 'reel', videoUrl }
+    : isCarousel
+    ? { ...input, mediaType: 'carousel', imageUrls: carouselImageUrls }
     : { ...input, mediaType: 'image' };
 
   const result =

@@ -851,8 +851,9 @@ export interface InstagramPublishPayload {
   trigger: 'manual' | 'initial_batch' | 'new_event';
   instagramPublishedAt?: string;
   allowRepublish?: boolean;
-  mediaType?: 'image' | 'reel';
+  mediaType?: 'image' | 'reel' | 'carousel';
   videoUrl?: string;
+  imageUrls?: string[];
 }
 
 export type UploadedFlyerResult = {

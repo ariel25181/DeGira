@@ -65,12 +65,6 @@ export const REEL_TRACKS: ReelTrackInfo[] = [
 export type ReelTransitionStyle = 'dynamic' | 'slide' | 'smooth';
 export type ReelPace = 'fast' | 'normal' | 'slow';
 
-const TRANSITION_POOLS: Record<ReelTransitionStyle, readonly string[]> = {
-  dynamic: ['smoothleft', 'circleopen', 'hblur', 'smoothright', 'slideup', 'dissolve'],
-  slide: ['slideleft', 'slideright', 'slideup', 'smoothleft'],
-  smooth: ['fade', 'dissolve'],
-};
-
 const PACE_SECONDS_PER_SLIDE: Record<ReelPace, number> = {
   fast: 1.9,
   normal: 2.6,
@@ -89,27 +83,39 @@ const ALLOWED_AUDIO_MIMES = new Set([
   'audio/webm',
 ]);
 
-function buildKenBurnsExpr(slideIdx: number, totalFrames: number): string {
+function buildKenBurnsExpr(slideIdx: number, totalFrames: number, style: ReelTransitionStyle): string {
   const frames = Math.max(2, totalFrames - 1);
   // Cover slide (0): energetic punch-in zoom on pre-composited 720x1280 canvas
   if (slideIdx === 0) {
-    return `zoompan=z='min(1.0+0.08*(on/${frames}),1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
+    const endZ = style === 'dynamic' ? '1.10' : '1.06';
+    const delta = style === 'dynamic' ? '0.10' : '0.06';
+    return `zoompan=z='min(1.0+${delta}*(on/${frames}),${endZ})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   const pattern = slideIdx % 4;
   if (pattern === 1) {
-    // Pan left -> right with subtle zoom
     return `zoompan=z='1.06':x='(iw-iw/zoom)*(on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   if (pattern === 2) {
-    // Smooth zoom out
     return `zoompan=z='max(1.08-0.07*(on/${frames}),1.01)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   if (pattern === 3) {
-    // Pan right -> left with subtle zoom
     return `zoompan=z='1.06':x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
-  // Smooth zoom in
   return `zoompan=z='min(1.01+0.07*(on/${frames}),1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
+}
+
+function getSegmentFadeDurations(style: ReelTransitionStyle, perSlideSec: number): { inSec: number; outSec: number } {
+  if (style === 'smooth') {
+    const d = Math.min(0.4, Math.max(0.22, perSlideSec * 0.16));
+    return { inSec: d, outSec: d };
+  }
+  if (style === 'slide') {
+    const d = Math.min(0.22, Math.max(0.12, perSlideSec * 0.09));
+    return { inSec: d, outSec: d };
+  }
+  // dynamic: punchy short transitions
+  const d = Math.min(0.18, Math.max(0.1, perSlideSec * 0.08));
+  return { inSec: d, outSec: d };
 }
 
 const TRACK_FILE_ALLOWLIST = new Map<string, string>([
@@ -494,24 +500,21 @@ export async function generateReelOnServer(
       )
     );
     const perSlideSec = durationSec / slideCount;
-    const transitionSec =
-      slideCount > 1 ? Math.min(0.45, Math.max(0.22, perSlideSec * 0.22)) : 0;
+    const fadeCfg = getSegmentFadeDurations(transitionStyle, perSlideSec);
     const fadeOutStart = Math.max(0.8, durationSec - 1.1).toFixed(2);
     const outFilename = `${jobId}.mp4`;
     const outPath = path.join(REEL_DIR, outFilename);
 
-    // Stage A + B: blur background ONCE per slide on a tiny 180x320 frame, composite 720x1280 PNG,
-    // then encode a lightweight ultrafast zoompan segment (~9x faster and low RAM on Render).
+    // Stage A + B: process ONE slide at a time with -threads 1 so peak RAM stays well under
+    // Render's 512MB limit (even on 12 slides), baking smooth transitions into each segment.
     const segmentPaths: string[] = [];
     for (let i = 0; i < slideCount; i++) {
-      const clipDur = i < slideCount - 1 ? perSlideSec + transitionSec : perSlideSec;
+      const clipDur = perSlideSec;
       const clipFrames = Math.max(30, Math.round(clipDur * 30));
-      const kbFilter = buildKenBurnsExpr(i, clipFrames);
-      const isFirstFade = i === 0 ? ',fade=t=in:st=0:d=0.35' : '';
-      const isLastFade =
-        i === slideCount - 1
-          ? `,fade=t=out:st=${Math.max(0.4, clipDur - 0.5).toFixed(2)}:d=0.5`
-          : '';
+      const kbFilter = buildKenBurnsExpr(i, clipFrames, transitionStyle);
+      const fadeIn = i === 0 ? 0.3 : fadeCfg.inSec;
+      const fadeOut = i === slideCount - 1 ? 0.45 : fadeCfg.outSec;
+      const fadeOutSt = Math.max(0.2, clipDur - fadeOut).toFixed(2);
 
       const compPng = path.join(REEL_DIR, `${jobId}-comp-${i}.png`);
       workFiles.push(compPng);
@@ -519,6 +522,8 @@ export async function generateReelOnServer(
         'ffmpeg',
         [
           '-y',
+          '-threads',
+          '1',
           '-i',
           flyerPaths[i],
           '-filter_complex',
@@ -537,36 +542,72 @@ export async function generateReelOnServer(
         'ffmpeg',
         [
           '-y',
+          '-threads',
+          '1',
           '-i',
           compPng,
           '-vf',
-          `${kbFilter}${isFirstFade}${isLastFade},setsar=1,format=yuv420p,settb=AVTB`,
+          `${kbFilter},fade=t=in:st=0:d=${fadeIn.toFixed(2)},fade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(2)},setsar=1,format=yuv420p`,
           '-t',
           clipDur.toFixed(3),
           '-r',
           '30',
+          '-video_track_timescale',
+          '30000',
           '-c:v',
           'libx264',
+          '-profile:v',
+          'main',
+          '-level',
+          '3.1',
           '-preset',
           'ultrafast',
           '-crf',
-          '22',
+          '23',
+          '-g',
+          '30',
+          '-keyint_min',
+          '30',
+          '-sc_threshold',
+          '0',
           '-an',
           segMp4,
         ],
         { timeout: 30000, maxBuffer: 2 * 1024 * 1024 }
       );
+
+      // Release intermediate PNG immediately to keep disk/tmpfs usage minimal
+      try {
+        if (fs.existsSync(compPng)) fs.unlinkSync(compPng);
+      } catch {
+        // ignore
+      }
     }
 
-    // Stage C: stitch lightweight segments with xfade transitions + audio (or clean silent track)
-    const args: string[] = ['-y'];
-    for (const seg of segmentPaths) {
-      args.push('-i', seg);
-    }
+    // Stage C: concat demuxer with -c:v copy (~80MB RAM, <1s vs ~660MB OOM with 12-input xfade!)
+    const concatListPath = path.join(REEL_DIR, `${jobId}-concat.txt`);
+    workFiles.push(concatListPath);
+    fs.writeFileSync(
+      concatListPath,
+      segmentPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n'),
+      'utf8'
+    );
+
+    const args: string[] = [
+      '-y',
+      '-threads',
+      '1',
+      '-f',
+      'concat',
+      '-safe',
+      '0',
+      '-i',
+      concatListPath,
+    ];
 
     let musicInputIdx = -1;
     let voiceInputIdx = -1;
-    let nextInputIdx = slideCount;
+    let nextInputIdx = 1;
 
     if (musicPath) {
       musicInputIdx = nextInputIdx++;
@@ -576,24 +617,6 @@ export async function generateReelOnServer(
       voiceInputIdx = nextInputIdx++;
       args.push('-i', voicePath);
     }
-
-    const videoFilterParts: string[] = [];
-    if (slideCount === 1) {
-      videoFilterParts.push(`[0:v]format=yuv420p[vout]`);
-    } else {
-      const pool = TRANSITION_POOLS[transitionStyle];
-      let prevLabel = '0:v';
-      for (let i = 1; i < slideCount; i++) {
-        const transName = pool[(i - 1) % pool.length];
-        const offset = (i * perSlideSec).toFixed(3);
-        const outLabel = i === slideCount - 1 ? 'vout' : `vx${i}`;
-        videoFilterParts.push(
-          `[${prevLabel}][${i}:v]xfade=transition=${transName}:duration=${transitionSec.toFixed(3)}:offset=${offset}[${outLabel}]`
-        );
-        prevLabel = outLabel;
-      }
-    }
-    const videoFilter = videoFilterParts.join(';');
 
     let audioFilter = '';
     if (musicInputIdx !== -1 && voiceInputIdx !== -1) {
@@ -614,23 +637,15 @@ export async function generateReelOnServer(
 
     args.push(
       '-filter_complex',
-      `${videoFilter};${audioFilter}`,
+      audioFilter,
       '-map',
-      '[vout]',
+      '0:v:0',
       '-map',
       '[aout]',
       '-t',
       durationSec.toFixed(2),
-      '-r',
-      '30',
       '-c:v',
-      'libx264',
-      '-preset',
-      'veryfast',
-      '-crf',
-      '23',
-      '-pix_fmt',
-      'yuv420p',
+      'copy',
       '-c:a',
       'aac',
       '-b:a',
@@ -644,7 +659,7 @@ export async function generateReelOnServer(
       outPath
     );
 
-    await execFileAsync('ffmpeg', args, { timeout: 90000, maxBuffer: 6 * 1024 * 1024 });
+    await execFileAsync('ffmpeg', args, { timeout: 45000, maxBuffer: 4 * 1024 * 1024 });
 
     const outBuffer = fs.readFileSync(outPath);
     pruneOldReels();

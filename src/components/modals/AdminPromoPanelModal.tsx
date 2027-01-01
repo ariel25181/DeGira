@@ -25,6 +25,7 @@ import {
   ChevronUp,
   Ticket,
   Film,
+  Images,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { isAdminEmail } from '../../config/platformConfig.ts';
@@ -59,6 +60,7 @@ import {
 } from '../common/ActionIllustrations.tsx';
 import { InstagramPublishModal } from './InstagramPublishModal.tsx';
 import { MonthlyReelModal } from './MonthlyReelModal.tsx';
+import { WeeklyCarouselModal } from './WeeklyCarouselModal.tsx';
 import {
   buildInstagramEventPayload,
   fetchInstagramStatus,
@@ -183,6 +185,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
   const [savedIgPromptEvent, setSavedIgPromptEvent] = useState<EventProposal | null>(null);
   const [instagramEvent, setInstagramEvent] = useState<EventProposal | null>(null);
   const [showMonthlyReelModal, setShowMonthlyReelModal] = useState(false);
+  const [showWeeklyCarouselModal, setShowWeeklyCarouselModal] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [igFilter, setIgFilter] = useState<'all' | 'published' | 'unpublished'>('all');
 
@@ -1429,6 +1432,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                         <Film className="w-3.5 h-3.5 text-amber-400" />
                         <span>Reel del mes</span>
                       </button>
+                      <button
+                        type="button"
+                        data-testid="admin-weekly-carousel-btn"
+                        onClick={() => setShowWeeklyCarouselModal(true)}
+                        className="min-h-[38px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/45 text-cyan-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Images className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Carrusel semanal</span>
+                      </button>
                       <span className="text-[10px] text-slate-400">
                         Cada nueva difusión se enviará automáticamente.
                       </span>
@@ -1461,6 +1473,15 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
                       >
                         <Film className="w-3.5 h-3.5 text-amber-300" />
                         <span>Reel del mes</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="admin-weekly-carousel-btn"
+                        onClick={() => setShowWeeklyCarouselModal(true)}
+                        className="min-h-[36px] px-3.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Images className="w-3.5 h-3.5 text-cyan-300" />
+                        <span>Carrusel semanal</span>
                       </button>
                       <button
                         type="button"
@@ -1984,6 +2005,18 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
         isAdminUser={isAdminUser}
         getAuthIdToken={getAuthIdToken}
         onClose={() => setShowMonthlyReelModal(false)}
+      />
+
+      <WeeklyCarouselModal
+        isOpen={showWeeklyCarouselModal}
+        events={publishedPromoEvents}
+        status={igStatus}
+        isAdminUser={isAdminUser}
+        isVerifiedCloudAdmin={Boolean(
+          firebaseUser && firebaseUser.emailVerified === true && isAdminEmail(firebaseUser.email)
+        )}
+        getAuthIdToken={getAuthIdToken}
+        onClose={() => setShowWeeklyCarouselModal(false)}
       />
     </div>
   );

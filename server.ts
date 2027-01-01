@@ -700,6 +700,7 @@ function extractInstagramEventInput(body: Record<string, unknown>) {
     allowRepublish: body.allowRepublish,
     mediaType: body.mediaType,
     videoUrl: body.videoUrl,
+    imageUrls: body.imageUrls,
   };
 }
 

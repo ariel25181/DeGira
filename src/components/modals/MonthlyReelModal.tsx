@@ -414,10 +414,11 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
         tone: 'success',
         text: `¡Reel de ${formatMonthLabelEs(selectedMonth)} listo (${Math.round(data.durationSec || 24)}s, ${flyerDataUrls.length} placas) · ${voiceLabel}${musicLabel}!`,
       });
-    } catch {
+    } catch (err: any) {
+      const detail = typeof err?.message === 'string' && err.message ? ` (${err.message})` : '';
       setFeedback({
         tone: 'error',
-        text: 'Error de conexión al generar el Reel del mes.',
+        text: `Se cortó la conexión con el servidor al generar el Reel${detail}. Probá nuevamente o con menos eventos.`,
       });
     } finally {
       setIsGenerating(false);
