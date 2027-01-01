@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { EventProposal } from '../../types/index.ts';
 import { useApp } from '../../context/AppContext.tsx';
+import { isAdminEmail } from '../../config/platformConfig.ts';
 import { ModalBackButton } from '../common/ModalBackButton.tsx';
 import {
   buildInstagramCaption,
@@ -41,7 +42,13 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
   event,
   onClose,
 }) => {
-  const { isAdminUser, getAuthIdToken, markPromoInstagramPublished } = useApp();
+  const { isAdminUser, firebaseUser, getAuthIdToken, markPromoInstagramPublished } = useApp();
+  const isVerifiedCloudAdmin = Boolean(
+    isAdminUser &&
+      firebaseUser &&
+      firebaseUser.emailVerified === true &&
+      isAdminEmail(firebaseUser.email)
+  );
   const [caption, setCaption] = useState('');
   const [flyerDataUrl, setFlyerDataUrl] = useState<string | null>(null);
   const [usedRemotePhoto, setUsedRemotePhoto] = useState(true);
@@ -176,6 +183,13 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
 
   const handleAutoPublish = async (allowRepublish = false) => {
     if (!isAdminUser || !status?.configured) return;
+    if (!isVerifiedCloudAdmin) {
+      setPublishFeedback({
+        tone: 'error',
+        text: 'Iniciá sesión con tu cuenta Google de administrador verificada para publicar y sincronizar en todos los dispositivos.',
+      });
+      return;
+    }
     if (allowRepublish && !deletedOldPostConfirmed) {
       setPublishFeedback({
         tone: 'error',
@@ -246,15 +260,19 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         error?: string;
       };
       if (resp.status === 409) {
-        markInstagramEventPublished(event.id);
-        await markPromoInstagramPublished(event.id, {
+        const saveRes = await markPromoInstagramPublished(event.id, {
           mediaId: data.mediaId,
           permalink: data.permalink,
         });
-        setIsAlreadyPublished(true);
+        if (saveRes.ok) {
+          markInstagramEventPublished(event.id);
+          setIsAlreadyPublished(true);
+        }
         setPublishFeedback({
           tone: 'error',
-          text: data.error || DUPLICATE_IG_PUBLISH_ERROR,
+          text: saveRes.ok
+            ? data.error || DUPLICATE_IG_PUBLISH_ERROR
+            : `${data.error || DUPLICATE_IG_PUBLISH_ERROR} (además no se pudo guardar en la nube: ${saveRes.error || 'error'}).`,
           permalink: event.instagramPermalink || data.permalink,
         });
         return;
@@ -266,20 +284,20 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         });
         return;
       }
-      markInstagramEventPublished(event.id);
       const saveRes = await markPromoInstagramPublished(event.id, {
         mediaId: data.mediaId,
         permalink: data.permalink,
       });
-      setIsAlreadyPublished(true);
       if (!saveRes.ok) {
         setPublishFeedback({
           tone: 'error',
-          text: `Se envió a @${activeHandle}, pero NO se pudo guardar en la nube (${saveRes.error || 'error'}). Se reintentará al reconectar.`,
+          text: `Se envió a @${activeHandle}, pero NO se pudo guardar en la nube (${saveRes.error || 'error'}). No se marcó en local hasta que Firestore confirme; se reintentará al reconectar.`,
           permalink: data.permalink,
         });
         return;
       }
+      markInstagramEventPublished(event.id);
+      setIsAlreadyPublished(true);
       setPublishFeedback({
         tone: 'success',
         text:
@@ -584,16 +602,23 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                         type="button"
                         data-testid="instagram-mark-published-btn"
                         onClick={async () => {
-                          markInstagramEventPublished(event.id);
-                          const saveRes = await markPromoInstagramPublished(event.id);
-                          setIsAlreadyPublished(true);
-                          if (!saveRes.ok) {
+                          if (!isVerifiedCloudAdmin) {
                             setPublishFeedback({
                               tone: 'error',
-                              text: `Se marcó localmente en este navegador, pero NO se pudo guardar en la nube (${saveRes.error || 'error'}).`,
+                              text: 'Iniciá sesión con Google como administrador verificado para guardar la marca en todos los dispositivos.',
                             });
                             return;
                           }
+                          const saveRes = await markPromoInstagramPublished(event.id);
+                          if (!saveRes.ok) {
+                            setPublishFeedback({
+                              tone: 'error',
+                              text: `NO se pudo guardar en la nube (${saveRes.error || 'error'}). No se marcó localmente para evitar desfasajes.`,
+                            });
+                            return;
+                          }
+                          markInstagramEventPublished(event.id);
+                          setIsAlreadyPublished(true);
                           setPublishFeedback({
                             tone: 'success',
                             text: `Listo: "${event.title}" quedó marcado como publicado en @${activeHandle} en la nube (sin reenviar). Ya está protegido contra duplicados en todos los dispositivos.`,
@@ -618,16 +643,23 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
                       type="button"
                       data-testid="instagram-mark-published-btn"
                       onClick={async () => {
-                        markInstagramEventPublished(event.id);
-                        const saveRes = await markPromoInstagramPublished(event.id);
-                        setIsAlreadyPublished(true);
-                        if (!saveRes.ok) {
+                        if (!isVerifiedCloudAdmin) {
                           setPublishFeedback({
                             tone: 'error',
-                            text: `Se marcó localmente en este navegador, pero NO se pudo guardar en la nube (${saveRes.error || 'error'}).`,
+                            text: 'Iniciá sesión con Google como administrador verificado para guardar la marca en todos los dispositivos.',
                           });
                           return;
                         }
+                        const saveRes = await markPromoInstagramPublished(event.id);
+                        if (!saveRes.ok) {
+                          setPublishFeedback({
+                            tone: 'error',
+                            text: `NO se pudo guardar en la nube (${saveRes.error || 'error'}). No se marcó localmente para evitar desfasajes.`,
+                          });
+                          return;
+                        }
+                        markInstagramEventPublished(event.id);
+                        setIsAlreadyPublished(true);
                         setPublishFeedback({
                           tone: 'success',
                           text: `Listo: "${event.title}" quedó marcado como publicado en @${activeHandle} en la nube (sin reenviar). Ya está protegido contra duplicados en todos los dispositivos.`,

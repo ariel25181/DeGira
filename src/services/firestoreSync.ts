@@ -1712,7 +1712,7 @@ export function subscribeToPublicPromoEvents(
     where('visibility', '==', 'public'),
     where('isPromoOnly', '==', true),
     where('status', '==', 'publicada'),
-    limit(200)
+    limit(500)
   );
   return onSnapshot(
     promoQuery,

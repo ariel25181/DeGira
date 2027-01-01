@@ -86,7 +86,7 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
   const [caption, setCaption] = useState('');
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [includeVoiceover, setIncludeVoiceover] = useState(true);
-  const [trackId, setTrackId] = useState<ReelRockTrackOption['id']>('rock-power-120');
+  const [trackId, setTrackId] = useState<ReelRockTrackOption['id']>('none');
   const [transitionStyle, setTransitionStyle] = useState<'dynamic' | 'slide' | 'smooth'>('dynamic');
   const [pace, setPace] = useState<'fast' | 'normal' | 'slow'>('normal');
   const [customMusicDataUrl, setCustomMusicDataUrl] = useState<string | null>(null);
@@ -894,9 +894,15 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
                     );
                   })}
                 </div>
-                <p className="text-[10px] text-slate-500">
-                  Tip: subí un MP3 propio (máx. 6 MB) o elegí &ldquo;Sin música&rdquo; y agregá un tema real desde Instagram al subir el Reel.
-                </p>
+                {!customMusicDataUrl && trackId === 'none' ? (
+                  <p className="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/25 rounded-lg px-2.5 py-1.5 leading-snug">
+                    El MP4 se genera sin música de fondo para que elijas un tema real desde la biblioteca oficial de Instagram al publicar el Reel.
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-slate-500">
+                    Tip: subí un MP3 propio (máx. 6 MB) o elegí &ldquo;Sin música&rdquo; y agregá un tema real desde Instagram al subir el Reel.
+                  </p>
+                )}
               </div>
 
               {/* Voiceover */}

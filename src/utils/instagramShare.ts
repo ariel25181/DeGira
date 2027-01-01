@@ -102,6 +102,11 @@ export interface ReelRockTrackOption {
 
 export const REEL_ROCK_TRACKS: ReelRockTrackOption[] = [
   {
+    id: 'none',
+    label: 'Sin música (para Instagram)',
+    description: 'MP4 limpio listo para sumar un tema real en Instagram',
+  },
+  {
     id: 'rock-power-120',
     label: 'Estadio Power Rock',
     description: 'Riff potente con batería al palo · 120 BPM',
@@ -118,11 +123,6 @@ export const REEL_ROCK_TRACKS: ReelRockTrackOption[] = [
     label: 'Garage / Punk Vivo',
     description: 'Energía rápida de sótano rockero · 148 BPM',
     previewUrl: '/audio/rock-punk-148.mp3',
-  },
-  {
-    id: 'none',
-    label: 'Sin música (para Instagram)',
-    description: 'MP4 limpio listo para sumar un tema real en Instagram',
   },
 ];
 
@@ -1145,7 +1145,6 @@ export async function autoPublishPromoEventToWebhook(
     if (!resp.ok || !data.ok) {
       return { sent: false, reason: data.error || 'request_failed' };
     }
-    markInstagramEventPublished(event.id);
     return {
       sent: !data.duplicate,
       duplicate: Boolean(data.duplicate),

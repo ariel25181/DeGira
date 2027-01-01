@@ -80,8 +80,9 @@ export const SessionResumeModal: React.FC<SessionResumeModalProps> = ({
               {session.userEmail && (
                 <p className="text-xs text-slate-400 break-all">{session.userEmail}</p>
               )}
-              <p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1 pt-0.5">
+              <p className="text-[11px] text-emerald-400 font-medium flex flex-wrap items-center gap-1 pt-0.5">
                 <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-slate-300">Sesión de 24 h ·</span>
                 <span>{remaining.label}</span>
               </p>
             </div>

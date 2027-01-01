@@ -84,6 +84,7 @@ import { formatEventOrBidRemuneration } from '../utils/musicianOpportunities.ts'
 import {
   autoPublishPromoEventToWebhook,
   enqueuePendingInstagramCloudSync,
+  markInstagramEventPublished,
   readPendingInstagramCloudSync,
   removePendingInstagramCloudSync,
 } from '../utils/instagramShare.ts';
@@ -4968,13 +4969,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     eventProposalsRef.current = nextEvents;
     setEventProposals(nextEvents);
 
-    if (!isGuest && status === 'publicada') {
-      void autoPublishPromoEventToWebhook(newPromo, getAuthIdToken).then((autoRes) => {
-        if (autoRes.sent) {
-          void markPromoInstagramPublished(newPromo.id, {
+    const activeAdminUser = firebaseUser || auth.currentUser;
+    const isVerifiedCloudAdmin = Boolean(
+      activeAdminUser &&
+        activeAdminUser.emailVerified === true &&
+        isAdminEmail(activeAdminUser.email)
+    );
+    if (!isGuest && status === 'publicada' && isVerifiedCloudAdmin) {
+      void autoPublishPromoEventToWebhook(newPromo, getAuthIdToken).then(async (autoRes) => {
+        if (autoRes.sent || autoRes.duplicate) {
+          const saveRes = await markPromoInstagramPublished(newPromo.id, {
             mediaId: autoRes.mediaId,
             permalink: autoRes.permalink,
           });
+          if (saveRes.ok) {
+            markInstagramEventPublished(newPromo.id);
+          }
         }
       });
     }

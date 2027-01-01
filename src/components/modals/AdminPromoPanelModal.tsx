@@ -27,6 +27,7 @@ import {
   Film,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
+import { isAdminEmail } from '../../config/platformConfig.ts';
 import type { EventProposal, MusicGenre, NeighborhoodBA, PublicEntryMode } from '../../types/index.ts';
 import { formatDateBA, offsetIsoDate } from '../../utils/bookingLogic.ts';
 import { isValidDemoLinkUrl, normalizeDemoLinkInput } from '../../utils/eventDemoLinks.ts';
@@ -331,6 +332,16 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
 
   const handleSendPendingBatch = async () => {
     if (!isAdminUser || !igStatus?.configured || isSendingBatch) return;
+    const isVerifiedCloudAdmin = Boolean(
+      firebaseUser && firebaseUser.emailVerified === true && isAdminEmail(firebaseUser.email)
+    );
+    if (!isVerifiedCloudAdmin) {
+      setFeedback({
+        tone: 'error',
+        text: 'Iniciá sesión con tu cuenta Google de administrador verificada antes de enviar a Instagram, para asegurar que todos los dispositivos se actualicen.',
+      });
+      return;
+    }
     const queue = [...pendingIgEvents];
     if (queue.length === 0) return;
 
@@ -397,29 +408,31 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
           error?: string;
         };
         if (resp.ok && data.ok) {
-          const nextIds = markInstagramEventPublished(ev.id);
           const saveRes = await markPromoInstagramPublished(ev.id, {
             mediaId: data.mediaId,
             permalink: data.permalink,
           });
-          if (!saveRes.ok) {
+          if (saveRes.ok) {
+            const nextIds = markInstagramEventPublished(ev.id);
+            setPublishedIgIds(nextIds);
+          } else {
             cloudFailed += 1;
             lastCloudError = saveRes.error || 'Error guardando en la nube';
           }
-          setPublishedIgIds(nextIds);
           done += 1;
           if (hostedFlyerUrl) withFlyer += 1;
         } else if (resp.status === 409) {
-          const nextIds = markInstagramEventPublished(ev.id);
           const saveRes = await markPromoInstagramPublished(ev.id, {
             mediaId: data.mediaId,
             permalink: data.permalink,
           });
-          if (!saveRes.ok) {
+          if (saveRes.ok) {
+            const nextIds = markInstagramEventPublished(ev.id);
+            setPublishedIgIds(nextIds);
+          } else {
             cloudFailed += 1;
             lastCloudError = saveRes.error || 'Error guardando en la nube';
           }
-          setPublishedIgIds(nextIds);
         } else {
           failed += 1;
           lastError = data.error || `Error HTTP ${resp.status}`;

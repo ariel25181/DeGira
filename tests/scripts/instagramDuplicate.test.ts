@@ -316,9 +316,9 @@ test('monthly reel helpers build formatted month label, Argentine rock script an
   assert.ok(caption.length <= 2100);
 });
 
-test('KNOWN_IG_PUBLISHED_SEED_IDS matches 54 catalog events and hydrates without overwriting existing timestamps', () => {
+test('KNOWN_IG_PUBLISHED_SEED_IDS matches 65 catalog events and hydrates without overwriting existing timestamps', () => {
   const byId = new Map(ADMIN_PROMO_CATALOG_EVENTS.map((ev) => [ev.id, ev]));
-  assert.equal(KNOWN_IG_PUBLISHED_SEED_IDS.size, 54);
+  assert.equal(KNOWN_IG_PUBLISHED_SEED_IDS.size, 65);
   for (const id of KNOWN_IG_PUBLISHED_SEED_IDS) {
     const ev = byId.get(id);
     assert.ok(ev, `Missing catalog event for ${id}`);
@@ -335,7 +335,7 @@ test('KNOWN_IG_PUBLISHED_SEED_IDS matches 54 catalog events and hydrates without
     instagramPublishedAt: customTimestamp,
   };
   const unpublished: EventProposal = {
-    ...byId.get('ev-promo-seed-50')!,
+    ...byId.get('ev-promo-seed-60')!,
     instagramPublishedAt: undefined,
   };
 

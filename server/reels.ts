@@ -35,6 +35,11 @@ export interface ReelTrackInfo {
 
 export const REEL_TRACKS: ReelTrackInfo[] = [
   {
+    id: 'none',
+    label: 'Sin música (para Instagram)',
+    description: 'Genera el MP4 limpio para sumarle un tema real en Instagram',
+  },
+  {
     id: 'rock-power-120',
     label: 'Estadio Power Rock',
     description: 'Riff potente con base y batería al palo (120 BPM · libre de derechos)',
@@ -54,11 +59,6 @@ export const REEL_TRACKS: ReelTrackInfo[] = [
     description: 'Energía rápida de sótano rockero (148 BPM · libre de derechos)',
     bpm: 148,
     previewUrl: '/audio/rock-punk-148.mp3',
-  },
-  {
-    id: 'none',
-    label: 'Sin música (para Instagram)',
-    description: 'Genera el MP4 limpio para sumarle un tema real en Instagram',
   },
 ];
 
@@ -389,9 +389,9 @@ export async function generateReelOnServer(
   const hasCustomMusic =
     typeof input.customMusicDataUrl === 'string' && input.customMusicDataUrl.trim().length > 0;
 
-  const trackIdRaw = typeof input.trackId === 'string' ? input.trackId.trim() : 'rock-power-120';
+  const trackIdRaw = typeof input.trackId === 'string' ? input.trackId.trim() : 'none';
   const trackId =
-    trackIdRaw === 'none' || TRACK_FILE_ALLOWLIST.has(trackIdRaw) ? trackIdRaw : 'rock-power-120';
+    trackIdRaw === 'none' || TRACK_FILE_ALLOWLIST.has(trackIdRaw) ? trackIdRaw : 'none';
   const builtInTrackPath = hasCustomMusic ? null : TRACK_FILE_ALLOWLIST.get(trackId) || null;
   if (builtInTrackPath && !fs.existsSync(builtInTrackPath)) {
     throw new InstagramHttpError('La pista seleccionada no está disponible.', 500);

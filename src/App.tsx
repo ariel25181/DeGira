@@ -74,19 +74,6 @@ function MainApp() {
     retryCloudSync,
     disconnectCloud,
   } = useApp();
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() => {
-    try {
-      if (typeof window === 'undefined') return true;
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('autostart') === '1') return false;
-      const parsedMp = parseMercadoPagoReturnParams(window.location.search);
-      if (parsedMp.mpReturn || parsedMp.reservationId || parsedMp.paymentId) return false;
-      return true;
-    } catch {
-      return true;
-    }
-  });
-  const [adminPanelOpenedFromOtherScreen, setAdminPanelOpenedFromOtherScreen] = useState(false);
   const { signOut } = useSession();
 
   // Navigation tab (persisted per role so the chosen screen is always remembered)
@@ -154,6 +141,20 @@ function MainApp() {
     initialSessionEntry.pendingResume
   );
   const isEntryBlocked = isGuestMode || isOnboardingOpen || Boolean(pendingResumeSession);
+
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return initialSessionEntry.isGuest;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') return false;
+      const parsedMp = parseMercadoPagoReturnParams(window.location.search);
+      if (parsedMp.mpReturn || parsedMp.reservationId || parsedMp.paymentId) return false;
+      return initialSessionEntry.isGuest;
+    } catch {
+      return initialSessionEntry.isGuest;
+    }
+  });
+  const [adminPanelOpenedFromOtherScreen, setAdminPanelOpenedFromOtherScreen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<string>(() =>
     initialSessionEntry.isGuest ? 'cartelera' : getSavedTab(role)
@@ -240,6 +241,8 @@ function MainApp() {
     }
 
     setIsOnboardingOpen(false);
+    setIsAdminPanelOpen(false);
+    setAdminPanelOpenedFromOtherScreen(false);
     setRole('espectador');
     setViewingTarget(null);
     setSpectatorTabRequest({ tab: 'reservas', nonce: Date.now() });
@@ -593,6 +596,8 @@ function MainApp() {
     setRole(chosenRole);
     setIsGuestMode(false);
     setIsOnboardingOpen(false);
+    setIsAdminPanelOpen(false);
+    setAdminPanelOpenedFromOtherScreen(false);
     setIsTourOnly(false);
     const defaultTab = chosenRole === 'espectador' ? 'cartelera' : 'convocatorias';
     setActiveTab(defaultTab);
@@ -617,6 +622,8 @@ function MainApp() {
     if (!pendingResumeSession) return;
     markSessionConfirmedInCurrentTab(pendingResumeSession);
     setIsGuestMode(false);
+    setIsAdminPanelOpen(false);
+    setAdminPanelOpenedFromOtherScreen(false);
     setRole(pendingResumeSession.role);
     if (pendingResumeSession.userName) {
       setUserDisplayName(pendingResumeSession.userName);
@@ -638,6 +645,8 @@ function MainApp() {
     setActiveTab('cartelera');
     setViewingTarget(null);
     setIsGuestMode(true);
+    setAdminPanelOpenedFromOtherScreen(false);
+    setIsAdminPanelOpen(!options?.openAuth);
     setIsTourOnly(false);
     setIsOnboardingOpen(Boolean(options?.openAuth));
   };
@@ -931,7 +940,11 @@ function MainApp() {
                   onClearTarget={handleClearViewingTarget}
                   onOpenReviewModal={handleOpenReviewModal}
                   onOpenReview360={handleOpenReview360}
-                  onSelectTab={setActiveTab}
+                  onSelectTab={(tab) => {
+                    setIsAdminPanelOpen(false);
+                    setAdminPanelOpenedFromOtherScreen(false);
+                    setActiveTab(tab);
+                  }}
                   onSignOut={requestSignOut}
                   requestedSpectatorTab={spectatorTabRequest}
                   onOpenPostShowConfirmation={(eventId?: string) => {
@@ -946,7 +959,7 @@ function MainApp() {
 
         {/* Fixed Mobile Bottom Navigation */}
         <BottomNav
-          activeTab={activeTab}
+          activeTab={isAdminPanelOpen ? '' : activeTab}
           isGuest={isGuestMode}
           onOpenAuth={handleOpenAuth}
           onSelectTab={(tab) => {
@@ -1063,6 +1076,8 @@ function MainApp() {
         role={role}
         activeTab={activeTab}
         onSelectTab={(tabId) => {
+          setIsAdminPanelOpen(false);
+          setAdminPanelOpenedFromOtherScreen(false);
           setActiveTab(tabId);
           setViewingTarget(null);
         }}

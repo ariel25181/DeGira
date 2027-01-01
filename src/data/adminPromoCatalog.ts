@@ -736,7 +736,8 @@ const SEED_CREATED_AT = '2026-12-25T21:40:00.000Z';
 const KNOWN_IG_PUBLISHED_DEFAULT_AT = '2026-12-30T12:00:00.000Z';
 
 /**
- * Eventos ya verificados en la grilla real de @degiraoficial (capturas del 31/12/2026).
+ * Eventos ya verificados en la grilla real de @degiraoficial (capturas del 31/12/2026 y 01/01/2027:
+ * 68 publicaciones en total, 65 eventos únicos y 3 duplicados: seed-41, seed-42 y seed-67).
  * Si Firestore todavía no tiene `instagramPublishedAt`, se hidrata con este respaldo
  * para bloquear reenvíos duplicados y reflejar `IG enviado` en todos los dispositivos.
  */
@@ -788,11 +789,22 @@ export const KNOWN_IG_PUBLISHED_SEED_IDS: ReadonlySet<string> = new Set<string>(
   'ev-promo-seed-47', // Dominic Miller en Bebop Club · Summertime
   'ev-promo-seed-48', // Ekathe + Palta & The Mood en Niceto Club
   'ev-promo-seed-49', // Lucas Sequeira & la lovely band en Strummer Bar
+  'ev-promo-seed-50', // Massacre Rave en Uniclub
+  'ev-promo-seed-51', // Rockstar Fest en Club Lucille
   'ev-promo-seed-52', // Villanos y Pier en Makena
   'ev-promo-seed-53', // Rose Girls · Bailar o Morir en The Roxy Live
+  'ev-promo-seed-54', // Guido Baucia Quartet en Thelonious
   'ev-promo-seed-55', // Boom Boom Kid en Niceto Club
+  'ev-promo-seed-56', // Avatar en Teatro Flores
+  'ev-promo-seed-57', // Geoff Tate en Teatro Vorterix
   'ev-promo-seed-58', // Dame tu mano 2027 · Shaila + Da-Skate + Asphix
   'ev-promo-seed-59', // Pablo Malaurie + El Hipnotizador Romántico + Katya Ninja
+  'ev-promo-seed-63', // El Natty Combo Instrumental en La Tangente
+  'ev-promo-seed-64', // Fiesta Clandestina · Eterna Inocencia + Loquero
+  'ev-promo-seed-65', // Fiesta Ricotera XXL · Superlógico
+  'ev-promo-seed-66', // The Beatles On Demand by The Shouts
+  'ev-promo-seed-67', // Corey Harris en La Trastienda (⚠️ duplicado en IG)
+  'ev-promo-seed-68', // Oasis Jam en The Roxy Bar
   'ev-promo-seed-69', // Soledad · 30 Años en Jesús María
   'ev-promo-seed-71', // Hellripper en Uniclub
 ]);
