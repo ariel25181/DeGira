@@ -91,25 +91,25 @@ const ALLOWED_AUDIO_MIMES = new Set([
 
 function buildKenBurnsExpr(slideIdx: number, totalFrames: number): string {
   const frames = Math.max(2, totalFrames - 1);
-  // Cover slide (0): energetic punch-in zoom
+  // Cover slide (0): energetic punch-in zoom on pre-composited 720x1280 canvas
   if (slideIdx === 0) {
-    return `zoompan=z='min(1.0+0.11*(on/${frames}),1.11)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+    return `zoompan=z='min(1.0+0.08*(on/${frames}),1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   const pattern = slideIdx % 4;
   if (pattern === 1) {
     // Pan left -> right with subtle zoom
-    return `zoompan=z='1.09':x='(iw-iw/zoom)*(on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+    return `zoompan=z='1.06':x='(iw-iw/zoom)*(on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   if (pattern === 2) {
     // Smooth zoom out
-    return `zoompan=z='max(1.11-0.10*(on/${frames}),1.01)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+    return `zoompan=z='max(1.08-0.07*(on/${frames}),1.01)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   if (pattern === 3) {
     // Pan right -> left with subtle zoom
-    return `zoompan=z='1.09':x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+    return `zoompan=z='1.06':x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
   }
   // Smooth zoom in
-  return `zoompan=z='min(1.01+0.09*(on/${frames}),1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+  return `zoompan=z='min(1.01+0.07*(on/${frames}),1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=720x1280:fps=30`;
 }
 
 const TRACK_FILE_ALLOWLIST = new Map<string, string>([
@@ -251,7 +251,7 @@ async function synthesizeArgentineRockVoice(
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     throw new InstagramHttpError(
-      'Falta configurar GEMINI_API_KEY en Settings → Secrets para generar la voz argentina.',
+      'Falta configurar GEMINI_API_KEY en las variables de entorno del servidor (Render → Environment) para generar la voz argentina. Podés destildar la locución para generar el Reel sin voz.',
       503
     );
   }
@@ -289,7 +289,7 @@ async function synthesizeArgentineRockVoice(
     const status = typeof err?.status === 'number' ? err.status : 0;
     if (status === 401 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
       throw new InstagramHttpError(
-        'No se pudo autenticar la voz argentina. Revisá GEMINI_API_KEY en Settings → Secrets (o generá el Reel solo con música rock).',
+        'No se pudo autenticar la voz argentina. Revisá GEMINI_API_KEY en las variables de entorno del servidor (o destildá la locución).',
         502
       );
     }
@@ -500,12 +500,68 @@ export async function generateReelOnServer(
     const outFilename = `${jobId}.mp4`;
     const outPath = path.join(REEL_DIR, outFilename);
 
-    // Build vertical 1080x1920 30fps Reel with alternating Ken Burns motion + xfade transitions
-    const args: string[] = ['-y'];
+    // Stage A + B: blur background ONCE per slide on a tiny 180x320 frame, composite 720x1280 PNG,
+    // then encode a lightweight ultrafast zoompan segment (~9x faster and low RAM on Render).
+    const segmentPaths: string[] = [];
     for (let i = 0; i < slideCount; i++) {
-      // Every slide except the last extends by transitionSec so xfade overlaps cleanly
       const clipDur = i < slideCount - 1 ? perSlideSec + transitionSec : perSlideSec;
-      args.push('-loop', '1', '-t', clipDur.toFixed(3), '-i', flyerPaths[i]);
+      const clipFrames = Math.max(30, Math.round(clipDur * 30));
+      const kbFilter = buildKenBurnsExpr(i, clipFrames);
+      const isFirstFade = i === 0 ? ',fade=t=in:st=0:d=0.35' : '';
+      const isLastFade =
+        i === slideCount - 1
+          ? `,fade=t=out:st=${Math.max(0.4, clipDur - 0.5).toFixed(2)}:d=0.5`
+          : '';
+
+      const compPng = path.join(REEL_DIR, `${jobId}-comp-${i}.png`);
+      workFiles.push(compPng);
+      await execFileAsync(
+        'ffmpeg',
+        [
+          '-y',
+          '-i',
+          flyerPaths[i],
+          '-filter_complex',
+          '[0:v]split=2[bg][fg];[bg]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=6:2,scale=720:1280,eq=brightness=-0.22:saturation=1.2[b];[fg]scale=648:810:force_original_aspect_ratio=decrease[f];[b][f]overlay=(W-w)/2:(H-h)/2',
+          '-frames:v',
+          '1',
+          compPng,
+        ],
+        { timeout: 25000, maxBuffer: 2 * 1024 * 1024 }
+      );
+
+      const segMp4 = path.join(REEL_DIR, `${jobId}-seg-${i}.mp4`);
+      workFiles.push(segMp4);
+      segmentPaths.push(segMp4);
+      await execFileAsync(
+        'ffmpeg',
+        [
+          '-y',
+          '-i',
+          compPng,
+          '-vf',
+          `${kbFilter}${isFirstFade}${isLastFade},setsar=1,format=yuv420p,settb=AVTB`,
+          '-t',
+          clipDur.toFixed(3),
+          '-r',
+          '30',
+          '-c:v',
+          'libx264',
+          '-preset',
+          'ultrafast',
+          '-crf',
+          '22',
+          '-an',
+          segMp4,
+        ],
+        { timeout: 30000, maxBuffer: 2 * 1024 * 1024 }
+      );
+    }
+
+    // Stage C: stitch lightweight segments with xfade transitions + audio (or clean silent track)
+    const args: string[] = ['-y'];
+    for (const seg of segmentPaths) {
+      args.push('-i', seg);
     }
 
     let musicInputIdx = -1;
@@ -522,34 +578,17 @@ export async function generateReelOnServer(
     }
 
     const videoFilterParts: string[] = [];
-    for (let i = 0; i < slideCount; i++) {
-      const clipDur = i < slideCount - 1 ? perSlideSec + transitionSec : perSlideSec;
-      const clipFrames = Math.max(30, Math.round(clipDur * 30));
-      const kbFilter = buildKenBurnsExpr(i, clipFrames);
-      const isOnlyOrFirstFade = i === 0 ? ',fade=t=in:st=0:d=0.38' : '';
-      const isOnlyOrLastFade =
-        i === slideCount - 1
-          ? `,fade=t=out:st=${Math.max(0.4, clipDur - 0.55).toFixed(2)}:d=0.55`
-          : '';
-      videoFilterParts.push(
-        `[${i}:v]split=2[bg${i}][fg${i}]`,
-        `[bg${i}]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=26:5,eq=brightness=-0.24:saturation=1.22,vignette=PI/4[bgblur${i}]`,
-        `[fg${i}]scale=960:-2:force_original_aspect_ratio=decrease,${kbFilter}[fgzoom${i}]`,
-        `[bgblur${i}][fgzoom${i}]overlay=(W-w)/2:(H-h)/2${isOnlyOrFirstFade}${isOnlyOrLastFade},fps=30,setsar=1,format=yuv420p,settb=AVTB[s${i}]`
-      );
-    }
-
     if (slideCount === 1) {
-      videoFilterParts.push(`[s0]format=yuv420p[vout]`);
+      videoFilterParts.push(`[0:v]format=yuv420p[vout]`);
     } else {
       const pool = TRANSITION_POOLS[transitionStyle];
-      let prevLabel = 's0';
+      let prevLabel = '0:v';
       for (let i = 1; i < slideCount; i++) {
         const transName = pool[(i - 1) % pool.length];
         const offset = (i * perSlideSec).toFixed(3);
         const outLabel = i === slideCount - 1 ? 'vout' : `vx${i}`;
         videoFilterParts.push(
-          `[${prevLabel}][s${i}]xfade=transition=${transName}:duration=${transitionSec.toFixed(3)}:offset=${offset}[${outLabel}]`
+          `[${prevLabel}][${i}:v]xfade=transition=${transName}:duration=${transitionSec.toFixed(3)}:offset=${offset}[${outLabel}]`
         );
         prevLabel = outLabel;
       }
@@ -589,7 +628,7 @@ export async function generateReelOnServer(
       '-preset',
       'veryfast',
       '-crf',
-      '24',
+      '23',
       '-pix_fmt',
       'yuv420p',
       '-c:a',
@@ -605,7 +644,7 @@ export async function generateReelOnServer(
       outPath
     );
 
-    await execFileAsync('ffmpeg', args, { timeout: 110000, maxBuffer: 6 * 1024 * 1024 });
+    await execFileAsync('ffmpeg', args, { timeout: 90000, maxBuffer: 6 * 1024 * 1024 });
 
     const outBuffer = fs.readFileSync(outPath);
     pruneOldReels();

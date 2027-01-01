@@ -357,7 +357,8 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
           ...(customMusicDataUrl ? { customMusicDataUrl } : {}),
         }),
       });
-      const data = (await resp.json().catch(() => ({}))) as {
+      const rawText = await resp.text().catch(() => '');
+      let data: {
         ok?: boolean;
         filename?: string;
         durationSec?: number;
@@ -366,11 +367,24 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
         publicUrl?: string;
         videoDataUrl?: string;
         error?: string;
-      };
+      } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       if (!resp.ok || !data.ok || !data.filename) {
+        const statusHint =
+          resp.status === 502 || resp.status === 504
+            ? `El servidor tardó demasiado o se quedó sin memoria (HTTP ${resp.status}). Probá con menos eventos o ritmo rápido.`
+            : resp.status === 413
+            ? 'Los flyers superan el tamaño permitido (HTTP 413). Probá con menos eventos.'
+            : !resp.ok
+            ? `Error del servidor (HTTP ${resp.status}).`
+            : 'No se pudo generar el Reel mensual. Probá nuevamente.';
         setFeedback({
           tone: 'error',
-          text: data.error || 'No se pudo generar el Reel mensual. Probá nuevamente.',
+          text: data.error || statusHint,
         });
         return;
       }
