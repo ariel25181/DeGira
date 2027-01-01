@@ -461,7 +461,7 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
           ? ' Todas con el flyer completo (fecha, lugar y links sobre la imagen).'
           : withFlyer > 0
           ? ` ${withFlyer} con flyer completo y ${done - withFlyer} con foto original.`
-          : ' Se usó la foto original (habilitá Firebase Storage o publicá en degira.onrender.com para enviar el flyer).'
+          : ' Con foto original del evento.'
         : '';
     const cloudWarning =
       cloudFailed > 0

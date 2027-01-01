@@ -1205,6 +1205,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const retryCloudSyncRef = useRef<(() => Promise<boolean>) | null>(null);
   const hasPendingWriteErrorRef = useRef<boolean>(false);
+  const pendingIgFlushingRef = useRef<Set<string>>(new Set());
+  const triedPendingIgIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     registerEmailAuthTokenProvider(async () => {
@@ -1424,8 +1426,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isStale = (runId: number, uid: string) =>
       unmounted || runId !== runCounter || activeUser?.uid !== uid;
 
+    const flushPendingInstagramCloudSync = (user: User, runId: number) => {
+      if (isStale(runId, user.uid)) return;
+      if (user.emailVerified !== true || !isAdminEmail(user.email)) return;
+      const pendingIg = readPendingInstagramCloudSync().filter(
+        (item) =>
+          !pendingIgFlushingRef.current.has(item.eventId) &&
+          !triedPendingIgIdsRef.current.has(item.eventId)
+      );
+      if (pendingIg.length === 0) return;
+
+      pendingIg.forEach((item) => {
+        const ev = eventProposalsRef.current.find((e) => e.id === item.eventId);
+        if (!ev || !ev.isPromoOnly) return;
+        pendingIgFlushingRef.current.add(item.eventId);
+        triedPendingIgIdsRef.current.add(item.eventId);
+        const patched: EventProposal = {
+          ...ev,
+          instagramPublishedAt: item.publishedAt,
+          ...(item.mediaId ? { instagramMediaId: item.mediaId } : {}),
+          ...(item.permalink ? { instagramPermalink: item.permalink } : {}),
+        };
+        void syncAdminPromoEventUpdate(
+          item.eventId,
+          {
+            instagramPublishedAt: item.publishedAt,
+            ...(item.mediaId ? { instagramMediaId: item.mediaId } : {}),
+            ...(item.permalink ? { instagramPermalink: item.permalink } : {}),
+            ...(ev.status === 'publicada' ? { status: 'publicada' as const } : {}),
+          },
+          patched,
+          user.uid
+        )
+          .then(() => {
+            if (unmounted) return;
+            removePendingInstagramCloudSync(item.eventId);
+            markInstagramEventPublished(item.eventId);
+            const nextEvents = eventProposalsRef.current.map((cur) =>
+              cur.id === item.eventId
+                ? {
+                    ...cur,
+                    instagramPublishedAt: item.publishedAt,
+                    ...(item.mediaId ? { instagramMediaId: item.mediaId } : {}),
+                    ...(item.permalink ? { instagramPermalink: item.permalink } : {}),
+                  }
+                : cur
+            );
+            eventProposalsRef.current = nextEvents;
+            setEventProposals(nextEvents);
+            if (readPendingInstagramCloudSync().length === 0) {
+              hasPendingWriteErrorRef.current = false;
+              if (isBrowserOnline()) {
+                setCloudSyncStatus('connected');
+                setCloudSyncError(null);
+              }
+            }
+          })
+          .catch((err) => {
+            if (unmounted) return;
+            let detail = 'Error de sincronización';
+            if (err instanceof Error && err.message) {
+              try {
+                const parsed = JSON.parse(err.message) as { error?: string };
+                if (parsed?.error) detail = parsed.error;
+              } catch {
+                detail = err.message;
+              }
+            }
+            hasPendingWriteErrorRef.current = true;
+            setCloudSyncStatus('error');
+            setCloudSyncError(`No se pudo sincronizar una marca de IG pendiente (${detail}).`);
+            console.error('[IG Cloud Sync] Error reintentando marca pendiente:', item.eventId, detail);
+          })
+          .finally(() => {
+            pendingIgFlushingRef.current.delete(item.eventId);
+          });
+      });
+    };
+
     const startCloudSyncForUser = async (user: User): Promise<boolean> => {
       const runId = ++runCounter;
+      triedPendingIgIdsRef.current.clear();
       detachPublicPromos();
       detachCloud();
       activeUser = user;
@@ -1644,6 +1725,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 setCloudSyncStatus('connected');
                 setCloudSyncError(null);
               }
+              flushPendingInstagramCloudSync(user, runId);
             },
             onSlotBids: (cloudBids) => {
               const nextBids = mergeSlotBidsMonotonic(slotBidsRef.current, cloudBids);
@@ -1806,39 +1888,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         hasPendingWriteErrorRef.current = false;
         setCloudSyncStatus('connected');
         setCloudSyncError(null);
-        if (user.emailVerified === true && isAdminEmail(user.email)) {
-          const pendingIg = readPendingInstagramCloudSync();
-          if (pendingIg.length > 0) {
-            void Promise.all(
-              pendingIg.map(async (item) => {
-                const ev = eventProposalsRef.current.find((e) => e.id === item.eventId);
-                if (!ev || !ev.isPromoOnly) return;
-                const patched: EventProposal = {
-                  ...ev,
-                  instagramPublishedAt: item.publishedAt,
-                  ...(item.mediaId ? { instagramMediaId: item.mediaId } : {}),
-                  ...(item.permalink ? { instagramPermalink: item.permalink } : {}),
-                };
-                try {
-                  await syncAdminPromoEventUpdate(
-                    item.eventId,
-                    {
-                      instagramPublishedAt: item.publishedAt,
-                      ...(item.mediaId ? { instagramMediaId: item.mediaId } : {}),
-                      ...(item.permalink ? { instagramPermalink: item.permalink } : {}),
-                      ...(ev.status === 'publicada' ? { status: 'publicada' as const } : {}),
-                    },
-                    patched,
-                    user.uid
-                  );
-                  removePendingInstagramCloudSync(item.eventId);
-                } catch {
-                  // Keep in queue for the next reconnect
-                }
-              })
-            );
-          }
-        }
+        flushPendingInstagramCloudSync(user, runId);
         return true;
       } catch (err) {
         if (!isStale(runId, user.uid)) {
@@ -5150,9 +5200,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(meta?.mediaId ? { instagramMediaId: meta.mediaId } : {}),
       ...(meta?.permalink ? { instagramPermalink: meta.permalink } : {}),
     };
-    const nextEvents = eventProposalsRef.current.map((ev) => (ev.id === eventId ? updated : ev));
-    eventProposalsRef.current = nextEvents;
-    setEventProposals(nextEvents);
 
     const activeUser = firebaseUser || auth.currentUser;
     const isVerifiedAdmin = Boolean(
@@ -5178,6 +5225,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updated,
         activeUser.uid
       );
+      const nextEvents = eventProposalsRef.current.map((ev) => (ev.id === eventId ? updated : ev));
+      eventProposalsRef.current = nextEvents;
+      setEventProposals(nextEvents);
       removePendingInstagramCloudSync(eventId);
       if (readPendingInstagramCloudSync().length === 0) {
         hasPendingWriteErrorRef.current = false;

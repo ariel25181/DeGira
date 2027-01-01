@@ -291,7 +291,7 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
       if (!saveRes.ok) {
         setPublishFeedback({
           tone: 'error',
-          text: `Se envió a @${activeHandle}, pero NO se pudo guardar en la nube (${saveRes.error || 'error'}). No se marcó en local hasta que Firestore confirme; se reintentará al reconectar.`,
+          text: `Se envió a @${activeHandle}, pero NO se pudo guardar en la nube (${saveRes.error || 'error'}). El contador no se descontó para evitar desincronización.`,
           permalink: data.permalink,
         });
         return;
@@ -302,8 +302,8 @@ export const InstagramPublishModal: React.FC<InstagramPublishModalProps> = ({
         tone: 'success',
         text:
           flyerSource === 'fallback_original'
-            ? `¡Enviado a @${activeHandle}! Se usó la foto original porque aún falta habilitar Firebase Storage o publicar la app en degira.onrender.com para hospedar el flyer.`
-            : `¡Enviado a @${activeHandle} con el flyer completo (fecha, lugar y links sobre la imagen)!`,
+            ? `¡Enviado OK a @${activeHandle} y sincronizado en la nube! (Con foto original del evento).`
+            : `¡Enviado OK a @${activeHandle} y sincronizado en la nube! (Con flyer completo).`,
         permalink: data.permalink,
       });
     } catch {
