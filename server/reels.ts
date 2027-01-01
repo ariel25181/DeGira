@@ -57,10 +57,60 @@ export const REEL_TRACKS: ReelTrackInfo[] = [
   },
   {
     id: 'none',
-    label: 'Solo voz (sin música)',
-    description: 'Únicamente la locución sobre el flyer animado',
+    label: 'Sin música (para Instagram)',
+    description: 'Genera el MP4 limpio para sumarle un tema real en Instagram',
   },
 ];
+
+export type ReelTransitionStyle = 'dynamic' | 'slide' | 'smooth';
+export type ReelPace = 'fast' | 'normal' | 'slow';
+
+const TRANSITION_POOLS: Record<ReelTransitionStyle, readonly string[]> = {
+  dynamic: ['smoothleft', 'circleopen', 'hblur', 'smoothright', 'slideup', 'dissolve'],
+  slide: ['slideleft', 'slideright', 'slideup', 'smoothleft'],
+  smooth: ['fade', 'dissolve'],
+};
+
+const PACE_SECONDS_PER_SLIDE: Record<ReelPace, number> = {
+  fast: 1.9,
+  normal: 2.6,
+  slow: 3.4,
+};
+
+const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/x-m4a',
+  'audio/ogg',
+  'audio/webm',
+]);
+
+function buildKenBurnsExpr(slideIdx: number, totalFrames: number): string {
+  const frames = Math.max(2, totalFrames - 1);
+  // Cover slide (0): energetic punch-in zoom
+  if (slideIdx === 0) {
+    return `zoompan=z='min(1.0+0.11*(on/${frames}),1.11)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+  }
+  const pattern = slideIdx % 4;
+  if (pattern === 1) {
+    // Pan left -> right with subtle zoom
+    return `zoompan=z='1.09':x='(iw-iw/zoom)*(on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+  }
+  if (pattern === 2) {
+    // Smooth zoom out
+    return `zoompan=z='max(1.11-0.10*(on/${frames}),1.01)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+  }
+  if (pattern === 3) {
+    // Pan right -> left with subtle zoom
+    return `zoompan=z='1.09':x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+  }
+  // Smooth zoom in
+  return `zoompan=z='min(1.01+0.09*(on/${frames}),1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30`;
+}
 
 const TRACK_FILE_ALLOWLIST = new Map<string, string>([
   ['rock-power-120', path.join(PUBLIC_AUDIO_DIR, 'rock-power-120.mp3')],
@@ -264,6 +314,9 @@ export interface GenerateReelInput {
   trackId?: unknown;
   includeVoiceover?: unknown;
   customAudioDataUrl?: unknown;
+  customMusicDataUrl?: unknown;
+  transitionStyle?: unknown;
+  pace?: unknown;
   bearerToken?: string;
   headers?: Record<string, string | string[] | undefined>;
 }
@@ -273,6 +326,8 @@ export interface GenerateReelResult {
   filename: string;
   durationSec: number;
   voiceUsed: 'gemini_tts' | 'custom_upload' | 'none';
+  musicUsed: 'custom_upload' | 'built_in' | 'none';
+  transitionStyle: ReelTransitionStyle;
   trackId: string;
   publicUrl?: string;
   videoDataUrl?: string;
@@ -324,12 +379,22 @@ export async function generateReelOnServer(
     )
   );
 
+  const transitionRaw = typeof input.transitionStyle === 'string' ? input.transitionStyle.trim() : 'dynamic';
+  const transitionStyle: ReelTransitionStyle =
+    transitionRaw === 'slide' || transitionRaw === 'smooth' ? transitionRaw : 'dynamic';
+
+  const paceRaw = typeof input.pace === 'string' ? input.pace.trim() : 'normal';
+  const pace: ReelPace = paceRaw === 'fast' || paceRaw === 'slow' ? paceRaw : 'normal';
+
+  const hasCustomMusic =
+    typeof input.customMusicDataUrl === 'string' && input.customMusicDataUrl.trim().length > 0;
+
   const trackIdRaw = typeof input.trackId === 'string' ? input.trackId.trim() : 'rock-power-120';
   const trackId =
     trackIdRaw === 'none' || TRACK_FILE_ALLOWLIST.has(trackIdRaw) ? trackIdRaw : 'rock-power-120';
-  const trackPath = TRACK_FILE_ALLOWLIST.get(trackId) || null;
-  if (trackPath && !fs.existsSync(trackPath)) {
-    throw new InstagramHttpError('La pista de rock seleccionada no está disponible.', 500);
+  const builtInTrackPath = hasCustomMusic ? null : TRACK_FILE_ALLOWLIST.get(trackId) || null;
+  if (builtInTrackPath && !fs.existsSync(builtInTrackPath)) {
+    throw new InstagramHttpError('La pista seleccionada no está disponible.', 500);
   }
 
   const script =
@@ -348,12 +413,6 @@ export async function generateReelOnServer(
   if (wantGeminiVoice && script.length < 5) {
     throw new InstagramHttpError('Escribí un guion breve para la locución argentina.', 400);
   }
-  if (!wantGeminiVoice && !hasCustomAudio && !trackPath) {
-    throw new InstagramHttpError(
-      'Elegí al menos una pista de rock o activá la locución para armar el Reel.',
-      400
-    );
-  }
 
   ensureReelDir();
   const jobId = `${safeEventId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
@@ -368,23 +427,28 @@ export async function generateReelOnServer(
       flyerPaths.push(p);
     }
 
+    let musicPath: string | null = builtInTrackPath;
+    let musicUsed: GenerateReelResult['musicUsed'] = builtInTrackPath ? 'built_in' : 'none';
+    if (hasCustomMusic) {
+      const customMusic = parseDataUrl(
+        input.customMusicDataUrl,
+        ALLOWED_AUDIO_MIMES,
+        MAX_AUDIO_BYTES,
+        'el archivo de música'
+      );
+      musicPath = path.join(REEL_DIR, `${jobId}-music${mimeToExt(customMusic.mime)}`);
+      fs.writeFileSync(musicPath, customMusic.buffer);
+      workFiles.push(musicPath);
+      musicUsed = 'custom_upload';
+    }
+
     let voicePath: string | null = null;
     let voiceUsed: GenerateReelResult['voiceUsed'] = 'none';
 
     if (hasCustomAudio) {
       const custom = parseDataUrl(
         input.customAudioDataUrl,
-        new Set([
-          'audio/mpeg',
-          'audio/mp3',
-          'audio/wav',
-          'audio/x-wav',
-          'audio/mp4',
-          'audio/m4a',
-          'audio/x-m4a',
-          'audio/ogg',
-          'audio/webm',
-        ]),
+        ALLOWED_AUDIO_MIMES,
         MAX_AUDIO_BYTES,
         'el audio de voz'
       );
@@ -400,7 +464,6 @@ export async function generateReelOnServer(
       workFiles.push(rawVoicePath);
 
       if (rawVoiceExt === '.pcm') {
-        // Wrap raw 24kHz mono 16-bit PCM into WAV so ffmpeg probes duration accurately
         const wavPath = path.join(REEL_DIR, `${jobId}-tts.wav`);
         await execFileAsync(
           'ffmpeg',
@@ -417,37 +480,41 @@ export async function generateReelOnServer(
 
     const slideCount = flyerPaths.length;
     const voiceDuration = voicePath ? await probeDurationSeconds(voicePath) : 0;
+    const targetPerSlide = PACE_SECONDS_PER_SLIDE[pace];
+    const targetVisualDuration =
+      slideCount === 1
+        ? Math.max(8, targetPerSlide * 3.5)
+        : Math.min(56, Math.max(8, slideCount * targetPerSlide));
+
     const durationSec = Math.min(
       58,
       Math.max(
-        slideCount === 1 ? 10 : Math.min(58, Math.round(slideCount * 2.2 * 10) / 10),
-        voiceDuration > 0
-          ? Math.ceil((voiceDuration + 2.2) * 10) / 10
-          : slideCount === 1
-          ? 15
-          : Math.min(42, Math.max(12, slideCount * 3.0))
+        voiceDuration > 0 ? Math.ceil((voiceDuration + 2.0) * 10) / 10 : 0,
+        targetVisualDuration
       )
     );
     const perSlideSec = durationSec / slideCount;
-    const perSlideFrames = Math.max(30, Math.round(perSlideSec * 30));
-    const slideFadeOutStart = Math.max(0.3, perSlideSec - 0.35).toFixed(2);
-    const fadeOutStart = Math.max(1, durationSec - 1.4).toFixed(2);
+    const transitionSec =
+      slideCount > 1 ? Math.min(0.45, Math.max(0.22, perSlideSec * 0.22)) : 0;
+    const fadeOutStart = Math.max(0.8, durationSec - 1.1).toFixed(2);
     const outFilename = `${jobId}.mp4`;
     const outPath = path.join(REEL_DIR, outFilename);
 
-    // Build vertical 1080x1920 30fps Reel stitching 1..N animated flyer slides
+    // Build vertical 1080x1920 30fps Reel with alternating Ken Burns motion + xfade transitions
     const args: string[] = ['-y'];
     for (let i = 0; i < slideCount; i++) {
-      args.push('-loop', '1', '-t', perSlideSec.toFixed(3), '-i', flyerPaths[i]);
+      // Every slide except the last extends by transitionSec so xfade overlaps cleanly
+      const clipDur = i < slideCount - 1 ? perSlideSec + transitionSec : perSlideSec;
+      args.push('-loop', '1', '-t', clipDur.toFixed(3), '-i', flyerPaths[i]);
     }
 
     let musicInputIdx = -1;
     let voiceInputIdx = -1;
     let nextInputIdx = slideCount;
 
-    if (trackPath) {
+    if (musicPath) {
       musicInputIdx = nextInputIdx++;
-      args.push('-stream_loop', '-1', '-t', durationSec.toFixed(2), '-i', trackPath);
+      args.push('-stream_loop', '-1', '-t', durationSec.toFixed(2), '-i', musicPath);
     }
     if (voicePath) {
       voiceInputIdx = nextInputIdx++;
@@ -455,42 +522,55 @@ export async function generateReelOnServer(
     }
 
     const videoFilterParts: string[] = [];
-    if (slideCount === 1) {
-      const totalFrames = Math.max(30, Math.round(durationSec * 30));
+    for (let i = 0; i < slideCount; i++) {
+      const clipDur = i < slideCount - 1 ? perSlideSec + transitionSec : perSlideSec;
+      const clipFrames = Math.max(30, Math.round(clipDur * 30));
+      const kbFilter = buildKenBurnsExpr(i, clipFrames);
+      const isOnlyOrFirstFade = i === 0 ? ',fade=t=in:st=0:d=0.38' : '';
+      const isOnlyOrLastFade =
+        i === slideCount - 1
+          ? `,fade=t=out:st=${Math.max(0.4, clipDur - 0.55).toFixed(2)}:d=0.55`
+          : '';
       videoFilterParts.push(
-        `[0:v]split=2[bg0][fg0]`,
-        `[bg0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.22:saturation=1.2[bgblur0]`,
-        `[fg0]scale=960:-2:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0005,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${totalFrames}:s=960x1200:fps=30[fgzoom0]`,
-        `[bgblur0][fgzoom0]overlay=(W-w)/2:(H-h)/2,fade=t=in:st=0:d=0.45,fade=t=out:st=${fadeOutStart}:d=0.65,format=yuv420p[vout]`
+        `[${i}:v]split=2[bg${i}][fg${i}]`,
+        `[bg${i}]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=26:5,eq=brightness=-0.24:saturation=1.22,vignette=PI/4[bgblur${i}]`,
+        `[fg${i}]scale=960:-2:force_original_aspect_ratio=decrease,${kbFilter}[fgzoom${i}]`,
+        `[bgblur${i}][fgzoom${i}]overlay=(W-w)/2:(H-h)/2${isOnlyOrFirstFade}${isOnlyOrLastFade},fps=30,setsar=1,format=yuv420p,settb=AVTB[s${i}]`
       );
+    }
+
+    if (slideCount === 1) {
+      videoFilterParts.push(`[s0]format=yuv420p[vout]`);
     } else {
-      const concatInputs: string[] = [];
-      for (let i = 0; i < slideCount; i++) {
+      const pool = TRANSITION_POOLS[transitionStyle];
+      let prevLabel = 's0';
+      for (let i = 1; i < slideCount; i++) {
+        const transName = pool[(i - 1) % pool.length];
+        const offset = (i * perSlideSec).toFixed(3);
+        const outLabel = i === slideCount - 1 ? 'vout' : `vx${i}`;
         videoFilterParts.push(
-          `[${i}:v]split=2[bg${i}][fg${i}]`,
-          `[bg${i}]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.24:saturation=1.18[bgblur${i}]`,
-          `[fg${i}]scale=960:-2:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0007,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${perSlideFrames}:s=960x1200:fps=30[fgzoom${i}]`,
-          `[bgblur${i}][fgzoom${i}]overlay=(W-w)/2:(H-h)/2,fade=t=in:st=0:d=0.25,fade=t=out:st=${slideFadeOutStart}:d=0.3,setsar=1,format=yuv420p[s${i}]`
+          `[${prevLabel}][s${i}]xfade=transition=${transName}:duration=${transitionSec.toFixed(3)}:offset=${offset}[${outLabel}]`
         );
-        concatInputs.push(`[s${i}]`);
+        prevLabel = outLabel;
       }
-      videoFilterParts.push(`${concatInputs.join('')}concat=n=${slideCount}:v=1:a=0,format=yuv420p[vout]`);
     }
     const videoFilter = videoFilterParts.join(';');
 
     let audioFilter = '';
     if (musicInputIdx !== -1 && voiceInputIdx !== -1) {
-      // Rock radio polish: warm vocal presence + ducked rock bed underneath voiceover
       const voiceEnd = Math.max(1, voiceDuration + 0.5).toFixed(2);
       audioFilter = [
         `[${voiceInputIdx}:a]adelay=350|350,highpass=f=85,acompressor=threshold=-18dB:ratio=3:attack=10:release=140,volume=1.35,aresample=44100[vo]`,
-        `[${musicInputIdx}:a]volume='if(between(t,0.3,${voiceEnd}),0.22,0.52)':eval=frame,afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=1.2,aresample=44100[mus]`,
+        `[${musicInputIdx}:a]volume='if(between(t,0.3,${voiceEnd}),0.22,0.58)':eval=frame,afade=t=in:st=0:d=0.45,afade=t=out:st=${fadeOutStart}:d=1.0,aresample=44100[mus]`,
         `[mus][vo]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]`,
       ].join(';');
     } else if (voiceInputIdx !== -1) {
       audioFilter = `[${voiceInputIdx}:a]adelay=350|350,highpass=f=85,acompressor=threshold=-18dB:ratio=3:attack=10:release=140,volume=1.35,afade=t=out:st=${fadeOutStart}:d=0.8,aresample=44100[aout]`;
     } else if (musicInputIdx !== -1) {
-      audioFilter = `[${musicInputIdx}:a]volume=0.72,afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=1.2,aresample=44100[aout]`;
+      audioFilter = `[${musicInputIdx}:a]volume=0.85,afade=t=in:st=0:d=0.45,afade=t=out:st=${fadeOutStart}:d=1.0,aresample=44100,alimiter=limit=0.96[aout]`;
+    } else {
+      // Clean silent track so Instagram Reels accepts the MP4 and lets you pick real music in-app
+      audioFilter = `anullsrc=r=44100:cl=stereo,atrim=duration=${durationSec.toFixed(2)}[aout]`;
     }
 
     args.push(
@@ -509,7 +589,7 @@ export async function generateReelOnServer(
       '-preset',
       'veryfast',
       '-crf',
-      '25',
+      '24',
       '-pix_fmt',
       'yuv420p',
       '-c:a',
@@ -525,7 +605,7 @@ export async function generateReelOnServer(
       outPath
     );
 
-    await execFileAsync('ffmpeg', args, { timeout: 90000, maxBuffer: 6 * 1024 * 1024 });
+    await execFileAsync('ffmpeg', args, { timeout: 110000, maxBuffer: 6 * 1024 * 1024 });
 
     const outBuffer = fs.readFileSync(outPath);
     pruneOldReels();
@@ -535,7 +615,6 @@ export async function generateReelOnServer(
       ? `${publicBase}/api/instagram/reel/${encodeURIComponent(outFilename)}`
       : undefined;
 
-    // Return inline data URL when reasonably small so preview + download always work in dev iframe
     const videoDataUrl =
       outBuffer.length <= 7.5 * 1024 * 1024
         ? `data:video/mp4;base64,${outBuffer.toString('base64')}`
@@ -546,7 +625,9 @@ export async function generateReelOnServer(
       filename: outFilename,
       durationSec,
       voiceUsed,
-      trackId,
+      musicUsed,
+      transitionStyle,
+      trackId: hasCustomMusic ? 'custom_upload' : trackId,
       publicUrl,
       videoDataUrl,
       byteSize: outBuffer.length,

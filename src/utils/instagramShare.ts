@@ -121,8 +121,8 @@ export const REEL_ROCK_TRACKS: ReelRockTrackOption[] = [
   },
   {
     id: 'none',
-    label: 'Solo voz (sin música)',
-    description: 'Únicamente la locución sobre el flyer animado',
+    label: 'Sin música (para Instagram)',
+    description: 'MP4 limpio listo para sumar un tema real en Instagram',
   },
 ];
 
@@ -718,9 +718,15 @@ export function downloadDataUrl(dataUrl: string, filename: string): void {
 }
 
 const PUBLISHED_IG_STORAGE_KEY = 'degira_ig_published_ids';
+const PUBLISHED_IG_RESET_MIGRATION_KEY = 'degira_ig_published_reset_2026_12_31';
 
 export function readPublishedInstagramIds(): string[] {
   try {
+    if (localStorage.getItem(PUBLISHED_IG_RESET_MIGRATION_KEY) !== '1') {
+      localStorage.removeItem(PUBLISHED_IG_STORAGE_KEY);
+      localStorage.setItem(PUBLISHED_IG_RESET_MIGRATION_KEY, '1');
+      return [];
+    }
     const raw = localStorage.getItem(PUBLISHED_IG_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];

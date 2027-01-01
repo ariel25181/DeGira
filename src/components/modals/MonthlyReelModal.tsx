@@ -87,6 +87,10 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [includeVoiceover, setIncludeVoiceover] = useState(true);
   const [trackId, setTrackId] = useState<ReelRockTrackOption['id']>('rock-power-120');
+  const [transitionStyle, setTransitionStyle] = useState<'dynamic' | 'slide' | 'smooth'>('dynamic');
+  const [pace, setPace] = useState<'fast' | 'normal' | 'slow'>('normal');
+  const [customMusicDataUrl, setCustomMusicDataUrl] = useState<string | null>(null);
+  const [customMusicName, setCustomMusicName] = useState<string | null>(null);
   const [customAudioDataUrl, setCustomAudioDataUrl] = useState<string | null>(null);
   const [customAudioName, setCustomAudioName] = useState<string | null>(null);
   const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
@@ -224,6 +228,44 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
     void audio.play().catch(() => setPreviewingTrackId(null));
   };
 
+  const handleCustomMusicChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      setFeedback({
+        tone: 'error',
+        text: 'El archivo de música supera los 6 MB. Probá con un MP3 más liviano.',
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : null;
+      if (result) {
+        stopTrackPreview();
+        setCustomMusicDataUrl(result);
+        setCustomMusicName(file.name);
+        setFeedback(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const toggleCustomMusicPreview = () => {
+    if (!customMusicDataUrl) return;
+    if (previewingTrackId === 'custom_music') {
+      stopTrackPreview();
+      return;
+    }
+    stopTrackPreview();
+    const audio = new Audio(customMusicDataUrl);
+    audio.volume = 0.7;
+    audio.onended = () => setPreviewingTrackId(null);
+    audioRef.current = audio;
+    setPreviewingTrackId('custom_music');
+    void audio.play().catch(() => setPreviewingTrackId(null));
+  };
+
   const handleCustomAudioChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -307,9 +349,12 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
           eventId: `reel-mes-${selectedMonth}`,
           flyerDataUrls,
           script,
-          trackId,
+          trackId: customMusicDataUrl ? 'none' : trackId,
           includeVoiceover: includeVoiceover && !customAudioDataUrl,
+          transitionStyle,
+          pace,
           ...(customAudioDataUrl ? { customAudioDataUrl } : {}),
+          ...(customMusicDataUrl ? { customMusicDataUrl } : {}),
         }),
       });
       const data = (await resp.json().catch(() => ({}))) as {
@@ -317,6 +362,7 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
         filename?: string;
         durationSec?: number;
         voiceUsed?: 'gemini_tts' | 'custom_upload' | 'none';
+        musicUsed?: 'custom_upload' | 'built_in' | 'none';
         publicUrl?: string;
         videoDataUrl?: string;
         error?: string;
@@ -338,14 +384,21 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
         slideCount: flyerDataUrls.length,
         monthKey: selectedMonth,
       });
+      const musicLabel =
+        data.musicUsed === 'custom_upload'
+          ? 'con tu MP3'
+          : data.musicUsed === 'built_in'
+          ? 'con pista rock'
+          : 'sin música (listo para Instagram)';
+      const voiceLabel =
+        data.voiceUsed === 'gemini_tts'
+          ? 'voz argentina + '
+          : data.voiceUsed === 'custom_upload'
+          ? 'tu locución + '
+          : '';
       setFeedback({
         tone: 'success',
-        text:
-          data.voiceUsed === 'gemini_tts'
-            ? `¡Reel de ${formatMonthLabelEs(selectedMonth)} listo (${Math.round(data.durationSec || 24)}s, ${flyerDataUrls.length} placas) con voz argentina y pista rock!`
-            : data.voiceUsed === 'custom_upload'
-            ? `¡Reel de ${formatMonthLabelEs(selectedMonth)} listo (${Math.round(data.durationSec || 24)}s, ${flyerDataUrls.length} placas) con tu audio y pista rock!`
-            : `¡Reel de ${formatMonthLabelEs(selectedMonth)} listo (${Math.round(data.durationSec || 24)}s, ${flyerDataUrls.length} placas) con pista rock!`,
+        text: `¡Reel de ${formatMonthLabelEs(selectedMonth)} listo (${Math.round(data.durationSec || 24)}s, ${flyerDataUrls.length} placas) · ${voiceLabel}${musicLabel}!`,
       });
     } catch {
       setFeedback({
@@ -692,15 +745,113 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
                 </div>
               </div>
 
-              {/* Rock backing tracks */}
-              <div className="space-y-1.5">
+              {/* Edition style & pace */}
+              <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-                  <Music className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Pista rock libre de derechos</span>
+                  <Film className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Edición y transiciones (zoom + movimiento)</span>
                 </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { id: 'dynamic', label: 'Dinámico', hint: 'Mix tipo CapCut' },
+                    { id: 'slide', label: 'Slides', hint: 'Deslizado suave' },
+                    { id: 'smooth', label: 'Fundido', hint: 'Corte elegante' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTransitionStyle(opt.id)}
+                      data-testid={`reel-transition-${opt.id}`}
+                      className={`p-2 rounded-xl border text-left transition-colors ${
+                        transitionStyle === opt.id
+                          ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-100'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold truncate">{opt.label}</div>
+                      <div className="text-[10px] text-slate-400 truncate">{opt.hint}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold text-slate-400 mr-1">Ritmo:</span>
+                  {([
+                    { id: 'fast', label: 'Rápido (~1.9s)' },
+                    { id: 'normal', label: 'Normal (~2.6s)' },
+                    { id: 'slow', label: 'Pausado (~3.4s)' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPace(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg border text-[10px] font-semibold transition-colors ${
+                        pace === opt.id
+                          ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Custom music upload + built-in backing tracks */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                    <Music className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Música del Reel</span>
+                  </div>
+                  <label className="cursor-pointer px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[10px] font-bold inline-flex items-center gap-1">
+                    <Upload className="w-3 h-3" />
+                    <span>{customMusicName ? 'Cambiar MP3' : 'Subir mi MP3'}</span>
+                    <input
+                      type="file"
+                      accept="audio/mpeg,audio/mp3,audio/wav,audio/mp4,audio/m4a,audio/ogg,audio/webm"
+                      onChange={handleCustomMusicChange}
+                      className="sr-only"
+                      disabled={!isAdminUser}
+                      data-testid="monthly-reel-music-upload"
+                    />
+                  </label>
+                </div>
+
+                {customMusicName && (
+                  <div className="flex items-center gap-2 p-2 rounded-xl bg-amber-500/15 border border-amber-400/50">
+                    <button
+                      type="button"
+                      onClick={toggleCustomMusicPreview}
+                      aria-label={previewingTrackId === 'custom_music' ? 'Detener vista previa' : 'Escuchar MP3'}
+                      className="w-7 h-7 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 inline-flex items-center justify-center shrink-0"
+                    >
+                      {previewingTrackId === 'custom_music' ? (
+                        <Square className="w-3 h-3 fill-slate-950" />
+                      ) : (
+                        <Play className="w-3 h-3 fill-slate-950 ml-0.5" />
+                      )}
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[11px] font-bold text-amber-100 truncate">{customMusicName}</div>
+                      <div className="text-[10px] text-amber-300/80">Tu música personalizada (reemplaza la pista base)</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (previewingTrackId === 'custom_music') stopTrackPreview();
+                        setCustomMusicDataUrl(null);
+                        setCustomMusicName(null);
+                      }}
+                      className="text-[10px] text-rose-300 hover:text-rose-200 underline shrink-0"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {REEL_ROCK_TRACKS.map((track) => {
-                    const selected = trackId === track.id;
+                    const selected = !customMusicDataUrl && trackId === track.id;
                     const isPreviewing = previewingTrackId === track.id;
                     return (
                       <div
@@ -713,7 +864,13 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
                       >
                         <button
                           type="button"
-                          onClick={() => setTrackId(track.id)}
+                          onClick={() => {
+                            if (customMusicDataUrl) {
+                              setCustomMusicDataUrl(null);
+                              setCustomMusicName(null);
+                            }
+                            setTrackId(track.id);
+                          }}
                           className="flex-1 text-left min-w-0"
                         >
                           <div className="text-[11px] font-bold text-slate-100 truncate">{track.label}</div>
@@ -737,6 +894,9 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
                     );
                   })}
                 </div>
+                <p className="text-[10px] text-slate-500">
+                  Tip: subí un MP3 propio (máx. 6 MB) o elegí &ldquo;Sin música&rdquo; y agregá un tema real desde Instagram al subir el Reel.
+                </p>
               </div>
 
               {/* Voiceover */}
@@ -819,11 +979,7 @@ export const MonthlyReelModal: React.FC<MonthlyReelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleGenerateMonthlyReel()}
-                    disabled={
-                      isGenerating ||
-                      selectedEvents.length === 0 ||
-                      (!includeVoiceover && !customAudioDataUrl && trackId === 'none')
-                    }
+                    disabled={isGenerating || selectedEvents.length === 0}
                     data-testid="monthly-reel-generate-btn"
                     className="w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all"
                   >

@@ -60,7 +60,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '16mb' }));
 
 // VAPID keys for Web Push
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBKr3qBUYIHBQFLXYp5Nksh8U';
@@ -642,6 +642,9 @@ app.post('/api/instagram/reel/generate', async (req, res) => {
       trackId: body.trackId,
       includeVoiceover: body.includeVoiceover,
       customAudioDataUrl: body.customAudioDataUrl,
+      customMusicDataUrl: body.customMusicDataUrl,
+      transitionStyle: body.transitionStyle,
+      pace: body.pace,
       bearerToken,
       headers: req.headers,
     });

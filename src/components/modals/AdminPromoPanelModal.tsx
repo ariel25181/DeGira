@@ -309,8 +309,6 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
     setTouchedSteps({});
   };
 
-  const backfilledIgIdsRef = useRef<Set<string>>(new Set());
-
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
@@ -330,24 +328,6 @@ export const AdminPromoPanelModal: React.FC<AdminPromoPanelModalProps> = ({
       };
     }
   }, [isOpen, isAdminUser]);
-
-  // One-shot migration: sync events previously marked as IG-published in localStorage into Firestore
-  useEffect(() => {
-    if (!isOpen || !isAdminUser || !firebaseUser) return;
-    const localIds = readPublishedInstagramIds();
-    if (localIds.length === 0) return;
-    const toBackfill = promoEvents.filter(
-      (ev) =>
-        localIds.includes(ev.id) &&
-        !ev.instagramPublishedAt &&
-        !backfilledIgIdsRef.current.has(ev.id)
-    );
-    if (toBackfill.length === 0) return;
-    for (const ev of toBackfill) {
-      backfilledIgIdsRef.current.add(ev.id);
-      markPromoInstagramPublished(ev.id);
-    }
-  }, [isOpen, isAdminUser, firebaseUser, promoEvents, markPromoInstagramPublished]);
 
   const handleSendPendingBatch = async () => {
     if (!isAdminUser || !igStatus?.configured || isSendingBatch) return;
