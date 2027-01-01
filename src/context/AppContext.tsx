@@ -597,6 +597,32 @@ try {
   // ignore
 }
 
+// Limpieza única de marcas instagramPublishedAt cacheadas en localStorage dentro de eventProposals
+const EVENTS_IG_CACHE_RESET_VERSION_KEY = 'degira:event_proposals_ig_reset_20270101_v1';
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(EVENTS_IG_CACHE_RESET_VERSION_KEY)) {
+    const eventsKey = `${STORAGE_KEY_PREFIX}eventProposals`;
+    const rawEvents = localStorage.getItem(eventsKey);
+    if (rawEvents) {
+      const parsed = JSON.parse(rawEvents);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.map((ev: any) => {
+          if (!ev || typeof ev !== 'object' || !ev.isPromoOnly) return ev;
+          const copy = { ...ev };
+          delete copy.instagramPublishedAt;
+          delete copy.instagramMediaId;
+          delete copy.instagramPermalink;
+          return copy;
+        });
+        localStorage.setItem(eventsKey, JSON.stringify(cleaned));
+      }
+    }
+    localStorage.setItem(EVENTS_IG_CACHE_RESET_VERSION_KEY, '1');
+  }
+} catch {
+  // ignore
+}
+
 const DEFAULT_SEED_VENUE_FISCAL_PROFILES: Record<string, VenueFiscalProfile> = {
   'venue-1': createLightweightVenueRegistration({
     venueId: 'venue-1',
@@ -1363,18 +1389,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubPublicPromos = subscribeToPublicPromoEvents(
         (cloudPromos) => {
           if (unmounted) return;
+          const cloudById = new Map(cloudPromos.map((ev) => [ev.id, ev]));
           const merged = mergeByIdWithCloudPriority(
             eventProposalsRef.current,
             cloudPromos
-          );
+          ).map((ev) => {
+            const cloudEv = cloudById.get(ev.id);
+            if (!cloudEv || !cloudEv.isPromoOnly) return ev;
+            const copy = { ...ev };
+            if (!cloudEv.instagramPublishedAt) delete copy.instagramPublishedAt;
+            if (!cloudEv.instagramMediaId) delete copy.instagramMediaId;
+            if (!cloudEv.instagramPermalink) delete copy.instagramPermalink;
+            return copy;
+          });
           const { events: nextEvents } = archivePastEvents(
             hydrateAdminPromoSeedVisuals(merged)
           );
           eventProposalsRef.current = nextEvents;
           setEventProposals(nextEvents);
         },
-        () => {
-          // Non-fatal for guests: keep showing local/seeded diffusion catalog
+        (err) => {
+          console.warn('[PublicPromos] No se pudieron cargar difusiones públicas:', err);
         }
       );
     };

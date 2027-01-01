@@ -206,6 +206,11 @@ export function mergeEventProposalsMonotonic(
     }
 
     const baseMerged: EventProposal = existing ? { ...existing, ...cloudEv } : { ...cloudEv };
+    if (existing && existing !== cloudEv && cloudEv.isPromoOnly) {
+      if (!cloudEv.instagramPublishedAt) delete baseMerged.instagramPublishedAt;
+      if (!cloudEv.instagramMediaId) delete baseMerged.instagramMediaId;
+      if (!cloudEv.instagramPermalink) delete baseMerged.instagramPermalink;
+    }
     const existingSlotsById = new Map((existing?.slots || []).map((s) => [s.id, s]));
     const localTs = existing ? getTimestampSeconds(existing) : 0;
     const cloudTs = getTimestampSeconds(cloudEv);
